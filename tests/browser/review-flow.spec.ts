@@ -366,3 +366,33 @@ test('real E highlights the identifier digit while leaving the distant 812 neutr
   }
   await page.screenshot({path:info.outputPath('identifier.png')});
 });
+
+test('real C exposes added address labels with their local source ranges',async({page})=>{
+  await loadReadabilityPdf(page,'c-address-reflow');
+  for (const [oldValue,newValue] of [['12 Mariner Walk','Street: 12 Mariner Walk'],['48 Willow Crescent','Street: 48 Willow Crescent']]) {
+    const card = page.locator('.card').filter({hasText:newValue});
+    await expect(card.locator('.old')).toHaveText(oldValue);
+    await expect(card.locator('.new mark')).toContainText('Street:');
+    await card.getByRole('button',{name:'View both sources'}).click();
+    await expect(page.locator('.document').nth(1).locator('polygon.highlight-new').first()).toBeVisible();
+  }
+  const changes = (await exported(page)).differences as DifferenceV2[];
+  expect(changes.filter(d=>d.newText==='City: Ridgehaven').flatMap(d=>d.right).filter(loc=>loc.text==='City:')).toHaveLength(2);
+});
+
+test('real D retains row amount edits, count sources and image coverage in review',async({page})=>{
+  await loadReadabilityPdf(page,'d-review-mixed');
+  for (const [oldValue,newValue] of [['USD 250,000','USD 500,000'],['USD 500,000','USD 250,000']]) {
+    const card = page.locator('.card').filter({has:page.locator('.old',{hasText:oldValue})});
+    await expect(card.locator('.new')).toHaveText(newValue);
+    await card.getByRole('button',{name:'View both sources'}).click();
+    for (const [side,highlight] of [[0,'highlight-old'],[1,'highlight-new']] as const) {
+      await expect(page.locator('.document').nth(side).locator(`polygon.${highlight}`).first()).toBeInViewport();
+    }
+  }
+  await page.locator('.repeat-summary > summary').click();
+  await expect(page.locator('.repeat-count-head').filter({hasText:'SERVICE COPY'})).toContainText('6 occurrences → 7 occurrences');
+  await page.locator('.coverage-alerts > summary').click();
+  await expect(page.locator('.coverage-overview').filter({hasText:'Image text coverage unconfirmed'})).toContainText('12 locations');
+  await expect(page.locator('.repeat-summary')).not.toHaveAttribute('open');
+});
