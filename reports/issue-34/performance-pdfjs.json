@@ -1,0 +1,459 @@
+{
+  "machine": {
+    "cpu": "Apple M4 Max",
+    "arch": "arm64",
+    "release": "27.2.0",
+    "node": "v24.22.3"
+  },
+  "engine": "pdfjs",
+  "budget": {
+    "candidates": 20000,
+    "tokenProducts": 100000000,
+    "diffProducts": 4000000
+  },
+  "artifacts": {
+    "baseline": "fa9efe62ac64c3e2ccb16bfebe9098ad1808efcb032f796048e9d5b79afd8ea7",
+    "revised": "66a6ebb0b88064b156d44abf30ed2125206c31601c229938d654e2d08bb72c97"
+  },
+  "method": "One warm-up per version, then five serial trials each, alternating order. Matching includes WASM input submission and result decoding. Total excludes disk reads and rendering.",
+  "datasets": [
+    {
+      "input": "tests/fixtures/long-document/admission",
+      "sha256": [
+        "658512388001945bc4bf331d1fc9903eb535cb9d98043ccc15c268e849f88a84",
+        "0513380058fa305be4c596209e97863ecc179206e26ea5090d6b590d8163c317"
+      ],
+      "trials": [
+        {
+          "version": "baseline",
+          "result": {
+            "extractionMs": 233.24875000000065,
+            "matchAndDiffMs": 2459.8627500000002,
+            "totalMs": 2693.111500000001,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 1,
+              "leftScalars": 40229,
+              "occurrenceCount": 1,
+              "rightScalars": 40229,
+              "tokenProducts": 0
+            },
+            "status": "complete_for_scope"
+          }
+        },
+        {
+          "version": "revised",
+          "result": {
+            "extractionMs": 224.87566700000025,
+            "matchAndDiffMs": 2606.650208000001,
+            "totalMs": 2831.525875000001,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 1,
+              "leftScalars": 40229,
+              "occurrenceCount": 1,
+              "rightScalars": 40229,
+              "tokenProducts": 0
+            },
+            "status": "complete_for_scope"
+          }
+        },
+        {
+          "version": "revised",
+          "result": {
+            "extractionMs": 232.50808300000062,
+            "matchAndDiffMs": 2156.7469169999986,
+            "totalMs": 2389.254999999999,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 1,
+              "leftScalars": 40229,
+              "occurrenceCount": 1,
+              "rightScalars": 40229,
+              "tokenProducts": 0
+            },
+            "status": "complete_for_scope"
+          }
+        },
+        {
+          "version": "baseline",
+          "result": {
+            "extractionMs": 182.24049999999988,
+            "matchAndDiffMs": 1839.8619579999977,
+            "totalMs": 2022.1024579999976,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 1,
+              "leftScalars": 40229,
+              "occurrenceCount": 1,
+              "rightScalars": 40229,
+              "tokenProducts": 0
+            },
+            "status": "complete_for_scope"
+          }
+        },
+        {
+          "version": "baseline",
+          "result": {
+            "extractionMs": 203.078125,
+            "matchAndDiffMs": 2267.2953339999985,
+            "totalMs": 2470.3734589999985,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 1,
+              "leftScalars": 40229,
+              "occurrenceCount": 1,
+              "rightScalars": 40229,
+              "tokenProducts": 0
+            },
+            "status": "complete_for_scope"
+          }
+        },
+        {
+          "version": "revised",
+          "result": {
+            "extractionMs": 183.29012500000317,
+            "matchAndDiffMs": 2055.8286249999983,
+            "totalMs": 2239.1187500000015,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 1,
+              "leftScalars": 40229,
+              "occurrenceCount": 1,
+              "rightScalars": 40229,
+              "tokenProducts": 0
+            },
+            "status": "complete_for_scope"
+          }
+        },
+        {
+          "version": "revised",
+          "result": {
+            "extractionMs": 195.5198330000021,
+            "matchAndDiffMs": 1982.2475000000013,
+            "totalMs": 2177.7673330000034,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 1,
+              "leftScalars": 40229,
+              "occurrenceCount": 1,
+              "rightScalars": 40229,
+              "tokenProducts": 0
+            },
+            "status": "complete_for_scope"
+          }
+        },
+        {
+          "version": "baseline",
+          "result": {
+            "extractionMs": 194.1676660000012,
+            "matchAndDiffMs": 2151.1970839999994,
+            "totalMs": 2345.3647500000006,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 1,
+              "leftScalars": 40229,
+              "occurrenceCount": 1,
+              "rightScalars": 40229,
+              "tokenProducts": 0
+            },
+            "status": "complete_for_scope"
+          }
+        },
+        {
+          "version": "baseline",
+          "result": {
+            "extractionMs": 212.929500000002,
+            "matchAndDiffMs": 2553.4712499999987,
+            "totalMs": 2766.4007500000007,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 1,
+              "leftScalars": 40229,
+              "occurrenceCount": 1,
+              "rightScalars": 40229,
+              "tokenProducts": 0
+            },
+            "status": "complete_for_scope"
+          }
+        },
+        {
+          "version": "revised",
+          "result": {
+            "extractionMs": 178.15120899999965,
+            "matchAndDiffMs": 1871.0196660000001,
+            "totalMs": 2049.170875,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 1,
+              "leftScalars": 40229,
+              "occurrenceCount": 1,
+              "rightScalars": 40229,
+              "tokenProducts": 0
+            },
+            "status": "complete_for_scope"
+          }
+        }
+      ]
+    },
+    {
+      "input": "tests/fixtures/long-document/complex-30",
+      "sha256": [
+        "0273200d053c5a3c3cde8acbe8a2491b9794b953bfc5cb6d461ba7eebe333c74",
+        "2a0ff31a077775d1040008c1ce75de7699e45d829cabf1eac161625a2e43277c"
+      ],
+      "trials": [
+        {
+          "version": "baseline",
+          "result": {
+            "extractionMs": 218.1977079999997,
+            "matchAndDiffMs": 2150.108042,
+            "totalMs": 2368.3057499999995,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 9,
+              "differenceCount": 14,
+              "leftScalars": 41191,
+              "occurrenceCount": 14,
+              "rightScalars": 41191,
+              "tokenProducts": 313
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "revised",
+          "result": {
+            "extractionMs": 241.79741599999397,
+            "matchAndDiffMs": 2773.3043340000004,
+            "totalMs": 3015.1017499999944,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 18,
+              "leftScalars": 41191,
+              "occurrenceCount": 18,
+              "rightScalars": 41191,
+              "tokenProducts": 0
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "revised",
+          "result": {
+            "extractionMs": 227.76087499999994,
+            "matchAndDiffMs": 2246.539334000001,
+            "totalMs": 2474.300209000001,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 18,
+              "leftScalars": 41191,
+              "occurrenceCount": 18,
+              "rightScalars": 41191,
+              "tokenProducts": 0
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "baseline",
+          "result": {
+            "extractionMs": 302.2737909999996,
+            "matchAndDiffMs": 2597.1613750000033,
+            "totalMs": 2899.435166000003,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 9,
+              "differenceCount": 14,
+              "leftScalars": 41191,
+              "occurrenceCount": 14,
+              "rightScalars": 41191,
+              "tokenProducts": 313
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "baseline",
+          "result": {
+            "extractionMs": 278.2407080000048,
+            "matchAndDiffMs": 2057.5020000000004,
+            "totalMs": 2335.742708000005,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 9,
+              "differenceCount": 14,
+              "leftScalars": 41191,
+              "occurrenceCount": 14,
+              "rightScalars": 41191,
+              "tokenProducts": 313
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "revised",
+          "result": {
+            "extractionMs": 219.82187500000146,
+            "matchAndDiffMs": 1918.3647079999937,
+            "totalMs": 2138.186582999995,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 18,
+              "leftScalars": 41191,
+              "occurrenceCount": 18,
+              "rightScalars": 41191,
+              "tokenProducts": 0
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "revised",
+          "result": {
+            "extractionMs": 215.96191700000054,
+            "matchAndDiffMs": 2915.870332999999,
+            "totalMs": 3131.8322499999995,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 18,
+              "leftScalars": 41191,
+              "occurrenceCount": 18,
+              "rightScalars": 41191,
+              "tokenProducts": 0
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "baseline",
+          "result": {
+            "extractionMs": 357.1418329999942,
+            "matchAndDiffMs": 3715.6577920000054,
+            "totalMs": 4072.7996249999997,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 9,
+              "differenceCount": 14,
+              "leftScalars": 41191,
+              "occurrenceCount": 14,
+              "rightScalars": 41191,
+              "tokenProducts": 313
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "baseline",
+          "result": {
+            "extractionMs": 304.33045899999706,
+            "matchAndDiffMs": 3538.0216660000006,
+            "totalMs": 3842.3521249999976,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 9,
+              "differenceCount": 14,
+              "leftScalars": 41191,
+              "occurrenceCount": 14,
+              "rightScalars": 41191,
+              "tokenProducts": 313
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "revised",
+          "result": {
+            "extractionMs": 855.901417000001,
+            "matchAndDiffMs": 9326.765791999998,
+            "totalMs": 10182.667209,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 18,
+              "leftScalars": 41191,
+              "occurrenceCount": 18,
+              "rightScalars": 41191,
+              "tokenProducts": 0
+            },
+            "status": "partial"
+          }
+        }
+      ]
+    }
+  ]
+}
