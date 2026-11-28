@@ -31,6 +31,7 @@ test('three allowlisted samples, source highlight, search, export and private di
   await page.getByRole('button',{name:'Export JSON',exact:true}).click();
   const result = JSON.parse(readFileSync((await(await exported).path())!,'utf8'));
   expect(result.differences.some((d:any)=>d.oldText.includes('USD 100') && d.newText.includes('USD 2000'))).toBe(true);
+  await page.getByRole('button',{name:'Change files',exact:true}).click();
   await page.getByText('Instructions and version information',{exact:true}).click();
   const diagnostic = page.waitForEvent('download');
   await page.getByRole('button',{name:'Download diagnostics',exact:true}).click();
@@ -40,9 +41,10 @@ test('three allowlisted samples, source highlight, search, export and private di
   await page.getByRole('button',{name:'P01 Identical files',exact:true}).click();
   await expectComparison(page, 'complete_for_scope');
   await expect(page.locator('.card')).toHaveCount(0);
+  await page.getByRole('button',{name:'Change files',exact:true}).click();
   await page.getByRole('button',{name:'E03 Scanned images',exact:true}).click();
   await expectComparison(page, 'partial');
-  await expect(page.locator('.gaps')).toContainText('contains only images');
+  await expect(page.locator('.coverage-alerts > summary')).toContainText('Text not fully read');
   await page.getByRole('button',{name:'Close task',exact:true}).click();
   await expect.poll(()=>page.workers().length).toBe(0);
   await expect(page.getByLabel('Baseline PDF',{exact:true})).toHaveValue('');

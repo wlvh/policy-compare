@@ -12,6 +12,21 @@ export function DifferenceText({difference:d,coarse,onLocate}: {
   difference:DifferenceV2;coarse:boolean;onLocate:(ops:Operation[])=>void;
 }) {
   const display=useMemo(() => changeExcerpts(d),[d.oldText,d.newText,d.textOps]);
+  const label = d.left.length && d.right.length ? 'View both sources' : 'View source';
+  if (d.facts.includes('whitespace_only')) {
+    const whitespace = (text: string) => Array.from(text).map(c => c === ' ' ? '␣' : c === '\t' ? '⇥' : c === '\n' ? '↵' : `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`).join('');
+    const edits = d.textOps.filter(o => o.kind !== 'equal');
+    return <div className="spacing-text">
+      <div className="same-text">{d.oldText.trim()}</div>
+      <small>{edits.length ? edits.map(o => `${o.kind === 'insert' ? 'Added' : 'Removed'} ${whitespace(o.text)}`).join(' · ') : 'Line wrapping changed'}</small>
+      <button className="source-action" onClick={e=>{e.stopPropagation();onLocate(edits);}}>{label}</button>
+    </div>;
+  }
+  if (!d.left.length || !d.right.length) return <div className="unmatched-text">
+    <small>{d.left.length ? 'Baseline' : 'Revised'} source</small>
+    <div className="same-text">{d.oldText || d.newText}</div>
+    <button className="source-action" onClick={e=>{e.stopPropagation();onLocate([]);}}>View source</button>
+  </div>;
   if(!d.hasTextChange && d.oldText===d.newText)return <div className="same-text">{d.oldText}</div>;
   if(coarse || !display.precise)return <div className="coarse-text">
     <p className="coarse-detail">{coarse ? 'Word-level detail incomplete. Both full texts are retained; highlighting is coarse. Check the complete passages.' : 'Exact edit positions are unavailable. Full text is shown below.'}</p>

@@ -93,10 +93,13 @@ export class PdfSession {
       this.timings.nativeTextExtraction += performance.now() - nativeStart;
       const adaptationStart = performance.now();
       let offset = 0;
+      let block = 0;
       text.walk({
+        beginTextBlock() { block++; },
         beginLine(_box, mode, direction) {
           out.lines.push({
             id: `p${pageIndex}:l${out.lines.length}`,
+            blockId: `p${pageIndex}:b${block}`,
             charIds: [],
             direction: direction.map(quantize) as [number, number],
             writingMode: mode ? "vertical" : "horizontal",

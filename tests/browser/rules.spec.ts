@@ -16,6 +16,7 @@ test("all 32 pairs: no failure with browser fine location, only registered cover
   const records: ReturnType<typeof grade>[] = [];
   await page.goto("./");
   for (const meta of manifest.cases) {
+    if (await page.getByRole('button',{name:'Change files',exact:true}).isVisible()) await page.getByRole('button',{name:'Change files',exact:true}).click();
     const dir = path.resolve("validation/dataset/cases", meta.case_id);
     await page
       .getByLabel("Baseline PDF", { exact: true })

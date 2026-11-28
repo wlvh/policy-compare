@@ -1,6 +1,6 @@
 import {foldOccurrences} from './fold-occurrences';
 import {ReviewNotices} from './ReviewNotices';
-import {noticeMessage, noticeStatus, relatedUncertainty, relatedWordDetail} from './review-notices';
+import {noticeMessage, relatedUncertainty, relatedWordDetail, reviewNotices} from './review-notices';
 import {DifferenceText} from './DifferenceText';
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -26,10 +26,10 @@ type ReviewAnchor = {id:string;sources:SourceLocation[];references:SourceLocatio
 // A card states what was found, never how much it matters: the change, what
 // paired its two sides, and facts the texts themselves prove.
 const kinds = {
-  Replaced: "Matched, same position",
-  Moved: "Moved",
-  Added: "No counterpart in baseline",
-  Removed: "No counterpart in revised",
+  Replaced: "Text changes",
+  Moved: "Position changes",
+  Added: "Revised-only sources",
+  Removed: "Baseline-only sources",
 };
 // A count change preserves the same text and all its sources; it is not a
 // deletion/replacement of that text, nor proof that pagination explains it.
@@ -45,9 +45,11 @@ const countDelta = (d: Difference) => {
   return `${Math.abs(delta)} ${delta > 0 ? "more" : "fewer"} occurrence${Math.abs(delta) === 1 ? "" : "s"}`;
 };
 const change = (d: Difference) =>
-  d.kind === "Added" || d.kind === "Removed"
-    ? kinds[d.kind]
-    : d.kind === "Moved"
+  d.facts.includes("whitespace_only")
+    ? "Only whitespace changed"
+    : d.kind === "Added" || d.kind === "Removed"
+      ? "No correspondence established"
+      : d.kind === "Moved"
       ? d.hasTextChange
         ? "Moved with text changes"
         : "Moved, text unchanged"
@@ -62,6 +64,8 @@ const bases: Record<string, string> = {
   "source-column-text": "Corresponding source columns",
   "literal-column-heading-position": "Same column heading, changed position",
   "literal-cell-position": "Same cell text, changed position",
+  "bounded-field-layout": "Same value within a bounded source range",
+  "bounded-source-wording": "Wording between matching source anchors",
   "neighboring-source-anchors": "Between matching nearby passages",
   "local-source-token-correspondence": "Similar source wording",
   "occurrence-count-only": "Counts changed; individual matches unresolved",
@@ -120,22 +124,30 @@ function RepeatCountSummary({ differences, onLocate }: {
   onLocate: (locs: SourceLocation[]) => void;
 }) {
   if (!differences.length) return null;
-  return <section className="repeat-summary" aria-label="Repeated text counts">
-    <details open>
-      <summary>Repeated text count changes · {differences.length} {differences.length === 1 ? "item" : "items"}</summary>
-      <div className="repeat-summary-body">
-        <p>The text is identical; only its occurrence count changed. These items appear separately from the main changes list. The specific locations added or removed are unresolved.</p>
+  return <details className="repeat-summary" role="region" aria-label="Repeated text counts" name="review-details">
+      <summary>Repeated text count changes · {differences.length}</summary>
+      <div className="repeat-summary-body review-detail-content">
         <ul>{differences.map(d => <li key={d.id} className="repeat-count-item">
           <div className="repeat-count-head">
             <span>{d.oldText}</span>
             <strong>{occurrenceCount(d.repeat!.left)} → {occurrenceCount(d.repeat!.right)}</strong>
           </div>
-          <small>{countDelta(d)}</small>
+          <small>{countDelta(d)} · Individual correspondence not established</small>
           <Occurrences difference={d} onLocate={onLocate} />
         </li>)}</ul>
       </div>
-    </details>
-  </section>;
+    </details>;
+}
+
+function reviewSelection(d: Difference, operations: Difference['textOps'], coarse: boolean): ReviewAnchor {
+  const references = [...d.left, ...d.right];
+  const edits = operations.flatMap(o => [...o.left, ...o.right]);
+  const spacing = d.facts.includes('whitespace_only');
+  const neutral = coarse || spacing || !d.hasTextChange || !d.left.length || !d.right.length || !edits.length;
+  const hint = spacing ? 'Only whitespace changed. The nearby text is marked in both PDFs.'
+    : coarse ? 'Word-level detail incomplete. This is the complete source range; highlighting is coarse.'
+    : !edits.length && d.left.length && d.right.length && d.hasTextChange ? 'Full source range. Exact edit positions are unavailable.' : '';
+  return {id:d.id, references, neutral, hint, sources:neutral ? references : edits};
 }
 function App() {
   const [files, setFiles] = useState<(File | null)[]>([null, null]),
@@ -158,6 +170,7 @@ function App() {
     [query, setQuery] = useState(""),
     [searchSide, setSearchSide] = useState("both"),
     [hits, setHits] = useState<SourceLocation[][]>([]);
+  const [showInputs, setShowInputs] = useState(false);
   const [coverageFocus, setCoverageFocus] = useState<CoverageIssue | null>(null);
   const reviewAnchor = useRef<ReviewAnchor | null>(null);
   const [reviewReturn, setReviewReturn] = useState<{anchor:ReviewAnchor;scrollTop:number;filter:string} | null>(null);
@@ -280,6 +293,7 @@ function App() {
     setPageInfos([[], []]);
     setPages([0, 0]);
     setFilter("all");
+    setShowInputs(false);
     setState("running");
     setMessage("Reading PDFs and extracting text…");
     if (files.some((f) => f!.size > 30 * 1024 * 1024)) {
@@ -384,37 +398,18 @@ function App() {
           Object.assign(metrics.current, m.timings, {
             coreReady: performance.now() - start.current,
           });
-          const first = m.result.differences.find((d: Difference) => !canSummarizeCount(d));
+          const first = m.result.differences.find((d: Difference) => d.hasTextChange && d.left.length && d.right.length && !d.facts.includes('whitespace_only'))
+            ?? m.result.differences.find((d: Difference) => !canSummarizeCount(d) && d.correspondence !== 'ambiguous');
           const firstCoarse = first && relatedWordDetail(first,m.result.unresolved).length>0;
-          const firstHint = firstCoarse ? 'Word-level detail incomplete. This is the complete source range; highlighting is coarse.' : '';
-          setNeutralSelection(first ? !first.hasTextChange || firstCoarse : false);
-          setLocationHint(firstHint);
-          const firstLocated = first;
-          const leftPage = firstLocated?.left[0]?.pageIndex ?? 0,
-            rightPage = firstLocated?.right[0]?.pageIndex ?? 0;
-          setPages([leftPage, rightPage]);
-          setSelection(
-            firstLocated
-              ? firstCoarse ? [...firstLocated.left,...firstLocated.right] : firstLocated.textOps
-                  .filter((o: { kind: string }) => o.kind !== "equal")
-                  .flatMap(
-                    (o: {
-                      left: SourceLocation[];
-                      right: SourceLocation[];
-                    }) => [...o.left, ...o.right],
-                  )
-              : [],
-          );
+          const initial = first ? reviewSelection(first, first.textOps.filter((o: Difference['textOps'][number]) => o.kind !== 'equal'), !!firstCoarse) : null;
+          setNeutralSelection(initial?.neutral ?? false);
+          setLocationHint(initial?.hint ?? '');
+          setPages([first?.left[0]?.pageIndex ?? 0, first?.right[0]?.pageIndex ?? 0]);
+          setSelection(initial?.sources ?? []);
           setSelectedId(first?.id ?? "");
-          reviewAnchor.current = first ? {id:first.id,sources:firstCoarse?[...first.left,...first.right]:first.textOps.filter((o:Difference['textOps'][number])=>o.kind!=='equal').flatMap((o:Difference['textOps'][number])=>[...o.left,...o.right]),references:[...first.left,...first.right],neutral:!first.hasTextChange || firstCoarse,hint:firstHint} : null;
+          reviewAnchor.current = initial;
           setState(m.result.status);
-          setMessage(
-            m.result.status === "partial"
-              ? noticeStatus(m.result)
-              : m.result.differences.length
-                ? "No coverage gaps or unresolved matches were recorded. Text and position changes are shown by default; repeated text count changes are summarized separately. Unknown omissions may still exist."
-                : "No differences found in extractable text. No coverage gaps or unresolved matches were recorded.",
-          );
+          setMessage("");
         }
         if (m.type === "render") {
           if (!ready.current)
@@ -570,19 +565,16 @@ function App() {
     setSelectedId(d.id);
     setReviewReturn(null);
     const coarse = relatedWordDetail(d,result?.unresolved ?? []).length > 0;
-    const sources = operations.flatMap(o=>[...o.left,...o.right]);
-    const neutral=coarse || !d.hasTextChange || !sources.length;
-    const hint=coarse ? 'Word-level detail incomplete. This is the complete source range; highlighting is coarse.'
-      : !sources.length && d.hasTextChange ? 'Full source range. Exact edit positions are unavailable.' : '';
-    const targetSources=coarse || !sources.length ? [...d.left,...d.right] : sources;
-    reviewAnchor.current={id:d.id,sources:targetSources,references:[...d.left,...d.right],neutral,hint};
-    locate(targetSources,neutral,hint,[...d.left,...d.right]);
+    const anchor = reviewSelection(d, operations, coarse);
+    reviewAnchor.current = anchor;
+    locate(anchor.sources, anchor.neutral, anchor.hint, anchor.references);
   }
   function returnToChange() {
     if (!reviewReturn) return;
     const saved = reviewReturn, d = reviewDifferences.find(d=>d.id===saved.anchor.id);
     if (!d) return;
     setFilter(saved.filter);
+    document.querySelectorAll<HTMLDetailsElement>('details[name=review-details][open]').forEach(detail => { detail.open = false; });
     const anchor=saved.anchor,sources=anchor.sources;
     setSelectedId(d.id);setReviewReturn(null);reviewAnchor.current=anchor;
     locate(sources.length?sources:anchor.references,anchor.neutral,anchor.hint,anchor.references);
@@ -591,7 +583,7 @@ function App() {
         cardsRef.current.scrollTop = saved.scrollTop;
         cardsRef.current.querySelector<HTMLElement>(`[data-change-id="${d.id}"]`)?.focus({preventScroll:true});
       }
-      workspaceRef.current?.scrollIntoView({block:'start'});
+      workspaceRef.current?.scrollIntoView({block:'nearest'});
     });
   }
   function doSearch() {
@@ -645,14 +637,19 @@ function App() {
     if (target !== null) viewportRefs[1 - side].current?.scrollToOffset(target);
   }
   const displayedDifferences = result ? foldOccurrences(result.differences, [pageInfos[0].length, pageInfos[1].length]) : [];
-  const reviewDifferences = displayedDifferences.filter(d => !canSummarizeCount(d));
+  const reviewDifferences = displayedDifferences.filter(d => !canSummarizeCount(d) &&
+    !(d.correspondence === 'ambiguous' && relatedUncertainty(d, result?.unresolved ?? []).length));
+  const notices = result ? reviewNotices(result) : null;
+  const uncertaintyCount = notices?.uncertain.length ?? 0;
+  const reviewCount = reviewDifferences.length + (result?.differences.filter(canSummarizeCount).length ?? 0) + uncertaintyCount;
   const repeatCounts = result?.differences.filter(canSummarizeCount) ?? [];
   const visible =
     reviewDifferences.filter(
-      (d) => filter === "all" || d.kind === filter,
+      (d) => filter === "all" || (filter === "format" ? d.facts.includes("whitespace_only") || d.kind === "Moved" && !d.hasTextChange
+        : d.kind === filter && (filter !== "Replaced" || !d.facts.includes("whitespace_only"))),
     );
   return (
-    <main data-engine-ready={engineReady}>
+    <main data-engine-ready={engineReady} className={result ? "review-active" + (showInputs ? " showing-inputs" : "") : undefined}>
       <header>
         <div>
           <div className="eyebrow">
@@ -665,7 +662,7 @@ function App() {
           Local processing<span>English only · No document uploads · No OCR</span>
         </div>
       </header>
-      <section className="welcome" aria-label="Getting started">
+      <section className="welcome" aria-label="Getting started" hidden={!!result && !showInputs}>
         <details><summary>Instructions and version information</summary>
           <p>Choose the baseline and revised PDFs (up to 100 pages and 30 MiB each), enter passwords if needed, and start the comparison. Select a change to view its source in both documents. Review notices distinguish coverage limitations, unresolved correspondences and unverified table relationships. Open their details to locate each source area. Filters hide some changes; return to All changes before finishing your review. JSON exports contain source text, so check that you have permission before sharing them. Closing the task releases the current document resources.</p>
           <p>Only extractable text is compared. Text in scanned images is not recognized, and business risk is not assessed. Known limitations remain in complex table attribution and some highlights. This development version is for controlled trials and does not provide a complete policy review conclusion.</p>
@@ -683,7 +680,7 @@ function App() {
         {startupError ? <div role="alert"><p>{startupError}</p><p>Retrying reloads the application. You will need to select your files again.</p><button onClick={()=>location.reload()}>Retry startup</button></div>
           : preparingPdf && state === 'idle' && <p>Downloading and initializing the PDF engine. The first visit may take up to 60 seconds…</p>}
       </section>
-      <section className="input-panel" aria-label="Document selection">
+      <section className="input-panel" aria-label="Document selection" hidden={!!result && !showInputs}>
         {[0, 1].map((side) => (
           <div className="file-field" key={side}>
             <label htmlFor={"file-" + side}>
@@ -758,10 +755,11 @@ function App() {
                     ? "Processing failed"
                     : "Ready"}
         </strong>
-        <span>{message}</span>
+        <span>{result ? `${reviewCount} review items · ${uncertaintyCount} unresolved · ${(notices?.coverage.length ?? 0) + (notices?.incomplete.length ?? 0)} coverage limits${notices?.incomplete.length ? ` · ${notices.incomplete.length} unfinished comparison${notices.incomplete.length === 1 ? '' : 's'}` : ''}` : message}{result && message && <strong className="render-status"> · {message}</strong>}</span>
+        {result && <button aria-expanded={showInputs} onClick={()=>setShowInputs(value=>!value)}>Change files</button>}
         {state === 'failed' && <button onClick={()=>location.reload()}>Reload application (select files again)</button>}
         {result && <button onClick={exportJson}>Export JSON</button>}
-        {result && <button onClick={()=>workspaceRef.current?.scrollIntoView({block:'start'})}>Review changes</button>}
+        {result && <button onClick={()=>workspaceRef.current?.scrollIntoView({block:'nearest'})}>Review changes</button>}
         <button
           onClick={() => {
             generation.current++;
@@ -784,12 +782,21 @@ function App() {
         </button>
       </section>
       {result && <ReviewNotices result={result} onCoverage={locateCoverage}
-        onLocate={(sources,hint) => {rememberChange();setSelectedId('');locate(sources,true,hint);}} />}
+        onLocate={(sources,hint) => {rememberChange();setSelectedId('');locate(sources,true,hint);}}>
+        {repeatCounts.length > 0 && <RepeatCountSummary differences={repeatCounts} onLocate={locs => {
+            rememberChange();
+            setSelectedId("");
+            const source = locs[0];
+            locate(locs, true, source
+              ? `Count summary source · ${source.side === "right" ? "Revised" : "Baseline"} PDF page ${source.pageIndex + 1}. This does not identify this location as added or removed.`
+              : "This count item has no source location to display.");
+          }} />}
+      </ReviewNotices>}
       <div className="workspace" ref={workspaceRef}>
         <aside>
           <div className="list-head">
             <h2>
-              Changes <span>{reviewDifferences.length}</span>
+              Review items <span data-review-count={reviewCount}>{reviewCount}</span>
             </h2>
             <select
               aria-label="Filter by change type"
@@ -797,6 +804,7 @@ function App() {
               onChange={(e) => setFilter(e.target.value)}
             >
               <option value="all">All changes</option>
+              <option value="format">Whitespace and position only</option>
               {Object.entries(kinds).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
@@ -805,18 +813,10 @@ function App() {
             </select>
           </div>
           <p className="subtle">
-            Text and position changes · Hidden by this filter:{" "}
-            {reviewDifferences.length - visible.length} {reviewDifferences.length - visible.length === 1 ? "item" : "items"}
+            {visible.length} of {reviewDifferences.length} change groups · {visible.reduce((count, d) => count + Math.max(1, d.occurrences.length), 0)} occurrences shown
+            {filter !== "all" && <> · <button className="clear-filter" onClick={()=>setFilter("all")}>Clear filter</button></>}
           </p>
           <div className="review-tools" role="region" aria-label="Review tools">
-          <RepeatCountSummary differences={repeatCounts} onLocate={locs => {
-            rememberChange();
-            setSelectedId("");
-            const source = locs[0];
-            locate(locs, true, source
-              ? `Count summary source · ${source.side === "right" ? "Revised" : "Baseline"} PDF page ${source.pageIndex + 1}. This does not identify this location as added or removed.`
-              : "This count item has no source location to display.");
-          }} />
           <div className="search">
             <input
               aria-label="Search source text"
@@ -884,16 +884,16 @@ function App() {
                   key={i} className="match-notice" title={noticeMessage(u)}
                   onClick={e => {e.stopPropagation();rememberChange();setSelectedId('');locate([...u.left,...u.right],true,noticeMessage(u));}}
                 >Correspondence to review</button>)}
-                {d.facts.length > 0 && (
+                {d.facts.some(f => f !== "whitespace_only") && (
                   <div className="facts">
-                    {d.facts.map((f) => (
+                    {d.facts.filter(f => f !== "whitespace_only").map((f) => (
                       <span key={f}>
                         {f === "page_number_only" && !(d.oldText && d.newText) ? "Only “Page n” expressions" : facts[f]}
                       </span>
                     ))}
                   </div>
                 )}
-                <h3>
+                {d.structurePath?.field && <h3>
                   {[
                     d.structurePath?.section && d.structurePath.section !== 'document' ? d.structurePath.section : null,
                     d.structurePath?.entity,
@@ -902,9 +902,11 @@ function App() {
                   ]
                     .filter(Boolean)
                     .join(" / ") || "Source text"}
-                </h3>
+                </h3>}
                 <DifferenceText difference={d} coarse={relatedWordDetail(d,result?.unresolved ?? []).length>0}
                   onLocate={operations=>selectDifference(d,operations)} />
+                <small className="source-pages">{[d.left.length ? `Baseline p. ${d.left[0].pageIndex + 1}` : '',
+                  d.right.length ? `Revised p. ${d.right[0].pageIndex + 1}` : ''].filter(Boolean).join(' · ')}</small>
                 {countOnly(d) && <small>Occurrences: {d.repeat!.left} → {d.repeat!.right}; match unresolved. Please check attribution.</small>}
                 {d.reviewReasons.length > 0 && (
                   <small>{d.reviewReasons.join("; ")}</small>

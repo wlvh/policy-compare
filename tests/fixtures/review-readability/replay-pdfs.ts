@@ -18,7 +18,9 @@ const outputPath = arg('--out');
 if (!wasmPath || !outputPath) throw new Error('Usage: pnpm exec tsx tests/fixtures/review-readability/replay-pdfs.ts --wasm PATH --out report.json [--repo .] [--fixtures DIR] [--full-results DIR] [--case CASE] [--self baseline|revised] [--assert-self] [--candidates N]');
 const repo = resolve(arg('--repo', process.cwd())!);
 const fixtureRoot = resolve(arg('--fixtures', dirname(fileURLToPath(import.meta.url)))!);
-const { PdfSession } = await import(pathToFileURL(join(repo, 'engines/mupdf/adapter.ts')).href);
+const engine = arg('--engine', 'mupdf');
+const { loadEngine } = await import(pathToFileURL(join(repo, 'packages/pdf-adapter/node.ts')).href);
+const { extractPdf } = await loadEngine(engine);
 const { parseDoc, resolveLocation, ResultSchemaV2 } = await import(pathToFileURL(join(repo, 'packages/contracts/index.ts')).href);
 const loaded = await loadWasm(resolve(wasmPath));
 const availableCases = ['a-whitespace', 'b-duplicate-context', 'c-address-reflow', 'd-review-mixed', 'e-header-digit'];
@@ -58,28 +60,31 @@ const summarizeLocation = (loc: any) => ({
 });
 const reports: any[] = [];
 for (const caseId of cases) {
+  const totalStarted = performance.now();
   const docs: any[] = [];
   const inputs: any[] = [];
   for (const side of ['baseline', 'revised']) {
     const inputName = selfSide ?? side;
     const bytes = await readFile(join(fixtureRoot, caseId, inputName + '.pdf'));
-    const session = new PdfSession(bytes);
-    try {
-      const doc = parseDoc(await session.extract());
+    const extractionStarted = performance.now();
+    {
+      const doc = parseDoc(await extractPdf(bytes));
+      const extractionMs = performance.now() - extractionStarted;
       docs.push(doc);
       const blankLines = doc.pages.flatMap((page: any) => {
         const chars = new Map(page.chars.map((c: any) => [c.id, c.text]));
         return page.lines.flatMap((line: any) => {
           const text = line.charIds.map((id: string) => chars.get(id)).join('');
-          return text.length && !text.trim().length ? [{ page: page.pageIndex + 1, lineId: line.id, text }] : [];
+          return text.length && !text.trim().length ? [{ page: page.pageIndex + 1, lineId: line.id, text, baseline: line.baseline, chars: page.chars.filter((c: any) => line.charIds.includes(c.id)) }] : [];
         });
       });
-      inputs.push({ side, file: `${caseId}/${inputName}.pdf`, sha256: sha(bytes), pages: doc.pageCount, rawScalarCount: doc.pages.reduce((n: number, p: any) => n + p.chars.reduce((a: number, c: any) => a + Array.from(c.text).length, 0), 0), extractor: doc.extractor, whitespaceOnlyExtractedLines: blankLines });
-    } finally { session.destroy(); }
+      inputs.push({ side, extractionMs, file: `${caseId}/${inputName}.pdf`, sha256: sha(bytes), pages: doc.pageCount, rawScalarCount: doc.pages.reduce((n: number, p: any) => n + p.chars.reduce((a: number, c: any) => a + Array.from(c.text).length, 0), 0), extractor: doc.extractor, whitespaceOnlyExtractedLines: blankLines });
+    }
   }
   const started = performance.now();
   const result = ResultSchemaV2.parse(await compareDocs(loaded.module, docs[0], docs[1], budget));
   const compareMs = performance.now() - started;
+  const totalMs = performance.now() - totalStarted;
   let verifiedSourceLocations = 0;
   function verify(pair: any) {
     for (const side of ['left', 'right']) for (const loc of pair[side] ?? []) {
@@ -106,12 +111,12 @@ for (const caseId of cases) {
   if (selfChecks && Object.values(selfChecks).some(value => value === 'FAIL')) selfFailure = true;
   reports.push({
     caseId, mode: selfSide ? `${selfSide}-self` : 'baseline-vs-revised', selfChecks, uiReviewItemCount: 'NOT_EVALUATED', inputs, coreVersion: result.coreVersion, configDigest: result.configDigest, documentHashes: result.documentHashes, extractionSnapshotHashes: result.extractionSnapshotHashes,
-    status: result.status, stats: result.stats, compareMs: Math.round(compareMs),
+    status: result.status, stats: result.stats, compareMs, totalMs,
     sourceChecks: { status: 'PASS', verifiedSourceLocations, scope: 'References resolve to extracted characters; this does not establish correct correspondence.' },
     repairAcceptance: 'NOT_EVALUATED', semanticsSHA256: sha(JSON.stringify(semanticFields)),
     differences: result.differences.map((d: any) => ({
       kind: d.kind, oldText: d.oldText, newText: d.newText, facts: d.facts,
-      hasTextChange: d.hasTextChange, method: d.matchEvidence.method,
+      correspondence: d.correspondence, hasTextChange: d.hasTextChange, method: d.matchEvidence.method,
       left: d.left.map(summarizeLocation), right: d.right.map(summarizeLocation),
       repeat: d.repeat, occurrenceCount: d.occurrences.length,
       textOps: d.textOps.map((op: any) => ({ kind: op.kind, text: op.text, left: op.left.map(summarizeLocation), right: op.right.map(summarizeLocation) })),
@@ -125,7 +130,7 @@ for (const caseId of cases) {
 await mkdir(dirname(resolve(outputPath)), { recursive: true });
 await writeFile(outputPath, JSON.stringify({
   schemaVersion: 'review-readability-pdf-observation/1',
-  invocation: 'Node + repository MuPDF adapter + Rust/WASM ABI; not a browser workflow or performance benchmark',
+  invocation: `Node + repository ${engine} adapter + Rust/WASM ABI`,
   wasmSHA256: loaded.sha256, nodeVersion: process.version, budget,
   pageNumbering: 'Source summaries use 1-based PDF pages; alignment retains product 0-based indexes.',
   truthUsedByProduct: false, reports,

@@ -5,6 +5,7 @@ const origin = process.env.POLICY_BASE_URL ? new URL(process.env.POLICY_BASE_URL
     ? "http://127.0.0.1:4174/"
     : "http://127.0.0.1:4175/";
 async function load(page: Page, caseId: string) {
+  if (await page.getByRole('button',{name:'Change files',exact:true}).isVisible()) await page.getByRole('button',{name:'Change files',exact:true}).click();
   await page
     .getByLabel("Baseline PDF", { exact: true })
     .setInputFiles(
@@ -56,7 +57,7 @@ test("P1 identical, ligature and scan status", async ({ page }) => {
     "data-status",
     "partial",
   );
-  await expect(page.locator(".gaps")).toContainText("Page 2");
+  await expect(page.locator(".coverage-alerts > summary")).toContainText("Text not fully read");
 });
 test("cancel stops workers, old results cannot replace next task; no document upload", async ({
   page,
@@ -95,7 +96,7 @@ test("cancel stops workers, old results cannot replace next task; no document up
 });
 test('repeated occurrences and uncovered image regions are navigable',async({page})=>{
   await page.goto('./');await load(page,'R09_header_limit');await page.getByRole('button',{name:'Source location 2',exact:true}).click();await expect(page.locator('[data-ready-page="1"]')).toHaveCount(2);await expect(page.locator('polygon').first()).toBeVisible();
-  await load(page,'R28_inline_scan');await page.locator('.gaps button').first().click();await expect(page.locator('[data-coverage="true"]').first()).toBeVisible();
+  await load(page,'R28_inline_scan');await page.locator('.coverage-alerts > summary').click();await page.locator('.gaps button').first().click();await expect(page.locator('[data-coverage="true"]').first()).toBeVisible();
 });
 test('twenty complete tasks replace previous resources without refreshing the tab',async({page})=>{
   test.setTimeout(60000);await page.goto('./');const counts=[];
@@ -103,5 +104,5 @@ test('twenty complete tasks replace previous resources without refreshing the ta
   expect(new Set(counts).size).toBe(1);await page.getByRole('button',{name:'Close task',exact:true}).click();await expect.poll(()=>page.workers().length).toBe(0);
 });
 test('manual swap updates both file controls and comparison direction',async({page})=>{
-  await page.goto('./');await load(page,'R02_amount');await page.getByRole('button',{name:'Swap files',exact:true}).click();expect(await page.getByLabel('Baseline PDF',{exact:true}).evaluate((e:HTMLInputElement)=>e.files?.[0].name)).toBe('after.pdf');await page.getByRole('button',{name:'Compare',exact:true}).click();await expect(page.locator('[data-status]')).toHaveAttribute('data-status','complete_for_scope');await expect(page.locator('.old')).toContainText('USD 4,000,000');await expect(page.locator('.new')).toContainText('USD 2,000,000');
+  await page.goto('./');await load(page,'R02_amount');await page.getByRole('button',{name:'Change files',exact:true}).click();await page.getByRole('button',{name:'Swap files',exact:true}).click();expect(await page.getByLabel('Baseline PDF',{exact:true}).evaluate((e:HTMLInputElement)=>e.files?.[0].name)).toBe('after.pdf');await page.getByRole('button',{name:'Compare',exact:true}).click();await expect(page.locator('[data-status]')).toHaveAttribute('data-status','complete_for_scope');await expect(page.locator('.old')).toContainText('USD 4,000,000');await expect(page.locator('.new')).toContainText('USD 2,000,000');
 });

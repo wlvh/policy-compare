@@ -18,7 +18,8 @@ for (const reverse of [false, true]) test((reverse ? 'removed' : 'added') + ' te
   await load(page, dir + (reverse ? 'after.pdf' : 'before.pdf'), dir + (reverse ? 'before.pdf' : 'after.pdf'));
   const card = page.locator('.cards .card').filter({hasText: 'Losses arising from unapproved night operations are excluded.'});
   await expect(card).toHaveCount(1);
-  await expect(card.locator(reverse ? '.new' : '.old')).toHaveText('(none)');
+  await expect(card).toContainText('No correspondence established');
+  await expect(card).not.toContainText('(none)');
   const sourceSide = reverse ? 0 : 1, peerSide = 1 - sourceSide;
   const peerName = reverse ? 'Revised' : 'Baseline';
   const peer = page.locator('.document').nth(peerSide);
@@ -28,7 +29,7 @@ for (const reverse of [false, true]) test((reverse ? 'removed' : 'added') + ' te
   await expect(page.locator('[data-ready-page="0"]')).toHaveCount(2);
   await expect(peer.locator('.reference-badge')).toHaveText('Reference position');
   await expect(peer.locator('polygon')).toHaveCount(0);
-  await expect(page.locator('.document').nth(sourceSide).locator(reverse ? 'polygon.highlight-old' : 'polygon.highlight-new').first()).toBeVisible();
+  await expect(page.locator('.document').nth(sourceSide).locator('polygon.highlight-location').first()).toBeVisible();
   await expect(page.locator('.location-hint')).toContainText('no direct source');
   await expect(page.locator('.location-hint')).toContainText('existing text matches');
   await page.getByRole('checkbox', {name: 'Synchronized scrolling'}).uncheck();

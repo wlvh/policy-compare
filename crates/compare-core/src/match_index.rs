@@ -1,9 +1,9 @@
 //! Indexes for the existing source-text matching rules. Positions in each
 //! posting list follow document order; duplicates remain separate occurrences.
 use crate::{
-    model::{Map, Set},
+    model::{Doc, Map, Set},
     structure::Unit,
-    text::ws,
+    text::{trim, ws},
 };
 use std::{collections::VecDeque, ops::Range};
 
@@ -47,14 +47,14 @@ impl<'a> SourceIndex<'a> {
                 _ => {
                     let start = if table && key.is_none() { first } else { i };
                     start.checked_sub(1)
-                        .map_or("", |k| units[k].m.text.as_str())
+                        .map_or("", |k| trim(&units[k].m.text))
                 }
             };
             contexts.push(context);
             if let Some(key) = key {
                 by_label.entry((key, context)).or_default().push(i);
             }
-            by_text.entry(unit.m.text.as_str()).or_default().push(i);
+            by_text.entry(trim(&unit.m.text)).or_default().push(i);
         }
         Self {
             units,
@@ -66,7 +66,7 @@ impl<'a> SourceIndex<'a> {
     }
 
     pub fn count(&self, text: &str) -> usize {
-        self.by_text.get(text).map_or(0, Vec::len)
+        self.by_text.get(trim(text)).map_or(0, Vec::len)
     }
 
     pub fn permits_table_pair(&self, i: usize, other: &Self, j: usize) -> bool {
@@ -134,6 +134,35 @@ impl WindowText {
 }
 
 const MAX_REFLOW: usize = 8;
+
+// Each extension must be a nearby continuation in the same column. Crossing
+// a page requires adjacent pages and evidence at both page edges.
+pub fn reflow_boundaries(units: &[Unit], doc: &Doc) -> Vec<bool> {
+    units.windows(2).map(|pair| {
+        let (a, b) = (&pair[0], &pair[1]);
+        if a.cells.len() != 1 || b.cells.len() != 1 || a.m.text.trim().is_empty() || b.m.text.trim().is_empty() {
+            return false;
+        }
+        let end = a.m.refs.iter().flatten().last().unwrap();
+        let start = b.m.refs.iter().flatten().next().unwrap();
+        let old = end.ch(doc);
+        let new = start.ch(doc);
+        let size = old.size.max(new.size);
+        if end.line(doc).direction[0] <= 0.98 || start.line(doc).direction[0] <= 0.98
+            || (a.spans[0][0] - b.spans[0][0]).abs() > size
+        {
+            return false;
+        }
+        let dy = new.origin[1] - old.origin[1];
+        if end.p == start.p {
+            dy > 2. && dy <= 4. * size
+        } else {
+            end.p + 1 == start.p
+                && doc.pages[end.p].height - old.origin[1] <= 8. * size
+                && new.origin[1] <= 8. * size
+        }
+    }).collect()
+}
 type Postings<'a> = Map<(&'a str, Option<&'a str>), VecDeque<(usize, usize)>>;
 
 pub struct ReflowIndex<'a> {
@@ -142,21 +171,25 @@ pub struct ReflowIndex<'a> {
 }
 
 impl<'a> ReflowIndex<'a> {
-    pub fn new(a: &[Unit], left: &WindowText, b: &'a [Unit], right: &'a WindowText) -> Self {
+    pub fn new(a: &[Unit], left: &WindowText, b: &'a [Unit], right: &'a WindowText, boundaries: &[bool]) -> Self {
         // Only a whole single-unit string on the other side may match a group.
         let left_singles: Set<_> = a.iter().enumerate()
             .filter(|(_, u)| u.cells.len() <= 1)
             .map(|(i, u)| (left.get(i, 1), u.m.text.split_whitespace().next()))
+            .filter(|(key, _)| !key.is_empty())
             .collect();
         let mut groups: Postings = Map::new();
         let mut singles: Postings = Map::new();
         for (j, unit) in b.iter().enumerate().filter(|(_, u)| u.cells.len() <= 1) {
             crate::checkpoint();
             let first = unit.m.text.split_whitespace().next();
-            singles.entry((right.get(j, 1), first))
+            let single = right.get(j, 1);
+            if single.is_empty() { continue; }
+            singles.entry((single, first))
                 .or_default()
                 .push_back((j, 1));
             for length in 2..=MAX_REFLOW.min(b.len() - j) {
+                if !boundaries[j + length - 2] { break; }
                 let key = (right.get(j, length), first);
                 if left_singles.contains(&key) {
                     groups.entry(key).or_default().push_back((j, length));
@@ -171,16 +204,18 @@ impl<'a> ReflowIndex<'a> {
         a: &'a [Unit],
         text: &'a WindowText,
         i: usize,
+        boundaries: &[bool],
         used_left: &Set<usize>,
         used_right: &Set<usize>,
     ) -> Option<(usize, usize, usize)> {
         let first = a[i].m.text.split_whitespace().next();
         let mut best = None;
         for na in 1..=MAX_REFLOW.min(a.len() - i) {
-            if used_left.contains(&(i + na - 1)) {
+            if used_left.contains(&(i + na - 1)) || (na > 1 && !boundaries[i + na - 2]) {
                 break;
             }
             let key = (text.get(i, na), first);
+            if key.0.is_empty() { break; }
             let index = if na == 1 {
                 &mut self.groups
             } else {

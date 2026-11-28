@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {type ReactNode} from 'react';
 import type {CompareResultV2, CoverageIssue, SourceLocation} from '../../packages/contracts/index';
 import {layoutObservations, noticeMessage, reviewNotices} from './review-notices';
 
@@ -40,15 +40,16 @@ function Sources({entries}: {entries: Entry[]}) {
   </div>;
 }
 
-export function ReviewNotices({result, onCoverage, onLocate}: {
+export function ReviewNotices({result, onCoverage, onLocate, children}: {
   result: CompareResultV2;
+  children?: ReactNode;
   onCoverage: (issue: CoverageIssue) => void;
   onLocate: (sources: SourceLocation[], hint: string) => void;
 }) {
   const n = reviewNotices(result);
   const coverageCount = n.coverage.length + n.incomplete.length;
   const layoutKinds = new Set(n.layout.map(e => e.issue.layoutHint)).size;
-  if (!result.coverage.length && !result.unresolved.length) return null;
+  if (!result.coverage.length && !result.unresolved.length && !children) return null;
   const coverageEntries = (items: typeof n.coverage, showMessages = true): Entry[] => items.map(({issue, index}) => ({
     side:issue.side,pageIndex:issue.pageIndex,text:issue.evidence,
     description:`${issue.message}\n${issue.evidence}\nRegion: ${issue.region.join(', ')}`,
@@ -63,8 +64,12 @@ export function ReviewNotices({result, onCoverage, onLocate}: {
         : 'Unresolved correspondence source. This location is not a confirmed match.'),
   }));
   return <section className="gaps" aria-label="Review notices">
-    {(n.coverage.length > 0 || n.incomplete.length > 0) && <section className="coverage-alerts" aria-label="Comparison coverage">
-      <h2>Comparison coverage · {coverageCount} {coverageCount === 1 ? 'notice' : 'notices'}</h2>
+    <div className="review-detail-tabs">
+    {(n.coverage.length > 0 || n.incomplete.length > 0) && <details name="review-details" className="coverage-alerts" role="region" aria-label="Comparison coverage">
+      <summary>Coverage · {coverageCount}{[n.coverage.some(({issue}) => issue.reason === 'page_failed') ? 'Page could not be read' :
+        n.coverage.some(({issue}) => ['body_missing', 'raster_only_content'].includes(issue.reason)) ? 'Text not fully read' : '',
+        n.incomplete.length ? 'Comparison unfinished' : ''].filter(Boolean).map(label => ' · ' + label).join('')}</summary>
+      <div className="review-detail-content">
       {[...new Set(n.coverage.map(e => e.issue.reason))].map(reason => {
         const items = n.coverage.filter(e => e.issue.reason === reason);
         const first = items[0].issue;
@@ -86,23 +91,28 @@ export function ReviewNotices({result, onCoverage, onLocate}: {
           {n.incomplete.map((u,i) => <div key={i}><p>{u.message}</p><Sources entries={unresolvedEntries(u)} /></div>)}
         </div></details>
       </div>}
-    </section>}
-    {n.wordDetail.length > 0 && <section className="word-detail-notices" aria-label="Word-level comparison detail">
-      <h2>Word-level detail incomplete · {n.wordDetail.length} {n.wordDetail.length === 1 ? 'range' : 'ranges'}</h2>
+      </div>
+    </details>}
+    {n.wordDetail.length > 0 && <details name="review-details" className="word-detail-notices" role="region" aria-label="Word-level comparison detail">
+      <summary>Word-level detail incomplete · {n.wordDetail.length}</summary>
+      <div className="review-detail-content">
       <p>Both full source texts are retained. Highlighting is coarse; check the complete passages.</p>
       <details><summary>View affected source passages</summary><div className="notice-body">
         {n.wordDetail.map((u,i) => <div key={i}><p>{u.message}</p><Sources entries={unresolvedEntries(u)} /></div>)}
       </div></details>
-    </section>}
-    {n.uncertain.length > 0 && <details className="match-notices">
-      <summary>Correspondence to review · {n.uncertain.length} {n.uncertain.length === 1 ? 'group' : 'groups'}</summary>
-      <div className="notice-body">{n.uncertain.map((u,i) => <div key={i}><p>{noticeMessage(u)}</p><Sources entries={unresolvedEntries(u)} /></div>)}</div>
+      </div>
     </details>}
-    {n.layout.length > 0 && <details className="structure-notices">
+    {n.uncertain.length > 0 && <details name="review-details" className="match-notices">
+      <summary>Correspondence to review · {n.uncertain.length} {n.uncertain.length === 1 ? 'group' : 'groups'}</summary>
+      <div className="notice-body review-detail-content">{n.uncertain.map((u,i) => <section className="notice-group" key={i} id={`correspondence-${result.unresolved.indexOf(u)}`}>
+        <h3>Correspondence not established</h3><p>{noticeMessage(u)}</p>
+        <Sources entries={unresolvedEntries(u)} />
+      </section>)}</div>
+    </details>}
+    {n.layout.length > 0 && <details name="review-details" className="structure-notices">
       <summary>Table relationships to check · {layoutKinds} {layoutKinds === 1 ? 'type' : 'types'} · {n.layout.length} {n.layout.length === 1 ? 'notice' : 'notices'}
-        <span className="notice-summary-note">These layout observations do not stop local text comparison. Table relationships remain unverified.</span>
       </summary>
-      <div className="notice-body">{Object.entries(layoutObservations).map(([key, label]) => {
+      <div className="notice-body review-detail-content"><p>Local text comparison continued. Table relationships remain unverified.</p>{Object.entries(layoutObservations).map(([key, label]) => {
         const items = n.layout.filter(e => e.issue.layoutHint === key);
         return items.length ? <div className="notice-group" key={key}>
           <h3>{label.title} · {items.length} locations</h3><p>{label.explanation}</p>
@@ -110,5 +120,7 @@ export function ReviewNotices({result, onCoverage, onLocate}: {
         </div> : null;
       })}</div>
     </details>}
+    {children}
+    </div>
   </section>;
 }

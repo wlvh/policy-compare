@@ -5,6 +5,7 @@ import {createServer as createHttpServer} from 'node:http';
 const engine=process.env.POLICY_ENGINE??'mupdf',root=path.resolve('tests/fixtures/review');
 const records:any[]=[];
 async function load(page:Page,left:string,right:string){
+ if (await page.getByRole('button',{name:'Change files',exact:true}).isVisible()) await page.getByRole('button',{name:'Change files',exact:true}).click();
  await page.getByLabel('Baseline PDF',{exact:true}).setInputFiles(left);await page.getByLabel('Revised PDF',{exact:true}).setInputFiles(right);await page.getByRole('button',{name:'Compare',exact:true}).click();
  await expect(page.locator('[data-status]')).toHaveAttribute('data-status',/complete_for_scope|partial|failed/);
 }
@@ -34,7 +35,7 @@ test('F2 damaged body produces explicit partial or failed state and clean/mixed 
  await expect(page.locator('[data-status]')).toHaveAttribute('data-status',/partial|failed/);await expect(page.getByRole('status')).not.toContainText('No differences found in extractable text');
  records.push({case:'F2 damaged',status:'PASS',uiState:await page.locator('[data-status]').getAttribute('data-status'),message:await page.getByRole('status').textContent(),logs});
  await load(page,`${root}/f2-clean.pdf`,`${root}/f2-clean.pdf`);await expect(page.locator('[data-status]')).toHaveAttribute('data-status','complete_for_scope');await expect(page.locator('.card')).toHaveCount(0);
- await load(page,`${root}/f2-mixed-before.pdf`,`${root}/f2-mixed-after.pdf`);await expect(page.locator('[data-status]')).toHaveAttribute('data-status','partial');await expect(page.locator('.card')).toHaveCount(1);await expect(page.locator('[data-ready-page="1"]')).toHaveCount(2);await expect(page.locator('.gaps')).toContainText('parsing');
+ await load(page,`${root}/f2-mixed-before.pdf`,`${root}/f2-mixed-after.pdf`);await expect(page.locator('[data-status]')).toHaveAttribute('data-status','partial');await expect(page.locator('.card')).toHaveCount(1);await expect(page.locator('[data-ready-page="1"]')).toHaveCount(2);await expect(page.locator('.coverage-alerts > summary')).toContainText('Page could not be read');
  const result=await exported(page);expect(result.coverage.length).toBeGreaterThanOrEqual(2);expect(result.coverage.every((c:any)=>c.pageIndex===0)).toBe(true);expect(result.differences[0].oldText).toContain('1,000');expect(result.differences[0].newText).toContain('2,000');records.push({case:'F2 mixed and clean controls',status:'PASS',result});
  if(engine==='pdfjs'){
   // The damaged first page is now prefetched beside the useful second page.

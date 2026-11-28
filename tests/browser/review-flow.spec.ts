@@ -2,11 +2,15 @@ import {test,expect,type Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
+import {writeFileSync} from 'node:fs';
+import {loadEngine, type EngineName} from '../../packages/pdf-adapter/node';
+import {resolveLocation, type CoverageIssue, type DifferenceV2, type SourceLocation, type CompareResultV2} from '../../packages/contracts/index';
 const root='tests/fixtures/review-flow';
 const author=JSON.parse(readFileSync(`${root}/author-input.json`,'utf8'));
 
-async function load(page:Page,options:{mode?:'budget'|'word_diff_budget';notices?:number}={}) {
-  await page.addInitScript(({mode,notices})=>{
+type FixedReview = Pick<CompareResultV2, 'unresolved' | 'coverage'> & {repeat: DifferenceV2};
+async function load(page:Page,options:{mode?:'budget'|'word_diff_budget';notices?:number;fixed?:FixedReview}={}) {
+  await page.addInitScript(({mode,notices,fixed})=>{
     const Native=window.Worker;
     window.Worker=class extends Native {
       constructor(url:string|URL,opts?:WorkerOptions){super(url,opts);if(!String(url).includes('core.worker'))return;
@@ -28,7 +32,14 @@ async function load(page:Page,options:{mode?:'budget'|'word_diff_budget';notices
               r.coverage.push({side:l.side,pageIndex:l.pageIndex,region:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],reason:'unsupported_structure',layoutHint:'repeated_tabular_text',evidence:l.text,message:'Controlled repeated-text observation; local text comparison continued.',defaultVisible:true});
             }
           }
-          if(mode||notices)r.status='partial';
+          if (fixed) {
+            r.unresolved = fixed.unresolved;
+            r.coverage = fixed.coverage;
+            r.differences = r.differences.filter((d: DifferenceV2) => !d.repeat).concat(fixed.repeat);
+            r.stats.differenceCount = r.differences.length;
+            r.stats.occurrenceCount = r.differences.length;
+          }
+          if(mode||notices||fixed)r.status='partial';
           (window as any).__reviewFlowOriginal=structuredClone(r);
         });
       }
@@ -62,6 +73,7 @@ for(const mode of ['word_diff_budget','budget'] as const)test(`${mode} states it
   await load(page,{mode});
   if(mode==='word_diff_budget'){
     const note=page.getByRole('region',{name:'Word-level comparison detail',exact:true});
+    await note.locator('summary').first().click();
     await expect(note).toBeVisible();await expect(note).toContainText('Both full source texts are retained');
     await expect(page.getByRole('region',{name:'Comparison coverage',exact:true})).toHaveCount(0);
     await expect(page.locator('.coarse-detail')).toContainText('highlighting is coarse');
@@ -70,7 +82,7 @@ for(const mode of ['word_diff_budget','budget'] as const)test(`${mode} states it
     const d=original.differences.find((d:any)=>d.oldText.includes('USD 1,000,000'));
     await expect(card.locator('.old p')).toHaveText(d.oldText);await expect(card.locator('.new p')).toHaveText(d.newText);
   }else{
-    await expect(page.getByRole('region',{name:'Comparison coverage',exact:true})).toContainText('Comparison unfinished');
+    await expect(page.locator('.coverage-alerts > summary')).toContainText('Comparison unfinished');
     await expect(page.getByRole('region',{name:'Word-level comparison detail',exact:true})).toHaveCount(0);
     await expect(page.getByRole('status')).toContainText('unfinished comparison');
   }
@@ -124,8 +136,8 @@ test('ordinary and numerous notices allow a short-window review, source visit, r
     const selected=await card.getAttribute('data-change-id');
     await current.getByLabel('Search source text').fill('notice');await current.getByRole('button',{name:'Search',exact:true}).click();
     await expect(current.locator('.hits button').first()).toBeVisible();
-    const repeat=current.getByRole('region',{name:'Repeated text counts',exact:true});
-    await repeat.locator('.occurrence-details > summary').first().click();
+    await current.locator('.repeat-summary > summary').click();
+    await current.locator('.repeat-summary .occurrence-details > summary').first().click();
     await readingSpace(current);
     const scroll=await current.locator('.cards').evaluate(el=>el.scrollTop);
     await current.locator('.structure-notices > summary').click();
@@ -151,4 +163,195 @@ test('ordinary and numerous notices allow a short-window review, source visit, r
     await current.screenshot({path:test.info().outputPath(`review-${count}.png`),fullPage:true});await current.close();
   }
   expect(burdens[1]).toBeLessThanOrEqual(burdens[0]+10);
+});
+
+// Fixed presentation data uses original source lines from the fixture PDFs.
+// These candidates and coverage areas do not alter or depend on the amount match.
+async function fixedReview(): Promise<FixedReview> {
+  const {extractPdf} = await loadEngine((process.env.POLICY_ENGINE ?? 'mupdf') as EngineName);
+  const docs = await Promise.all([extractPdf(readFileSync(`${root}/before.pdf`)), extractPdf(readFileSync(`${root}/after.pdf`))]);
+  const collect = (side: 'left' | 'right', pageIndex: number, text: string): SourceLocation => {
+    const page = docs[side === 'left' ? 0 : 1].pages[pageIndex];
+    const byId = new Map(page.chars.map(c => [c.id,c]));
+    for (const line of page.lines) {
+      const chars = line.charIds.map(id=>byId.get(id)!);
+      if (chars.map(c=>c.text).join('') !== text) continue;
+      const location: SourceLocation = {side,pageIndex,unitId:`test-${line.id}`,text,
+        rawRange:[chars[0].rawRange[0],chars.at(-1)!.rawRange[1]],charIds:line.charIds,
+        direction:line.direction,precision:chars[0].precision,quads:[...new Map(chars.map(c=>[c.precision === 'run' ? JSON.stringify(c.quad) : c.id,c.quad])).values()]};
+      expect(resolveLocation(location,docs)).toBe(true);
+      return location;
+    }
+    throw new Error(`Missing authored source ${side} page ${pageIndex + 1}: ${text}`);
+  };
+  const headings = 'SYNTHETIC REVIEW FLOW - NO REAL POLICY';
+  const copies = 'REVIEW COPY - CHECK THE ORIGINAL SOURCES';
+  const left = [0,1].map(p=>collect('left',p,copies));
+  const right = [0,1,2].map(p=>collect('right',p,copies));
+  const appendix = collect('left',1,'The remaining terms are unchanged.');
+  const xs = appendix.quads.flatMap(q=>[q[0],q[2],q[4],q[6]]);
+  const ys = appendix.quads.flatMap(q=>[q[1],q[3],q[5],q[7]]);
+  const area: CoverageIssue = {side:'left',pageIndex:1,
+    region:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],
+    reason:'unsupported_objects',evidence:appendix.text,
+    message:'Controlled coverage observation for this source area.',defaultVisible:true};
+  return {
+    unresolved:[{reason:'ambiguous_match',message:'Two headings on each side are candidates. Individual correspondence is undetermined.',
+      left:[0,1].map(p=>collect('left',p,headings)),right:[0,1].map(p=>collect('right',p,headings)),defaultVisible:true}],
+    coverage:[area,{...area,reason:'unsupported_structure',layoutHint:'repeated_tabular_text',
+      message:'Controlled table observation; local text comparison continued.'}],
+    repeat:{id:'fixed-repeat-copy',kind:'Replaced',structurePath:null,left:[left[0]],right:[right[0]],
+      oldText:copies,newText:copies,hasTextChange:false,textOps:[{kind:'equal',text:copies,left:[left[0]],right:[right[0]]}],
+      facts:[],defaultVisible:true,correspondence:'unmatched',
+      matchEvidence:{method:'occurrence-count-only',score:null,details:['Occurrence count only']},
+      reviewReasons:['Individual correspondence is undetermined.'],
+      repeat:{left:2,right:3,leftPages:2,rightPages:3},
+      occurrences:right.map((source,i)=>({left:left[i]?[left[i]]:[],right:[source]}))},
+  };
+}
+
+for (const [width,height] of [[1366,768],[1280,720]]) {
+  test(`returns to the same amount after candidate, coverage, table and count review at ${width}×${height}`, async ({page}, info) => {
+    await page.setViewportSize({width,height});
+    await load(page,{fixed:await fixedReview()});
+    const filter = page.getByLabel('Filter by change type');
+    const card = page.locator('.card').filter({hasText:'USD 1,000,000'});
+    const list = page.locator('.cards');
+    const amount = card.locator('.change-excerpt').first();
+    const layout = async () => {
+      const geometry = await page.locator('.cards, .page-scroll').evaluateAll(elements=>({
+        height:elements.map(el=>{const box=el.getBoundingClientRect();return Math.min(box.bottom,innerHeight)-Math.max(box.top,0);}),
+        zoom:devicePixelRatio,
+        horizontalOverflow:document.documentElement.scrollWidth-innerWidth,
+      }));
+      expect(geometry.height).toHaveLength(3);
+      for (const value of geometry.height) expect(value).toBeGreaterThanOrEqual(320);
+      expect(geometry.zoom).toBe(1);
+      expect(geometry.horizontalOverflow).toBe(0);
+      return geometry;
+    };
+    const sources = async () => {
+      for (const [side, name] of [[0,'before'],[1,'after']] as const) {
+        const polygons=page.locator('.document').nth(side).locator(side?'polygon.highlight-new':'polygon.highlight-old');
+        const region=author.files[name].fragments.amount.region as number[];
+        await expect(polygons.first()).toBeInViewport({ratio:0.8});
+        await expect.poll(()=>polygons.evaluateAll((els,b)=>els.length>0 && els.every(el=>{
+          const q=el.getAttribute('points')!.split(/[ ,]+/).map(Number);
+          return q.every((n,i)=>i%2===0?n>=b[0]-5&&n<=b[2]+5:n>=b[1]-5&&n<=b[3]+5);
+        }),region)).toBe(true);
+      }
+      await expect(amount.locator('.old')).toContainText('USD 1,000,000');
+      await expect(amount.locator('.new')).toContainText('USD 1,500,000');
+    };
+    await expect(amount).toBeVisible();
+    const initialLayout = await layout();
+    await page.screenshot({path:info.outputPath('01-default.png')});
+    await filter.selectOption('Replaced');
+    await amount.getByRole('button',{name:'View both sources'}).click();
+    const scrollTop=await list.evaluate(el=>{el.scrollTop=18;return el.scrollTop;});
+    expect(scrollTop).toBeGreaterThan(0);
+    const id=await card.getAttribute('data-change-id');
+    await sources();
+
+    await page.locator('.match-notices > summary').click();
+    await expect(page.locator('.match-notices .notice-location')).toHaveCount(4);
+    await page.locator('.match-notices .notice-location[data-side=right][data-page="1"]').click();
+    await expect(page.locator('.location-hint')).toContainText('Unresolved correspondence source');
+    const candidateLayout = await layout();
+    await page.screenshot({path:info.outputPath('02-candidate.png')});
+
+    await page.locator('.coverage-alerts > summary').click();
+    await page.locator('.coverage-overview button').click();
+    await expect(page.locator('.location-hint')).toContainText('Controlled coverage observation');
+    const coverageLayout = await layout();
+    await page.locator('.structure-notices > summary').click();
+    await page.locator('.structure-notices .notice-location').click();
+    const tableLayout = await layout();
+
+    await page.locator('.repeat-summary > summary').click();
+    await expect(page.locator('.repeat-count-head')).toContainText('2 occurrences → 3 occurrences');
+    await page.locator('.repeat-summary .occurrence-details > summary').click();
+    await page.locator('.repeat-summary').getByRole('button',{name:"Revised source 3"}).click();
+    await expect(page.locator('.location-hint')).toContainText('Count summary source');
+    const repeatLayout = await layout();
+    await page.screenshot({path:info.outputPath('03-count.png')});
+
+    await page.getByRole('button',{name:'Return to selected change'}).click();
+    await expect(page.locator('.selected[data-change-id]')).toHaveAttribute('data-change-id',id!);
+    await expect(filter).toHaveValue('Replaced');
+    await expect.poll(async()=>Math.abs(await list.evaluate(el=>el.scrollTop)-scrollTop)).toBeLessThanOrEqual(1);
+    await sources();
+    const restoredLayout=await layout();
+    await page.screenshot({path:info.outputPath('04-return.png')});
+    writeFileSync(info.outputPath('review-state.json'),JSON.stringify({width,height,id,filter:'Replaced',scrollTop,
+      returnedScrollTop:await list.evaluate(el=>el.scrollTop),initialLayout,candidateLayout,coverageLayout,tableLayout,repeatLayout,restoredLayout},null,2));
+
+    await page.getByRole('button',{name:'Clear filter'}).click();
+    await page.locator('.card').filter({hasText:'Administration charge'}).click();
+    const original=await page.evaluate(()=>(window as any).__reviewFlowOriginal);
+    // PDF.js can add finer PDF text-layer geometry as pages render. Compare
+    // the core result and original source ranges independently of enrichment.
+    const coreResult = (value: CompareResultV2) => JSON.parse(JSON.stringify(value,(key,data)=>key==='resolvedGeometry'?undefined:data));
+    expect(coreResult(await exported(page))).toEqual(coreResult(original));
+  });
+}
+
+async function loadReadabilityPdf(page: Page, fixture: string, selfSide?: string) {
+  await page.goto('./');
+  const folder = path.resolve('tests/fixtures/review-readability',fixture);
+  await page.getByLabel('Baseline PDF',{exact:true}).setInputFiles(path.join(folder,(selfSide ?? 'baseline')+'.pdf'));
+  await page.getByLabel('Revised PDF',{exact:true}).setInputFiles(path.join(folder,(selfSide ?? 'revised')+'.pdf'));
+  await page.getByRole('button',{name:'Compare',exact:true}).click();
+  await expect(page.locator('[data-status]')).toHaveAttribute('data-status',/^(complete_for_scope|partial)$/);
+}
+
+for (const side of ['baseline','revised']) test(`real A PDF compared to its own ${side} has zero review items and zero exported differences`,async({page})=>{
+  await loadReadabilityPdf(page,'a-whitespace',side);
+  await expect(page.locator('[data-review-count]')).toHaveText('0');
+  await expect(page.locator('.card')).toHaveCount(0);
+  expect((await exported(page)).differences).toEqual([]);
+});
+
+test('real A formatting is readable without wording changes',async({page})=>{
+  await loadReadabilityPdf(page,'a-whitespace');
+  const cards = page.locator('.card');
+  expect(await cards.count()).toBeGreaterThan(0);
+  expect(await cards.locator('.badge').allTextContents()).toEqual(
+    Array(await cards.count()).fill('Only whitespace changed'));
+  await cards.first().getByRole('button',{name:'View both sources'}).click();
+  await expect(page.locator('.location-hint')).toContainText('Only whitespace changed');
+  await expect(page.locator('.document').nth(0).locator('polygon.highlight-location').first()).toBeVisible();
+  await expect(page.locator('.document').nth(1).locator('polygon.highlight-location').first()).toBeVisible();
+});
+
+test('real B candidates keep both occurrences per side visible and return to the wording edit',async({page})=>{
+  await loadReadabilityPdf(page,'b-duplicate-context');
+  const wording = page.locator('.card').filter({hasText:'preliminary'});
+  await wording.click();
+  const id = await wording.getAttribute('data-change-id');
+  await expect(page.locator('.card').filter({hasText:'Harbor Example Insurance Ltd'})).toHaveCount(0);
+  const group=page.locator('.match-notices');
+  await group.locator('> summary').click();
+  await expect(group.getByRole('heading',{name:'Correspondence not established'})).toBeVisible();
+  for(const side of ['left','right']) await expect(group.locator(`[data-side=${side}]`)).toHaveCount(2);
+  await group.locator('[data-side=right][data-page="1"]').click();
+  await expect(page.locator('.location-hint')).toContainText('Unresolved correspondence source');
+  await page.getByRole('button',{name:'Return to selected change'}).click();
+  await expect(page.locator('.selected')).toHaveAttribute('data-change-id',id!);
+});
+
+test('real E highlights the identifier digit while leaving the distant 812 neutral',async({page},info)=>{
+  await loadReadabilityPdf(page,'e-header-digit');
+  const card=page.locator('.card').filter({hasText:'DOC-0042'});
+  await expect(card.locator('.new')).toContainText('DOC-0043');
+  expect(await card.locator('mark').allTextContents()).toEqual(['2','3']);
+  await card.getByRole('button',{name:'View both sources'}).click();
+  for(const [side,highlight] of [[0,'highlight-old'],[1,'highlight-new']] as const) {
+    const overlay=page.locator('.document').nth(side).locator(`polygon.${highlight}`);
+    await expect(overlay.first()).toBeInViewport();
+    await expect.poll(()=>overlay.evaluateAll(elements=>elements.length>0 && elements.every(element=>
+      (element.getAttribute('points') ?? '').split(/[ ,]+/).map(Number)
+        .every((v,i)=>i%2===0?v>=83&&v<=150:v>=106&&v<=132)))).toBe(true);
+  }
+  await page.screenshot({path:info.outputPath('identifier.png')});
 });
