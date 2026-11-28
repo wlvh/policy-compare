@@ -47,9 +47,8 @@ test("P1 identical, ligature and scan status", async ({ page }) => {
   await page.goto("./");
   await load(page, "R01_identical");
   await expect(page.locator(".card")).toHaveCount(0);
-  await expect(page.getByRole("status")).toContainText(
-    "No differences found in extractable text",
-  );
+  await expect(page.locator('[data-review-count]')).toHaveText('0');
+  await expect(page.locator('.cards')).toContainText('No differences found in extractable text');
   await load(page, "R18_ligature");
   await expect(page.locator("polygon").first()).toBeVisible();
   await load(page, "R27_mixed_scan_page");

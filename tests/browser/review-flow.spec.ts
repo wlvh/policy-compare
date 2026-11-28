@@ -176,9 +176,17 @@ async function fixedReview(): Promise<FixedReview> {
     for (const line of page.lines) {
       const chars = line.charIds.map(id=>byId.get(id)!);
       if (chars.map(c=>c.text).join('') !== text) continue;
+      const first = chars[0];
+      const last = chars.at(-1)!;
+      const sourceRanges = first.sourceRef && last.sourceRef && first.sourceRef.itemId === last.sourceRef.itemId
+        ? [{itemId:first.sourceRef.itemId,itemText:text,
+          scalarRange:[first.sourceRef.scalarRange[0],last.sourceRef.scalarRange[1]] as [number,number],
+          utf16Range:[first.sourceRef.utf16Range[0],last.sourceRef.utf16Range[1]] as [number,number]}]
+        : undefined;
       const location: SourceLocation = {side,pageIndex,unitId:`test-${line.id}`,text,
-        rawRange:[chars[0].rawRange[0],chars.at(-1)!.rawRange[1]],charIds:line.charIds,
-        direction:line.direction,precision:chars[0].precision,quads:[...new Map(chars.map(c=>[c.precision === 'run' ? JSON.stringify(c.quad) : c.id,c.quad])).values()]};
+        rawRange:[first.rawRange[0],last.rawRange[1]],charIds:line.charIds,sourceRanges,
+        geometryMethod:first.geometryMethod,direction:line.direction,precision:first.precision,
+        quads:[...new Map(chars.map(c=>[c.precision === 'run' ? JSON.stringify(c.quad) : c.id,c.quad])).values()]};
       expect(resolveLocation(location,docs)).toBe(true);
       return location;
     }
@@ -257,12 +265,14 @@ for (const [width,height] of [[1366,768],[1280,720]]) {
     await expect(page.locator('.match-notices .notice-location')).toHaveCount(4);
     await page.locator('.match-notices .notice-location[data-side=right][data-page="1"]').click();
     await expect(page.locator('.location-hint')).toContainText('Unresolved correspondence source');
+    await expect(page.locator('.document').nth(1).locator('[data-ready-page="1"] polygon.highlight-location').first()).toBeInViewport();
     const candidateLayout = await layout();
     await page.screenshot({path:info.outputPath('02-candidate.png')});
 
     await page.locator('.coverage-alerts > summary').click();
     await page.locator('.coverage-overview button').click();
     await expect(page.locator('.location-hint')).toContainText('Controlled coverage observation');
+    await expect(page.locator('.document').nth(0).locator('[data-ready-page="1"] rect[data-review-focus="true"]')).toBeInViewport();
     const coverageLayout = await layout();
     await page.locator('.structure-notices > summary').click();
     await page.locator('.structure-notices .notice-location').click();
@@ -273,6 +283,7 @@ for (const [width,height] of [[1366,768],[1280,720]]) {
     await page.locator('.repeat-summary .occurrence-details > summary').click();
     await page.locator('.repeat-summary').getByRole('button',{name:"Revised source 3"}).click();
     await expect(page.locator('.location-hint')).toContainText('Count summary source');
+    await expect(page.locator('.document').nth(1).locator('[data-ready-page="2"] polygon.highlight-location').first()).toBeInViewport();
     const repeatLayout = await layout();
     await page.screenshot({path:info.outputPath('03-count.png')});
 
