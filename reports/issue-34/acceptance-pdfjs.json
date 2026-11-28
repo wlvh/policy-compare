@@ -17,12 +17,12 @@
       {
         "id": "A-F01",
         "status": "NOT_EVALUATED",
-        "detail": "PDF.js text extraction does not return these encoded boundary spaces."
+        "detail": "The expected spaces are absent from the actual PDF.js extraction at this source."
       },
       {
         "id": "A-F02",
         "status": "NOT_EVALUATED",
-        "detail": "PDF.js text extraction does not return these encoded boundary spaces."
+        "detail": "The expected spaces are absent from the actual PDF.js extraction at this source."
       },
       {
         "id": "A-F03",
@@ -154,7 +154,7 @@
       {
         "id": "D-C03",
         "status": "NOT_EVALUATED",
-        "detail": "PDF.js text extraction does not return these encoded boundary spaces."
+        "detail": "The expected spaces are absent from the actual PDF.js extraction at this source."
       },
       {
         "id": "D-C04",

@@ -24,7 +24,7 @@
       "inputs": [
         {
           "side": "baseline",
-          "extractionMs": 83.00774999999999,
+          "extractionMs": 73.742875,
           "file": "a-whitespace/revised.pdf",
           "sha256": "bec72283beddc394054f21e1a066f1fc7f4e5abc64663c3b9a242c5c9af067ec",
           "pages": 13,
@@ -240,13 +240,33 @@
                   "sharedGeometry": null,
                   "geometryMethod": "native_glyph"
                 }
+              ]
+            }
+          ],
+          "boundaryWhitespaceSources": [
+            {
+              "page": 1,
+              "lineId": "p0:l3",
+              "text": "Contract of Insurance  ",
+              "baseline": [
+                72,
+                145
+              ]
+            },
+            {
+              "page": 2,
+              "lineId": "p1:l5",
+              "text": " Insured: Harbor Example Aviation Ltd. ",
+              "baseline": [
+                72,
+                230
               ]
             }
           ]
         },
         {
           "side": "revised",
-          "extractionMs": 45.78362499999997,
+          "extractionMs": 41.98599999999999,
           "file": "a-whitespace/revised.pdf",
           "sha256": "bec72283beddc394054f21e1a066f1fc7f4e5abc64663c3b9a242c5c9af067ec",
           "pages": 13,
@@ -462,6 +482,26 @@
                   "sharedGeometry": null,
                   "geometryMethod": "native_glyph"
                 }
+              ]
+            }
+          ],
+          "boundaryWhitespaceSources": [
+            {
+              "page": 1,
+              "lineId": "p0:l3",
+              "text": "Contract of Insurance  ",
+              "baseline": [
+                72,
+                145
+              ]
+            },
+            {
+              "page": 2,
+              "lineId": "p1:l5",
+              "text": " Insured: Harbor Example Aviation Ltd. ",
+              "baseline": [
+                72,
+                230
               ]
             }
           ]
@@ -486,8 +526,8 @@
         "differenceCount": 0,
         "occurrenceCount": 0
       },
-      "compareMs": 241.30204199999997,
-      "totalMs": 372.81954199999996,
+      "compareMs": 213.89887499999998,
+      "totalMs": 332.144292,
       "sourceChecks": {
         "status": "PASS",
         "verifiedSourceLocations": 0,

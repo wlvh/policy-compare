@@ -24,7 +24,7 @@
       "inputs": [
         {
           "side": "baseline",
-          "extractionMs": 360.955125,
+          "extractionMs": 357.81575000000004,
           "file": "a-whitespace/revised.pdf",
           "sha256": "bec72283beddc394054f21e1a066f1fc7f4e5abc64663c3b9a242c5c9af067ec",
           "pages": 13,
@@ -41,11 +41,12 @@
               "streamFailurePolicy": "throw-invalid-stream/1"
             }
           },
-          "whitespaceOnlyExtractedLines": []
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
         },
         {
           "side": "revised",
-          "extractionMs": 63.319999999999936,
+          "extractionMs": 70.74404200000004,
           "file": "a-whitespace/revised.pdf",
           "sha256": "bec72283beddc394054f21e1a066f1fc7f4e5abc64663c3b9a242c5c9af067ec",
           "pages": 13,
@@ -62,7 +63,8 @@
               "streamFailurePolicy": "throw-invalid-stream/1"
             }
           },
-          "whitespaceOnlyExtractedLines": []
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
         }
       ],
       "coreVersion": "policy-compare-rust/0.2.1+english-generic.1",
@@ -84,8 +86,8 @@
         "differenceCount": 0,
         "occurrenceCount": 0
       },
-      "compareMs": 280.56375,
-      "totalMs": 710.8529169999999,
+      "compareMs": 308.0821669999999,
+      "totalMs": 742.4678330000002,
       "sourceChecks": {
         "status": "PASS",
         "verifiedSourceLocations": 0,

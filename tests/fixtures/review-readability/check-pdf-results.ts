@@ -6,7 +6,9 @@ type Edit = {kind: string; text: string; left: Source[]; right: Source[]};
 type Difference = {oldText: string; newText: string; facts: string[]; correspondence?: string;
   repeat: {left: number; right: number} | null; occurrenceCount: number;
   left: Source[]; right: Source[]; textOps: Edit[]};
-type Report = {caseId: string; differences: Difference[]; alignment: {leftY:number;rightY:number}[];
+type Report = {caseId: string;
+  inputs: {side:string;boundaryWhitespaceSources:{page:number;text:string;baseline:number[]}[]}[];
+  differences: Difference[]; alignment: {leftY:number;rightY:number}[];
   unresolved: {reason: string; left: Source[]; right: Source[]}[];
   coverage: {side: string; page: number; reason: string}[];
   sourceChecks:{status:string}; stats: {candidates:number}};
@@ -34,13 +36,20 @@ export function gradePdf(report: Report, truth: any, engine: string) {
     d.oldText === e.baseline.text && d.newText === e.revised.text
     && inEvent(d.left,e.baseline) && inEvent(d.right,e.revised));
   const changed = (d: Difference) => d.textOps.filter(op=>op.kind !== 'equal');
-  const trimming = engine === 'pdfjs' ? 'PDF.js text extraction does not return these encoded boundary spaces.' : undefined;
+  const extractionGap = (event: Expected) => {
+    if (engine !== 'pdfjs') return undefined;
+    const extracted = report.inputs.find(input=>input.side==='revised');
+    if (!extracted?.boundaryWhitespaceSources) throw new Error('Missing extraction evidence for the revised PDF');
+    const retained = extracted.boundaryWhitespaceSources.some(source=>source.page===event.page && source.text===event.text
+      && (!event.region || source.baseline[1]>=event.region[1] && source.baseline[1]<=event.region[3]));
+    return retained ? undefined : 'The expected spaces are absent from the actual PDF.js extraction at this source.';
+  };
 
   check('source references resolve', report.sourceChecks.status === 'PASS');
   check('no blank comparison records', differences.every(d=>d.oldText.trim() || d.newText.trim()));
   check('no matching budget stop', unresolved.every(u=>u.reason !== 'budget'));
   if (report.caseId === 'a-whitespace') {
-    for (const e of events.slice(0,2)) check(e.id, !!pair(e)?.facts.includes('whitespace_only'), trimming);
+    for (const e of events.slice(0,2)) check(e.id, !!pair(e)?.facts.includes('whitespace_only'), extractionGap(e.revised));
     const e = events[2];
     check(e.id, differences.some(d=>d.oldText === e.baseline.text && d.newText === e.baseline.text
       && d.facts.includes('whitespace_only') && inEvent(d.left,e.baseline) && inEvent(d.right,e.revised)
@@ -87,7 +96,7 @@ export function gradePdf(report: Report, truth: any, engine: string) {
       && repeat.correspondence !== 'established');
     check('D-C01 and D-C05', differences.every(d=>!/(Deductible:|DOC-0042|\b812\b)/.test(d.oldText+d.newText)));
     check('D-C02', differences.some(d=>d.facts.includes('whitespace_only') && d.oldText.includes('signed inspection register') && d.right.length>1));
-    check('D-C03', differences.some(d=>d.facts.includes('whitespace_only') && d.newText===truth.controls[2].revised.text),trimming);
+    check('D-C03', differences.some(d=>d.facts.includes('whitespace_only') && d.newText===truth.controls[2].revised.text),extractionGap(truth.controls[2].revised));
     check('D-C04', ['left','right'].every(side=>new Set(coverage.filter(c=>c.side===side && c.reason==='unverified_image_text_region').map(c=>c.page)).size===6));
     check('D-C06', report.alignment.every(a=>Math.abs(a.leftY-565)>1 && Math.abs(a.rightY-565)>1));
   }

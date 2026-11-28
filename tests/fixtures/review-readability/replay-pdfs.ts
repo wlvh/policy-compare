@@ -71,14 +71,22 @@ for (const caseId of cases) {
       const doc = parseDoc(await extractPdf(bytes));
       const extractionMs = performance.now() - extractionStarted;
       docs.push(doc);
-      const blankLines = doc.pages.flatMap((page: any) => {
-        const chars = new Map(page.chars.map((c: any) => [c.id, c.text]));
+      const extractedLines = doc.pages.flatMap((page: any) => {
+        const chars = new Map<string, any>(page.chars.map((c: any) => [c.id, c]));
         return page.lines.flatMap((line: any) => {
-          const text = line.charIds.map((id: string) => chars.get(id)).join('');
-          return text.length && !text.trim().length ? [{ page: page.pageIndex + 1, lineId: line.id, text, baseline: line.baseline, chars: page.chars.filter((c: any) => line.charIds.includes(c.id)) }] : [];
+          const source = line.charIds.map((id: string) => chars.get(id));
+          const text = source.map((c: any) => c.text).join('');
+          if (!text) return [];
+          const record = {page: page.pageIndex + 1, lineId: line.id, text, baseline: line.baseline};
+          return [{...record, ...(text.trim() ? {} : {chars: source})}];
         });
       });
-      inputs.push({ side, extractionMs, file: `${caseId}/${inputName}.pdf`, sha256: sha(bytes), pages: doc.pageCount, rawScalarCount: doc.pages.reduce((n: number, p: any) => n + p.chars.reduce((a: number, c: any) => a + Array.from(c.text).length, 0), 0), extractor: doc.extractor, whitespaceOnlyExtractedLines: blankLines });
+      inputs.push({ side, extractionMs, file: `${caseId}/${inputName}.pdf`, sha256: sha(bytes), pages: doc.pageCount,
+        rawScalarCount: doc.pages.reduce((n: number, p: any) => n + p.chars.reduce((a: number, c: any) => a + Array.from(c.text).length, 0), 0),
+        extractor: doc.extractor,
+        whitespaceOnlyExtractedLines: extractedLines.filter((line: any) => !line.text.trim()),
+        boundaryWhitespaceSources: extractedLines.filter((line: any) => line.text.trim() && line.text !== line.text.trim()),
+      });
     }
   }
   const started = performance.now();

@@ -19,7 +19,7 @@
       "inputs": [
         {
           "side": "baseline",
-          "extractionMs": 77.67649999999998,
+          "extractionMs": 75.48849999999999,
           "file": "a-whitespace/baseline.pdf",
           "sha256": "aaeada2f12ec2525a2aa8e39d34bc9d68e7cf0f3c0e61f6f987489752c4da863",
           "pages": 13,
@@ -237,11 +237,12 @@
                 }
               ]
             }
-          ]
+          ],
+          "boundaryWhitespaceSources": []
         },
         {
           "side": "revised",
-          "extractionMs": 44.40799999999999,
+          "extractionMs": 41.90337499999998,
           "file": "a-whitespace/revised.pdf",
           "sha256": "bec72283beddc394054f21e1a066f1fc7f4e5abc64663c3b9a242c5c9af067ec",
           "pages": 13,
@@ -459,6 +460,26 @@
                 }
               ]
             }
+          ],
+          "boundaryWhitespaceSources": [
+            {
+              "page": 1,
+              "lineId": "p0:l3",
+              "text": "Contract of Insurance  ",
+              "baseline": [
+                72,
+                145
+              ]
+            },
+            {
+              "page": 2,
+              "lineId": "p1:l5",
+              "text": " Insured: Harbor Example Aviation Ltd. ",
+              "baseline": [
+                72,
+                230
+              ]
+            }
           ]
         }
       ],
@@ -481,8 +502,8 @@
         "differenceCount": 3,
         "occurrenceCount": 3
       },
-      "compareMs": 229.29225000000008,
-      "totalMs": 353.7423749999999,
+      "compareMs": 229.19216700000004,
+      "totalMs": 349.03116700000004,
       "sourceChecks": {
         "status": "PASS",
         "verifiedSourceLocations": 17,
@@ -1720,7 +1741,7 @@
       "inputs": [
         {
           "side": "baseline",
-          "extractionMs": 14.055875000000015,
+          "extractionMs": 11.318542000000093,
           "file": "b-duplicate-context/baseline.pdf",
           "sha256": "6707ad3813d00ed0fbc28e6f5ed748a082a8c6428bf3b4044b85ebd72fa09385",
           "pages": 2,
@@ -1736,11 +1757,12 @@
               "diagnostics": "scoped-native-errors-and-read-failures/1"
             }
           },
-          "whitespaceOnlyExtractedLines": []
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
         },
         {
           "side": "revised",
-          "extractionMs": 8.317833999999948,
+          "extractionMs": 8.007082999999966,
           "file": "b-duplicate-context/revised.pdf",
           "sha256": "4afd2004e2e0ac57436c26539269f5076020abd14bdac828657fb08929111298",
           "pages": 2,
@@ -1756,7 +1778,8 @@
               "diagnostics": "scoped-native-errors-and-read-failures/1"
             }
           },
-          "whitespaceOnlyExtractedLines": []
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
         }
       ],
       "coreVersion": "policy-compare-rust/0.2.1+english-generic.1",
@@ -1778,8 +1801,8 @@
         "differenceCount": 6,
         "occurrenceCount": 6
       },
-      "compareMs": 31.45358299999998,
-      "totalMs": 54.801874999999995,
+      "compareMs": 31.772042000000056,
+      "totalMs": 51.86808399999995,
       "sourceChecks": {
         "status": "PASS",
         "verifiedSourceLocations": 31,
@@ -2561,7 +2584,7 @@
       "inputs": [
         {
           "side": "baseline",
-          "extractionMs": 8.400999999999954,
+          "extractionMs": 8.334292000000005,
           "file": "c-address-reflow/baseline.pdf",
           "sha256": "08ba2135fee616a8ace8a0735977acdf74dd5d71974cbe1bdbff5d26045b654f",
           "pages": 2,
@@ -2577,11 +2600,12 @@
               "diagnostics": "scoped-native-errors-and-read-failures/1"
             }
           },
-          "whitespaceOnlyExtractedLines": []
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
         },
         {
           "side": "revised",
-          "extractionMs": 8.38633399999992,
+          "extractionMs": 8.391459000000054,
           "file": "c-address-reflow/revised.pdf",
           "sha256": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20",
           "pages": 2,
@@ -2597,7 +2621,8 @@
               "diagnostics": "scoped-native-errors-and-read-failures/1"
             }
           },
-          "whitespaceOnlyExtractedLines": []
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
         }
       ],
       "coreVersion": "policy-compare-rust/0.2.1+english-generic.1",
@@ -2619,8 +2644,8 @@
         "differenceCount": 8,
         "occurrenceCount": 8
       },
-      "compareMs": 31.065292,
-      "totalMs": 49.223082999999974,
+      "compareMs": 32.05433400000004,
+      "totalMs": 49.608749999999986,
       "sourceChecks": {
         "status": "PASS",
         "verifiedSourceLocations": 48,
@@ -3715,7 +3740,7 @@
       "inputs": [
         {
           "side": "baseline",
-          "extractionMs": 19.42704100000003,
+          "extractionMs": 19.682166999999936,
           "file": "d-review-mixed/baseline.pdf",
           "sha256": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf",
           "pages": 6,
@@ -3810,11 +3835,12 @@
                 }
               ]
             }
-          ]
+          ],
+          "boundaryWhitespaceSources": []
         },
         {
           "side": "revised",
-          "extractionMs": 17.09633400000007,
+          "extractionMs": 17.971542,
           "file": "d-review-mixed/revised.pdf",
           "sha256": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e",
           "pages": 6,
@@ -3965,6 +3991,17 @@
                 }
               ]
             }
+          ],
+          "boundaryWhitespaceSources": [
+            {
+              "page": 5,
+              "lineId": "p4:l9",
+              "text": "Signed copies remain available.  ",
+              "baseline": [
+                72,
+                450
+              ]
+            }
           ]
         }
       ],
@@ -3987,8 +4024,8 @@
         "differenceCount": 10,
         "occurrenceCount": 10
       },
-      "compareMs": 80.95683399999996,
-      "totalMs": 119.18179199999997,
+      "compareMs": 78.12374999999997,
+      "totalMs": 117.50087499999995,
       "sourceChecks": {
         "status": "PASS",
         "verifiedSourceLocations": 75,
@@ -5857,7 +5894,7 @@
       "inputs": [
         {
           "side": "baseline",
-          "extractionMs": 5.78220900000008,
+          "extractionMs": 5.396875000000023,
           "file": "e-header-digit/baseline.pdf",
           "sha256": "9af0f0a7c6cf60571db97bf14f351a0674c92695d6b5991aa87be59014d1896f",
           "pages": 1,
@@ -5873,11 +5910,12 @@
               "diagnostics": "scoped-native-errors-and-read-failures/1"
             }
           },
-          "whitespaceOnlyExtractedLines": []
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
         },
         {
           "side": "revised",
-          "extractionMs": 5.744291999999973,
+          "extractionMs": 4.639332999999965,
           "file": "e-header-digit/revised.pdf",
           "sha256": "3fd2a12d837bc2b7112eeea12b53376484ab18d2712b7e66c9bf3b790eb7edfc",
           "pages": 1,
@@ -5893,7 +5931,8 @@
               "diagnostics": "scoped-native-errors-and-read-failures/1"
             }
           },
-          "whitespaceOnlyExtractedLines": []
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
         }
       ],
       "coreVersion": "policy-compare-rust/0.2.1+english-generic.1",
@@ -5915,8 +5954,8 @@
         "differenceCount": 1,
         "occurrenceCount": 1
       },
-      "compareMs": 10.92391699999996,
-      "totalMs": 23.396999999999935,
+      "compareMs": 11.10404200000005,
+      "totalMs": 21.940334000000007,
       "sourceChecks": {
         "status": "PASS",
         "verifiedSourceLocations": 6,
