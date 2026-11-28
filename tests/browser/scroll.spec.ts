@@ -26,6 +26,9 @@ async function wheelTo(page: Page, pane: Locator, pageIndex: number, inset = 20)
 }
 
 test('wheel crosses page boundaries in either direction, panes remain independent when sync is off', async ({page}) => {
+  // With a smaller pane, the first page is beyond the final page and its
+  // retained neighbour when we check eviction.
+  await page.setViewportSize({width:1500,height:720});
   await load(page, 'R16_repagination'); // author-defined 2 old pages, 3 new pages
   const activeWorkers = process.env.POLICY_ENGINE === 'pdfjs' ? 3 : 2;
   await expect.poll(() => page.workers().length).toBe(activeWorkers);

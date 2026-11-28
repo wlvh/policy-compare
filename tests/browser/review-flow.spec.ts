@@ -3,17 +3,72 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {writeFileSync} from 'node:fs';
-import {loadEngine, type EngineName} from '../../packages/pdf-adapter/node';
-import {resolveLocation, type CoverageIssue, type DifferenceV2, type SourceLocation, type CompareResultV2} from '../../packages/contracts/index';
+import {resolveLocation, type CoverageIssue, type DifferenceV2, type SourceLocation, type CompareResultV2, type DocInput} from '../../packages/contracts/index';
 const root='tests/fixtures/review-flow';
 const author=JSON.parse(readFileSync(`${root}/author-input.json`,'utf8'));
 
 type FixedReview = Pick<CompareResultV2, 'unresolved' | 'coverage'> & {repeat: DifferenceV2};
-async function load(page:Page,options:{mode?:'budget'|'word_diff_budget';notices?:number;fixed?:FixedReview}={}) {
+async function load(page:Page,options:{mode?:'budget'|'word_diff_budget';notices?:number;fixed?:boolean}={}) {
   await page.addInitScript(({mode,notices,fixed})=>{
+    // Use the PDF worker's raw source records. The amount remains the
+    // real comparison result. Supplemental UI records never enter WASM.
+    const captured: [DocInput, DocInput] = [null!, null!];
+    function fixedReview(): FixedReview {
+      const docs = captured;
+      const collect = (side: 'left' | 'right', pageIndex: number, text: string): SourceLocation => {
+        const page = docs[side === 'left' ? 0 : 1].pages[pageIndex];
+        const byId = new Map(page.chars.map(c => [c.id,c]));
+        for (const line of page.lines) {
+          const chars = line.charIds.map(id=>byId.get(id)!);
+          if (chars.map(c=>c.text).join('') !== text) continue;
+          const first = chars[0];
+          const last = chars.at(-1)!;
+          const sourceRanges = first.sourceRef && last.sourceRef && first.sourceRef.itemId === last.sourceRef.itemId
+            ? [{itemId:first.sourceRef.itemId,itemText:text,
+              scalarRange:[first.sourceRef.scalarRange[0],last.sourceRef.scalarRange[1]] as [number,number],
+              utf16Range:[first.sourceRef.utf16Range[0],last.sourceRef.utf16Range[1]] as [number,number]}]
+            : undefined;
+          const location: SourceLocation = {side,pageIndex,unitId:`test-${line.id}`,text,
+            rawRange:[first.rawRange[0],last.rawRange[1]],charIds:line.charIds,sourceRanges,
+            geometryMethod:first.geometryMethod,direction:line.direction,precision:first.precision,
+            quads:[...new Map(chars.map(c=>[c.precision === 'run' ? JSON.stringify(c.quad) : c.id,c.quad])).values()]};
+          return location;
+        }
+        throw new Error(`Missing authored source ${side} page ${pageIndex + 1}: ${text}`);
+      };
+      const headings = 'SYNTHETIC REVIEW FLOW - NO REAL POLICY';
+      const copies = 'REVIEW COPY - CHECK THE ORIGINAL SOURCES';
+      const left = [0,1].map(p=>collect('left',p,copies));
+      const right = [0,1,2].map(p=>collect('right',p,copies));
+      const appendix = collect('left',1,'The remaining terms are unchanged.');
+      const xs = appendix.quads.flatMap(q=>[q[0],q[2],q[4],q[6]]);
+      const ys = appendix.quads.flatMap(q=>[q[1],q[3],q[5],q[7]]);
+      const area: CoverageIssue = {side:'left',pageIndex:1,
+        region:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],
+        reason:'unsupported_objects',evidence:appendix.text,
+        message:'Controlled coverage observation for this source area.',defaultVisible:true};
+      return {
+        unresolved:[{reason:'ambiguous_match',message:'Two headings on each side are candidates. Individual correspondence is undetermined.',
+          left:[0,1].map(p=>collect('left',p,headings)),right:[0,1].map(p=>collect('right',p,headings)),defaultVisible:true}],
+        coverage:[area,{...area,reason:'unsupported_structure',layoutHint:'repeated_tabular_text',
+          message:'Controlled table observation; local text comparison continued.'}],
+        repeat:{id:'fixed-repeat-copy',kind:'Replaced',structurePath:null,left:[left[0]],right:[right[0]],
+          oldText:copies,newText:copies,hasTextChange:false,textOps:[{kind:'equal',text:copies,left:[left[0]],right:[right[0]]}],
+          facts:[],defaultVisible:true,correspondence:'unmatched',
+          matchEvidence:{method:'occurrence-count-only',score:null,details:['Occurrence count only']},
+          reviewReasons:['Individual correspondence is undetermined.'],
+          repeat:{left:2,right:3,leftPages:2,rightPages:3},
+          occurrences:right.map((source,i)=>({left:left[i]?[left[i]]:[],right:[source]}))},
+      };
+    }
     const Native=window.Worker;
     window.Worker=class extends Native {
-      constructor(url:string|URL,opts?:WorkerOptions){super(url,opts);if(!String(url).includes('core.worker'))return;
+      private readonly coreSurface: boolean;
+      private cleanup = () => {};
+      constructor(url:string|URL,opts?:WorkerOptions){
+        super(url,opts);
+        this.coreSurface = String(url).includes('core.worker');
+        if (!this.coreSurface) return;
         this.addEventListener('message',e=>{
           if(e.data.type!=='result')return;
           const r=e.data.result,d=r.differences.find((d:any)=>d.oldText.includes('USD 1,000,000'));
@@ -33,15 +88,38 @@ async function load(page:Page,options:{mode?:'budget'|'word_diff_budget';notices
             }
           }
           if (fixed) {
-            r.unresolved = fixed.unresolved;
-            r.coverage = fixed.coverage;
-            r.differences = r.differences.filter((d: DifferenceV2) => !d.repeat).concat(fixed.repeat);
+            const supplement = fixedReview();
+            r.unresolved = supplement.unresolved;
+            r.coverage = supplement.coverage;
+            r.differences = r.differences.filter((d: DifferenceV2) => !d.repeat).concat(supplement.repeat);
+            (window as any).__reviewFlowSources = captured;
             r.stats.differenceCount = r.differences.length;
             r.stats.occurrenceCount = r.differences.length;
           }
           if(mode||notices||fixed)r.status='partial';
           (window as any).__reviewFlowOriginal=structuredClone(r);
         });
+      }
+      postMessage(message: any, transfer?: Transferable[] | StructuredSerializeOptions) {
+        if (fixed && this.coreSurface && message.type === 'init' && message.port) {
+          const source: MessagePort = message.port;
+          const proxy = new MessageChannel();
+          source.onmessage = ({data}) => {
+            if (data.type === 'meta') captured[data.side as 0 | 1] = {...data.meta,pages:[]};
+            if (data.type === 'page') captured[data.side as 0 | 1].pages.push(structuredClone(data.page));
+            proxy.port2.postMessage(data);
+          };
+          proxy.port2.onmessage = ({data}) => source.postMessage(data);
+          this.cleanup = () => { source.close(); proxy.port2.close(); };
+          const list = Array.isArray(transfer) ? transfer : transfer?.transfer ?? [];
+          super.postMessage({...message,port:proxy.port1},list.map(port=>port===source?proxy.port1:port));
+        } else {
+          super.postMessage(message,Array.isArray(transfer) ? {transfer} : transfer);
+        }
+      }
+      terminate() {
+        this.cleanup();
+        super.terminate();
       }
     };
   },options);
@@ -165,63 +243,17 @@ test('ordinary and numerous notices allow a short-window review, source visit, r
   expect(burdens[1]).toBeLessThanOrEqual(burdens[0]+10);
 });
 
-// Fixed presentation data uses original source lines from the fixture PDFs.
-// These candidates and coverage areas do not alter or depend on the amount match.
-async function fixedReview(): Promise<FixedReview> {
-  const {extractPdf} = await loadEngine((process.env.POLICY_ENGINE ?? 'mupdf') as EngineName);
-  const docs = await Promise.all([extractPdf(readFileSync(`${root}/before.pdf`)), extractPdf(readFileSync(`${root}/after.pdf`))]);
-  const collect = (side: 'left' | 'right', pageIndex: number, text: string): SourceLocation => {
-    const page = docs[side === 'left' ? 0 : 1].pages[pageIndex];
-    const byId = new Map(page.chars.map(c => [c.id,c]));
-    for (const line of page.lines) {
-      const chars = line.charIds.map(id=>byId.get(id)!);
-      if (chars.map(c=>c.text).join('') !== text) continue;
-      const first = chars[0];
-      const last = chars.at(-1)!;
-      const sourceRanges = first.sourceRef && last.sourceRef && first.sourceRef.itemId === last.sourceRef.itemId
-        ? [{itemId:first.sourceRef.itemId,itemText:text,
-          scalarRange:[first.sourceRef.scalarRange[0],last.sourceRef.scalarRange[1]] as [number,number],
-          utf16Range:[first.sourceRef.utf16Range[0],last.sourceRef.utf16Range[1]] as [number,number]}]
-        : undefined;
-      const location: SourceLocation = {side,pageIndex,unitId:`test-${line.id}`,text,
-        rawRange:[first.rawRange[0],last.rawRange[1]],charIds:line.charIds,sourceRanges,
-        geometryMethod:first.geometryMethod,direction:line.direction,precision:first.precision,
-        quads:[...new Map(chars.map(c=>[c.precision === 'run' ? JSON.stringify(c.quad) : c.id,c.quad])).values()]};
-      expect(resolveLocation(location,docs)).toBe(true);
-      return location;
-    }
-    throw new Error(`Missing authored source ${side} page ${pageIndex + 1}: ${text}`);
-  };
-  const headings = 'SYNTHETIC REVIEW FLOW - NO REAL POLICY';
-  const copies = 'REVIEW COPY - CHECK THE ORIGINAL SOURCES';
-  const left = [0,1].map(p=>collect('left',p,copies));
-  const right = [0,1,2].map(p=>collect('right',p,copies));
-  const appendix = collect('left',1,'The remaining terms are unchanged.');
-  const xs = appendix.quads.flatMap(q=>[q[0],q[2],q[4],q[6]]);
-  const ys = appendix.quads.flatMap(q=>[q[1],q[3],q[5],q[7]]);
-  const area: CoverageIssue = {side:'left',pageIndex:1,
-    region:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],
-    reason:'unsupported_objects',evidence:appendix.text,
-    message:'Controlled coverage observation for this source area.',defaultVisible:true};
-  return {
-    unresolved:[{reason:'ambiguous_match',message:'Two headings on each side are candidates. Individual correspondence is undetermined.',
-      left:[0,1].map(p=>collect('left',p,headings)),right:[0,1].map(p=>collect('right',p,headings)),defaultVisible:true}],
-    coverage:[area,{...area,reason:'unsupported_structure',layoutHint:'repeated_tabular_text',
-      message:'Controlled table observation; local text comparison continued.'}],
-    repeat:{id:'fixed-repeat-copy',kind:'Replaced',structurePath:null,left:[left[0]],right:[right[0]],
-      oldText:copies,newText:copies,hasTextChange:false,textOps:[{kind:'equal',text:copies,left:[left[0]],right:[right[0]]}],
-      facts:[],defaultVisible:true,correspondence:'unmatched',
-      matchEvidence:{method:'occurrence-count-only',score:null,details:['Occurrence count only']},
-      reviewReasons:['Individual correspondence is undetermined.'],
-      repeat:{left:2,right:3,leftPages:2,rightPages:3},
-      occurrences:right.map((source,i)=>({left:left[i]?[left[i]]:[],right:[source]}))},
-  };
-}
-
 for (const [width,height] of [[1366,768],[1280,720]]) {
   test(`returns to the same amount after candidate, coverage, table and count review at ${width}×${height}`, async ({page}, info) => {
     await page.setViewportSize({width,height});
-    await load(page,{fixed:await fixedReview()});
+    await load(page,{fixed:true});
+    const [input, docs] = await page.evaluate(() => [
+      (window as any).__reviewFlowOriginal, (window as any).__reviewFlowSources,
+    ]) as [CompareResultV2,[DocInput,DocInput]];
+    const repeat = input.differences.find(d => d.id === 'fixed-repeat-copy')!;
+    for (const evidence of [...input.unresolved, ...repeat.occurrences]) {
+      for (const loc of [...evidence.left,...evidence.right]) expect(resolveLocation(loc,docs)).toBe(true);
+    }
     const filter = page.getByLabel('Filter by change type');
     const card = page.locator('.card').filter({hasText:'USD 1,000,000'});
     const list = page.locator('.cards');
