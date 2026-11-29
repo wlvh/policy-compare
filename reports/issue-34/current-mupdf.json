@@ -1,0 +1,6151 @@
+{
+  "schemaVersion": "review-readability-pdf-observation/1",
+  "invocation": "Node + repository mupdf adapter + Rust/WASM ABI",
+  "wasmSHA256": "66a6ebb0b88064b156d44abf30ed2125206c31601c229938d654e2d08bb72c97",
+  "nodeVersion": "v24.22.3",
+  "budget": {
+    "candidates": 20000,
+    "tokenProducts": 100000000,
+    "diffProducts": 4000000
+  },
+  "pageNumbering": "Source summaries use 1-based PDF pages; alignment retains product 0-based indexes.",
+  "truthUsedByProduct": false,
+  "reports": [
+    {
+      "caseId": "a-whitespace",
+      "mode": "baseline-vs-revised",
+      "selfChecks": null,
+      "uiReviewItemCount": "NOT_EVALUATED",
+      "inputs": [
+        {
+          "side": "baseline",
+          "extractionMs": 75.48849999999999,
+          "file": "a-whitespace/baseline.pdf",
+          "sha256": "aaeada2f12ec2525a2aa8e39d34bc9d68e7cf0f3c0e61f6f987489752c4da863",
+          "pages": 13,
+          "rawScalarCount": 4638,
+          "extractor": {
+            "name": "MuPDF.js",
+            "version": "mupdf/1.28.1+scalar-fix.1",
+            "adapterVersion": "mupdf-adapter/3",
+            "options": {
+              "structuredText": "preserve-ligatures,preserve-whitespace,preserve-images,inhibit-spaces,clip",
+              "actualText": "engine-default",
+              "clip": true,
+              "diagnostics": "scoped-native-errors-and-read-failures/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [
+            {
+              "page": 1,
+              "lineId": "p0:l10",
+              "text": " ",
+              "baseline": [
+                96,
+                535
+              ],
+              "chars": [
+                {
+                  "id": "aaeada2f12ec2525a2aa8e39d34bc9d68e7cf0f3c0e61f6f987489752c4da863:p0:c316",
+                  "text": " ",
+                  "rawRange": [
+                    316,
+                    317
+                  ],
+                  "origin": [
+                    96,
+                    535
+                  ],
+                  "quad": [
+                    96,
+                    527.022,
+                    99.339,
+                    527.022,
+                    96,
+                    537.522,
+                    99.339,
+                    537.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                }
+              ]
+            },
+            {
+              "page": 2,
+              "lineId": "p1:l10",
+              "text": "  ",
+              "baseline": [
+                96,
+                535
+              ],
+              "chars": [
+                {
+                  "id": "aaeada2f12ec2525a2aa8e39d34bc9d68e7cf0f3c0e61f6f987489752c4da863:p1:c316",
+                  "text": " ",
+                  "rawRange": [
+                    316,
+                    317
+                  ],
+                  "origin": [
+                    96,
+                    535
+                  ],
+                  "quad": [
+                    96,
+                    527.022,
+                    99.339,
+                    527.022,
+                    96,
+                    537.522,
+                    99.339,
+                    537.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                },
+                {
+                  "id": "aaeada2f12ec2525a2aa8e39d34bc9d68e7cf0f3c0e61f6f987489752c4da863:p1:c317",
+                  "text": " ",
+                  "rawRange": [
+                    317,
+                    318
+                  ],
+                  "origin": [
+                    99.339,
+                    535
+                  ],
+                  "quad": [
+                    99.339,
+                    527.022,
+                    102.678,
+                    527.022,
+                    99.339,
+                    537.522,
+                    102.678,
+                    537.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                }
+              ]
+            },
+            {
+              "page": 3,
+              "lineId": "p2:l10",
+              "text": "   ",
+              "baseline": [
+                96,
+                535
+              ],
+              "chars": [
+                {
+                  "id": "aaeada2f12ec2525a2aa8e39d34bc9d68e7cf0f3c0e61f6f987489752c4da863:p2:c316",
+                  "text": " ",
+                  "rawRange": [
+                    316,
+                    317
+                  ],
+                  "origin": [
+                    96,
+                    535
+                  ],
+                  "quad": [
+                    96,
+                    527.022,
+                    99.339,
+                    527.022,
+                    96,
+                    537.522,
+                    99.339,
+                    537.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                },
+                {
+                  "id": "aaeada2f12ec2525a2aa8e39d34bc9d68e7cf0f3c0e61f6f987489752c4da863:p2:c317",
+                  "text": " ",
+                  "rawRange": [
+                    317,
+                    318
+                  ],
+                  "origin": [
+                    99.339,
+                    535
+                  ],
+                  "quad": [
+                    99.339,
+                    527.022,
+                    102.678,
+                    527.022,
+                    99.339,
+                    537.522,
+                    102.678,
+                    537.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                },
+                {
+                  "id": "aaeada2f12ec2525a2aa8e39d34bc9d68e7cf0f3c0e61f6f987489752c4da863:p2:c318",
+                  "text": " ",
+                  "rawRange": [
+                    318,
+                    319
+                  ],
+                  "origin": [
+                    102.678,
+                    535
+                  ],
+                  "quad": [
+                    102.678,
+                    527.022,
+                    106.017,
+                    527.022,
+                    102.678,
+                    537.522,
+                    106.017,
+                    537.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                }
+              ]
+            }
+          ],
+          "boundaryWhitespaceSources": []
+        },
+        {
+          "side": "revised",
+          "extractionMs": 41.90337499999998,
+          "file": "a-whitespace/revised.pdf",
+          "sha256": "bec72283beddc394054f21e1a066f1fc7f4e5abc64663c3b9a242c5c9af067ec",
+          "pages": 13,
+          "rawScalarCount": 4641,
+          "extractor": {
+            "name": "MuPDF.js",
+            "version": "mupdf/1.28.1+scalar-fix.1",
+            "adapterVersion": "mupdf-adapter/3",
+            "options": {
+              "structuredText": "preserve-ligatures,preserve-whitespace,preserve-images,inhibit-spaces,clip",
+              "actualText": "engine-default",
+              "clip": true,
+              "diagnostics": "scoped-native-errors-and-read-failures/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [
+            {
+              "page": 11,
+              "lineId": "p10:l10",
+              "text": "  ",
+              "baseline": [
+                96,
+                535
+              ],
+              "chars": [
+                {
+                  "id": "bec72283beddc394054f21e1a066f1fc7f4e5abc64663c3b9a242c5c9af067ec:p10:c317",
+                  "text": " ",
+                  "rawRange": [
+                    317,
+                    318
+                  ],
+                  "origin": [
+                    96,
+                    535
+                  ],
+                  "quad": [
+                    96,
+                    527.022,
+                    99.339,
+                    527.022,
+                    96,
+                    537.522,
+                    99.339,
+                    537.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                },
+                {
+                  "id": "bec72283beddc394054f21e1a066f1fc7f4e5abc64663c3b9a242c5c9af067ec:p10:c318",
+                  "text": " ",
+                  "rawRange": [
+                    318,
+                    319
+                  ],
+                  "origin": [
+                    99.339,
+                    535
+                  ],
+                  "quad": [
+                    99.339,
+                    527.022,
+                    102.678,
+                    527.022,
+                    99.339,
+                    537.522,
+                    102.678,
+                    537.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                }
+              ]
+            },
+            {
+              "page": 12,
+              "lineId": "p11:l10",
+              "text": "   ",
+              "baseline": [
+                96,
+                535
+              ],
+              "chars": [
+                {
+                  "id": "bec72283beddc394054f21e1a066f1fc7f4e5abc64663c3b9a242c5c9af067ec:p11:c317",
+                  "text": " ",
+                  "rawRange": [
+                    317,
+                    318
+                  ],
+                  "origin": [
+                    96,
+                    535
+                  ],
+                  "quad": [
+                    96,
+                    527.022,
+                    99.339,
+                    527.022,
+                    96,
+                    537.522,
+                    99.339,
+                    537.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                },
+                {
+                  "id": "bec72283beddc394054f21e1a066f1fc7f4e5abc64663c3b9a242c5c9af067ec:p11:c318",
+                  "text": " ",
+                  "rawRange": [
+                    318,
+                    319
+                  ],
+                  "origin": [
+                    99.339,
+                    535
+                  ],
+                  "quad": [
+                    99.339,
+                    527.022,
+                    102.678,
+                    527.022,
+                    99.339,
+                    537.522,
+                    102.678,
+                    537.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                },
+                {
+                  "id": "bec72283beddc394054f21e1a066f1fc7f4e5abc64663c3b9a242c5c9af067ec:p11:c319",
+                  "text": " ",
+                  "rawRange": [
+                    319,
+                    320
+                  ],
+                  "origin": [
+                    102.678,
+                    535
+                  ],
+                  "quad": [
+                    102.678,
+                    527.022,
+                    106.017,
+                    527.022,
+                    102.678,
+                    537.522,
+                    106.017,
+                    537.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                }
+              ]
+            },
+            {
+              "page": 13,
+              "lineId": "p12:l10",
+              "text": " ",
+              "baseline": [
+                96,
+                535
+              ],
+              "chars": [
+                {
+                  "id": "bec72283beddc394054f21e1a066f1fc7f4e5abc64663c3b9a242c5c9af067ec:p12:c317",
+                  "text": " ",
+                  "rawRange": [
+                    317,
+                    318
+                  ],
+                  "origin": [
+                    96,
+                    535
+                  ],
+                  "quad": [
+                    96,
+                    527.022,
+                    99.339,
+                    527.022,
+                    96,
+                    537.522,
+                    99.339,
+                    537.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                }
+              ]
+            }
+          ],
+          "boundaryWhitespaceSources": [
+            {
+              "page": 1,
+              "lineId": "p0:l3",
+              "text": "Contract of Insurance  ",
+              "baseline": [
+                72,
+                145
+              ]
+            },
+            {
+              "page": 2,
+              "lineId": "p1:l5",
+              "text": " Insured: Harbor Example Aviation Ltd. ",
+              "baseline": [
+                72,
+                230
+              ]
+            }
+          ]
+        }
+      ],
+      "coreVersion": "policy-compare-rust/0.2.1+english-generic.1",
+      "configDigest": "c945bccb69368545947971a7b95513ba4d2965b314fe4e35943b0ce1e3a4ecd5",
+      "documentHashes": [
+        "aaeada2f12ec2525a2aa8e39d34bc9d68e7cf0f3c0e61f6f987489752c4da863",
+        "bec72283beddc394054f21e1a066f1fc7f4e5abc64663c3b9a242c5c9af067ec"
+      ],
+      "extractionSnapshotHashes": [
+        "a8b8b8288dc9a7fe4a77d5bc269e8e5f118e07c936a40e10ff866f6b07a30235",
+        "cb2ba5c736a02652d4cd00fb3fe2edc5122ff97a0bb148902f1ccf56e8c29a12"
+      ],
+      "status": "complete_for_scope",
+      "stats": {
+        "leftScalars": 4638,
+        "rightScalars": 4641,
+        "candidates": 0,
+        "tokenProducts": 0,
+        "differenceCount": 3,
+        "occurrenceCount": 3
+      },
+      "compareMs": 229.19216700000004,
+      "totalMs": 349.03116700000004,
+      "sourceChecks": {
+        "status": "PASS",
+        "verifiedSourceLocations": 17,
+        "scope": "References resolve to extracted characters; this does not establish correct correspondence."
+      },
+      "repairAcceptance": "NOT_EVALUATED",
+      "semanticsSHA256": "5cc9f8a16e3fc0de989e40c767b6e1bdf761457ba547a757e1ecd883754e2cc4",
+      "differences": [
+        {
+          "kind": "Replaced",
+          "oldText": "Contract of Insurance",
+          "newText": "Contract of Insurance  ",
+          "facts": [
+            "whitespace_only"
+          ],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "exact-source-text",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "Contract of Insurance",
+              "rawRange": [
+                56,
+                77
+              ],
+              "bounds": [
+                72,
+                135.123,
+                230.73,
+                148.123
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Contract of Insurance  ",
+              "rawRange": [
+                56,
+                79
+              ],
+              "bounds": [
+                72,
+                135.123,
+                239.778,
+                148.123
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "Contract of Insurance",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "Contract of Insurance",
+                  "rawRange": [
+                    56,
+                    77
+                  ],
+                  "bounds": [
+                    72,
+                    135.123,
+                    230.73,
+                    148.123
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Contract of Insurance",
+                  "rawRange": [
+                    56,
+                    77
+                  ],
+                  "bounds": [
+                    72,
+                    135.123,
+                    230.73,
+                    148.123
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "insert",
+              "text": "  ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "  ",
+                  "rawRange": [
+                    77,
+                    79
+                  ],
+                  "bounds": [
+                    230.73,
+                    135.123,
+                    239.778,
+                    148.123
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Insured: Harbor Example Aviation Ltd.",
+          "newText": " Insured: Harbor Example Aviation Ltd. ",
+          "facts": [
+            "whitespace_only"
+          ],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "exact-source-text",
+          "left": [
+            {
+              "side": "left",
+              "page": 2,
+              "text": "Insured: Harbor Example Aviation Ltd.",
+              "rawRange": [
+                88,
+                125
+              ],
+              "bounds": [
+                72,
+                222.022,
+                272.676,
+                232.522
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 2,
+              "text": " Insured: Harbor Example Aviation Ltd. ",
+              "rawRange": [
+                88,
+                127
+              ],
+              "bounds": [
+                72,
+                222.022,
+                279.354,
+                232.522
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": " ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": " ",
+                  "rawRange": [
+                    88,
+                    89
+                  ],
+                  "bounds": [
+                    72,
+                    222.022,
+                    75.339,
+                    232.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "Insured: Harbor Example Aviation Ltd.",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": "Insured: Harbor Example Aviation Ltd.",
+                  "rawRange": [
+                    88,
+                    125
+                  ],
+                  "bounds": [
+                    72,
+                    222.022,
+                    272.676,
+                    232.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": "Insured: Harbor Example Aviation Ltd.",
+                  "rawRange": [
+                    89,
+                    126
+                  ],
+                  "bounds": [
+                    75.339,
+                    222.022,
+                    276.015,
+                    232.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "insert",
+              "text": " ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": " ",
+                  "rawRange": [
+                    126,
+                    127
+                  ],
+                  "bounds": [
+                    276.015,
+                    222.022,
+                    279.354,
+                    232.522
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Records must remain available for inspection during the service period.",
+          "newText": "Records must remain available for inspection during the service period.",
+          "facts": [
+            "whitespace_only"
+          ],
+          "correspondence": "established",
+          "hasTextChange": false,
+          "method": "exact-source-text",
+          "left": [
+            {
+              "side": "left",
+              "page": 7,
+              "text": "Records must remain available for inspection during the service period.",
+              "rawRange": [
+                176,
+                247
+              ],
+              "bounds": [
+                72,
+                312.022,
+                449.37,
+                322.522
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 7,
+              "text": "Records must remain available",
+              "rawRange": [
+                176,
+                205
+              ],
+              "bounds": [
+                72,
+                312.022,
+                235.317,
+                322.522
+              ]
+            },
+            {
+              "side": "right",
+              "page": 7,
+              "text": "for inspection during the service period.",
+              "rawRange": [
+                205,
+                246
+              ],
+              "bounds": [
+                72,
+                326.022,
+                282.714,
+                336.522
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "Records must remain available for inspection during the service period.",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 7,
+                  "text": "Records must remain available for inspection during the service period.",
+                  "rawRange": [
+                    176,
+                    247
+                  ],
+                  "bounds": [
+                    72,
+                    312.022,
+                    449.37,
+                    322.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 7,
+                  "text": "Records must remain available",
+                  "rawRange": [
+                    176,
+                    205
+                  ],
+                  "bounds": [
+                    72,
+                    312.022,
+                    235.317,
+                    322.522
+                  ]
+                },
+                {
+                  "side": "right",
+                  "page": 7,
+                  "text": "for inspection during the service period.",
+                  "rawRange": [
+                    205,
+                    246
+                  ],
+                  "bounds": [
+                    72,
+                    326.022,
+                    282.714,
+                    336.522
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "unresolved": [],
+      "coverage": [],
+      "alignment": [
+        {
+          "leftPage": 0,
+          "leftY": 40,
+          "rightPage": 0,
+          "rightY": 40
+        },
+        {
+          "leftPage": 0,
+          "leftY": 81,
+          "rightPage": 0,
+          "rightY": 81
+        },
+        {
+          "leftPage": 0,
+          "leftY": 145,
+          "rightPage": 0,
+          "rightY": 145
+        },
+        {
+          "leftPage": 0,
+          "leftY": 190,
+          "rightPage": 0,
+          "rightY": 190
+        },
+        {
+          "leftPage": 0,
+          "leftY": 230,
+          "rightPage": 0,
+          "rightY": 230
+        },
+        {
+          "leftPage": 0,
+          "leftY": 270,
+          "rightPage": 0,
+          "rightY": 270
+        },
+        {
+          "leftPage": 0,
+          "leftY": 320,
+          "rightPage": 0,
+          "rightY": 320
+        },
+        {
+          "leftPage": 0,
+          "leftY": 380,
+          "rightPage": 0,
+          "rightY": 380
+        },
+        {
+          "leftPage": 0,
+          "leftY": 430,
+          "rightPage": 0,
+          "rightY": 430
+        },
+        {
+          "leftPage": 0,
+          "leftY": 600,
+          "rightPage": 0,
+          "rightY": 600
+        },
+        {
+          "leftPage": 0,
+          "leftY": 804.89,
+          "rightPage": 0,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 1,
+          "leftY": 40,
+          "rightPage": 1,
+          "rightY": 40
+        },
+        {
+          "leftPage": 1,
+          "leftY": 81,
+          "rightPage": 1,
+          "rightY": 81
+        },
+        {
+          "leftPage": 1,
+          "leftY": 145,
+          "rightPage": 1,
+          "rightY": 145
+        },
+        {
+          "leftPage": 1,
+          "leftY": 190,
+          "rightPage": 1,
+          "rightY": 190
+        },
+        {
+          "leftPage": 1,
+          "leftY": 230,
+          "rightPage": 1,
+          "rightY": 230
+        },
+        {
+          "leftPage": 1,
+          "leftY": 270,
+          "rightPage": 1,
+          "rightY": 270
+        },
+        {
+          "leftPage": 1,
+          "leftY": 320,
+          "rightPage": 1,
+          "rightY": 320
+        },
+        {
+          "leftPage": 1,
+          "leftY": 380,
+          "rightPage": 1,
+          "rightY": 380
+        },
+        {
+          "leftPage": 1,
+          "leftY": 430,
+          "rightPage": 1,
+          "rightY": 430
+        },
+        {
+          "leftPage": 1,
+          "leftY": 600,
+          "rightPage": 1,
+          "rightY": 600
+        },
+        {
+          "leftPage": 1,
+          "leftY": 804.89,
+          "rightPage": 1,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 2,
+          "leftY": 40,
+          "rightPage": 2,
+          "rightY": 40
+        },
+        {
+          "leftPage": 2,
+          "leftY": 81,
+          "rightPage": 2,
+          "rightY": 81
+        },
+        {
+          "leftPage": 2,
+          "leftY": 145,
+          "rightPage": 2,
+          "rightY": 145
+        },
+        {
+          "leftPage": 2,
+          "leftY": 190,
+          "rightPage": 2,
+          "rightY": 190
+        },
+        {
+          "leftPage": 2,
+          "leftY": 230,
+          "rightPage": 2,
+          "rightY": 230
+        },
+        {
+          "leftPage": 2,
+          "leftY": 270,
+          "rightPage": 2,
+          "rightY": 270
+        },
+        {
+          "leftPage": 2,
+          "leftY": 320,
+          "rightPage": 2,
+          "rightY": 320
+        },
+        {
+          "leftPage": 2,
+          "leftY": 380,
+          "rightPage": 2,
+          "rightY": 380
+        },
+        {
+          "leftPage": 2,
+          "leftY": 430,
+          "rightPage": 2,
+          "rightY": 430
+        },
+        {
+          "leftPage": 2,
+          "leftY": 600,
+          "rightPage": 2,
+          "rightY": 600
+        },
+        {
+          "leftPage": 2,
+          "leftY": 804.89,
+          "rightPage": 2,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 3,
+          "leftY": 40,
+          "rightPage": 3,
+          "rightY": 40
+        },
+        {
+          "leftPage": 3,
+          "leftY": 81,
+          "rightPage": 3,
+          "rightY": 81
+        },
+        {
+          "leftPage": 3,
+          "leftY": 145,
+          "rightPage": 3,
+          "rightY": 145
+        },
+        {
+          "leftPage": 3,
+          "leftY": 190,
+          "rightPage": 3,
+          "rightY": 190
+        },
+        {
+          "leftPage": 3,
+          "leftY": 230,
+          "rightPage": 3,
+          "rightY": 230
+        },
+        {
+          "leftPage": 3,
+          "leftY": 270,
+          "rightPage": 3,
+          "rightY": 270
+        },
+        {
+          "leftPage": 3,
+          "leftY": 320,
+          "rightPage": 3,
+          "rightY": 320
+        },
+        {
+          "leftPage": 3,
+          "leftY": 380,
+          "rightPage": 3,
+          "rightY": 380
+        },
+        {
+          "leftPage": 3,
+          "leftY": 430,
+          "rightPage": 3,
+          "rightY": 430
+        },
+        {
+          "leftPage": 3,
+          "leftY": 600,
+          "rightPage": 3,
+          "rightY": 600
+        },
+        {
+          "leftPage": 3,
+          "leftY": 804.89,
+          "rightPage": 3,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 4,
+          "leftY": 40,
+          "rightPage": 4,
+          "rightY": 40
+        },
+        {
+          "leftPage": 4,
+          "leftY": 81,
+          "rightPage": 4,
+          "rightY": 81
+        },
+        {
+          "leftPage": 4,
+          "leftY": 145,
+          "rightPage": 4,
+          "rightY": 145
+        },
+        {
+          "leftPage": 4,
+          "leftY": 190,
+          "rightPage": 4,
+          "rightY": 190
+        },
+        {
+          "leftPage": 4,
+          "leftY": 230,
+          "rightPage": 4,
+          "rightY": 230
+        },
+        {
+          "leftPage": 4,
+          "leftY": 270,
+          "rightPage": 4,
+          "rightY": 270
+        },
+        {
+          "leftPage": 4,
+          "leftY": 320,
+          "rightPage": 4,
+          "rightY": 320
+        },
+        {
+          "leftPage": 4,
+          "leftY": 380,
+          "rightPage": 4,
+          "rightY": 380
+        },
+        {
+          "leftPage": 4,
+          "leftY": 430,
+          "rightPage": 4,
+          "rightY": 430
+        },
+        {
+          "leftPage": 4,
+          "leftY": 600,
+          "rightPage": 4,
+          "rightY": 600
+        },
+        {
+          "leftPage": 4,
+          "leftY": 804.89,
+          "rightPage": 4,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 5,
+          "leftY": 40,
+          "rightPage": 5,
+          "rightY": 40
+        },
+        {
+          "leftPage": 5,
+          "leftY": 81,
+          "rightPage": 5,
+          "rightY": 81
+        },
+        {
+          "leftPage": 5,
+          "leftY": 145,
+          "rightPage": 5,
+          "rightY": 145
+        },
+        {
+          "leftPage": 5,
+          "leftY": 190,
+          "rightPage": 5,
+          "rightY": 190
+        },
+        {
+          "leftPage": 5,
+          "leftY": 230,
+          "rightPage": 5,
+          "rightY": 230
+        },
+        {
+          "leftPage": 5,
+          "leftY": 270,
+          "rightPage": 5,
+          "rightY": 270
+        },
+        {
+          "leftPage": 5,
+          "leftY": 320,
+          "rightPage": 5,
+          "rightY": 320
+        },
+        {
+          "leftPage": 5,
+          "leftY": 380,
+          "rightPage": 5,
+          "rightY": 380
+        },
+        {
+          "leftPage": 5,
+          "leftY": 430,
+          "rightPage": 5,
+          "rightY": 430
+        },
+        {
+          "leftPage": 5,
+          "leftY": 600,
+          "rightPage": 5,
+          "rightY": 600
+        },
+        {
+          "leftPage": 5,
+          "leftY": 804.89,
+          "rightPage": 5,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 6,
+          "leftY": 40,
+          "rightPage": 6,
+          "rightY": 40
+        },
+        {
+          "leftPage": 6,
+          "leftY": 81,
+          "rightPage": 6,
+          "rightY": 81
+        },
+        {
+          "leftPage": 6,
+          "leftY": 145,
+          "rightPage": 6,
+          "rightY": 145
+        },
+        {
+          "leftPage": 6,
+          "leftY": 190,
+          "rightPage": 6,
+          "rightY": 190
+        },
+        {
+          "leftPage": 6,
+          "leftY": 230,
+          "rightPage": 6,
+          "rightY": 230
+        },
+        {
+          "leftPage": 6,
+          "leftY": 270,
+          "rightPage": 6,
+          "rightY": 270
+        },
+        {
+          "leftPage": 6,
+          "leftY": 320,
+          "rightPage": 6,
+          "rightY": 320
+        },
+        {
+          "leftPage": 6,
+          "leftY": 380,
+          "rightPage": 6,
+          "rightY": 380
+        },
+        {
+          "leftPage": 6,
+          "leftY": 430,
+          "rightPage": 6,
+          "rightY": 430
+        },
+        {
+          "leftPage": 6,
+          "leftY": 600,
+          "rightPage": 6,
+          "rightY": 600
+        },
+        {
+          "leftPage": 6,
+          "leftY": 804.89,
+          "rightPage": 6,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 7,
+          "leftY": 40,
+          "rightPage": 7,
+          "rightY": 40
+        },
+        {
+          "leftPage": 7,
+          "leftY": 81,
+          "rightPage": 7,
+          "rightY": 81
+        },
+        {
+          "leftPage": 7,
+          "leftY": 145,
+          "rightPage": 7,
+          "rightY": 145
+        },
+        {
+          "leftPage": 7,
+          "leftY": 190,
+          "rightPage": 7,
+          "rightY": 190
+        },
+        {
+          "leftPage": 7,
+          "leftY": 230,
+          "rightPage": 7,
+          "rightY": 230
+        },
+        {
+          "leftPage": 7,
+          "leftY": 270,
+          "rightPage": 7,
+          "rightY": 270
+        },
+        {
+          "leftPage": 7,
+          "leftY": 320,
+          "rightPage": 7,
+          "rightY": 320
+        },
+        {
+          "leftPage": 7,
+          "leftY": 380,
+          "rightPage": 7,
+          "rightY": 380
+        },
+        {
+          "leftPage": 7,
+          "leftY": 430,
+          "rightPage": 7,
+          "rightY": 430
+        },
+        {
+          "leftPage": 7,
+          "leftY": 600,
+          "rightPage": 7,
+          "rightY": 600
+        },
+        {
+          "leftPage": 7,
+          "leftY": 804.89,
+          "rightPage": 7,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 8,
+          "leftY": 40,
+          "rightPage": 8,
+          "rightY": 40
+        },
+        {
+          "leftPage": 8,
+          "leftY": 81,
+          "rightPage": 8,
+          "rightY": 81
+        },
+        {
+          "leftPage": 8,
+          "leftY": 145,
+          "rightPage": 8,
+          "rightY": 145
+        },
+        {
+          "leftPage": 8,
+          "leftY": 190,
+          "rightPage": 8,
+          "rightY": 190
+        },
+        {
+          "leftPage": 8,
+          "leftY": 230,
+          "rightPage": 8,
+          "rightY": 230
+        },
+        {
+          "leftPage": 8,
+          "leftY": 270,
+          "rightPage": 8,
+          "rightY": 270
+        },
+        {
+          "leftPage": 8,
+          "leftY": 320,
+          "rightPage": 8,
+          "rightY": 320
+        },
+        {
+          "leftPage": 8,
+          "leftY": 380,
+          "rightPage": 8,
+          "rightY": 380
+        },
+        {
+          "leftPage": 8,
+          "leftY": 430,
+          "rightPage": 8,
+          "rightY": 430
+        },
+        {
+          "leftPage": 8,
+          "leftY": 600,
+          "rightPage": 8,
+          "rightY": 600
+        },
+        {
+          "leftPage": 8,
+          "leftY": 804.89,
+          "rightPage": 8,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 9,
+          "leftY": 40,
+          "rightPage": 9,
+          "rightY": 40
+        },
+        {
+          "leftPage": 9,
+          "leftY": 81,
+          "rightPage": 9,
+          "rightY": 81
+        },
+        {
+          "leftPage": 9,
+          "leftY": 145,
+          "rightPage": 9,
+          "rightY": 145
+        },
+        {
+          "leftPage": 9,
+          "leftY": 190,
+          "rightPage": 9,
+          "rightY": 190
+        },
+        {
+          "leftPage": 9,
+          "leftY": 230,
+          "rightPage": 9,
+          "rightY": 230
+        },
+        {
+          "leftPage": 9,
+          "leftY": 270,
+          "rightPage": 9,
+          "rightY": 270
+        },
+        {
+          "leftPage": 9,
+          "leftY": 320,
+          "rightPage": 9,
+          "rightY": 320
+        },
+        {
+          "leftPage": 9,
+          "leftY": 380,
+          "rightPage": 9,
+          "rightY": 380
+        },
+        {
+          "leftPage": 9,
+          "leftY": 430,
+          "rightPage": 9,
+          "rightY": 430
+        },
+        {
+          "leftPage": 9,
+          "leftY": 600,
+          "rightPage": 9,
+          "rightY": 600
+        },
+        {
+          "leftPage": 9,
+          "leftY": 804.89,
+          "rightPage": 9,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 10,
+          "leftY": 40,
+          "rightPage": 10,
+          "rightY": 40
+        },
+        {
+          "leftPage": 10,
+          "leftY": 81,
+          "rightPage": 10,
+          "rightY": 81
+        },
+        {
+          "leftPage": 10,
+          "leftY": 145,
+          "rightPage": 10,
+          "rightY": 145
+        },
+        {
+          "leftPage": 10,
+          "leftY": 190,
+          "rightPage": 10,
+          "rightY": 190
+        },
+        {
+          "leftPage": 10,
+          "leftY": 230,
+          "rightPage": 10,
+          "rightY": 230
+        },
+        {
+          "leftPage": 10,
+          "leftY": 270,
+          "rightPage": 10,
+          "rightY": 270
+        },
+        {
+          "leftPage": 10,
+          "leftY": 320,
+          "rightPage": 10,
+          "rightY": 320
+        },
+        {
+          "leftPage": 10,
+          "leftY": 380,
+          "rightPage": 10,
+          "rightY": 380
+        },
+        {
+          "leftPage": 10,
+          "leftY": 430,
+          "rightPage": 10,
+          "rightY": 430
+        },
+        {
+          "leftPage": 10,
+          "leftY": 600,
+          "rightPage": 10,
+          "rightY": 600
+        },
+        {
+          "leftPage": 10,
+          "leftY": 804.89,
+          "rightPage": 10,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 11,
+          "leftY": 40,
+          "rightPage": 11,
+          "rightY": 40
+        },
+        {
+          "leftPage": 11,
+          "leftY": 81,
+          "rightPage": 11,
+          "rightY": 81
+        },
+        {
+          "leftPage": 11,
+          "leftY": 145,
+          "rightPage": 11,
+          "rightY": 145
+        },
+        {
+          "leftPage": 11,
+          "leftY": 190,
+          "rightPage": 11,
+          "rightY": 190
+        },
+        {
+          "leftPage": 11,
+          "leftY": 230,
+          "rightPage": 11,
+          "rightY": 230
+        },
+        {
+          "leftPage": 11,
+          "leftY": 270,
+          "rightPage": 11,
+          "rightY": 270
+        },
+        {
+          "leftPage": 11,
+          "leftY": 320,
+          "rightPage": 11,
+          "rightY": 320
+        },
+        {
+          "leftPage": 11,
+          "leftY": 380,
+          "rightPage": 11,
+          "rightY": 380
+        },
+        {
+          "leftPage": 11,
+          "leftY": 430,
+          "rightPage": 11,
+          "rightY": 430
+        },
+        {
+          "leftPage": 11,
+          "leftY": 600,
+          "rightPage": 11,
+          "rightY": 600
+        },
+        {
+          "leftPage": 11,
+          "leftY": 804.89,
+          "rightPage": 11,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 12,
+          "leftY": 40,
+          "rightPage": 12,
+          "rightY": 40
+        },
+        {
+          "leftPage": 12,
+          "leftY": 81,
+          "rightPage": 12,
+          "rightY": 81
+        },
+        {
+          "leftPage": 12,
+          "leftY": 145,
+          "rightPage": 12,
+          "rightY": 145
+        },
+        {
+          "leftPage": 12,
+          "leftY": 190,
+          "rightPage": 12,
+          "rightY": 190
+        },
+        {
+          "leftPage": 12,
+          "leftY": 230,
+          "rightPage": 12,
+          "rightY": 230
+        },
+        {
+          "leftPage": 12,
+          "leftY": 270,
+          "rightPage": 12,
+          "rightY": 270
+        },
+        {
+          "leftPage": 12,
+          "leftY": 320,
+          "rightPage": 12,
+          "rightY": 320
+        },
+        {
+          "leftPage": 12,
+          "leftY": 380,
+          "rightPage": 12,
+          "rightY": 380
+        },
+        {
+          "leftPage": 12,
+          "leftY": 430,
+          "rightPage": 12,
+          "rightY": 430
+        },
+        {
+          "leftPage": 12,
+          "leftY": 600,
+          "rightPage": 12,
+          "rightY": 600
+        },
+        {
+          "leftPage": 12,
+          "leftY": 804.89,
+          "rightPage": 12,
+          "rightY": 804.89
+        }
+      ]
+    },
+    {
+      "caseId": "b-duplicate-context",
+      "mode": "baseline-vs-revised",
+      "selfChecks": null,
+      "uiReviewItemCount": "NOT_EVALUATED",
+      "inputs": [
+        {
+          "side": "baseline",
+          "extractionMs": 11.318542000000093,
+          "file": "b-duplicate-context/baseline.pdf",
+          "sha256": "6707ad3813d00ed0fbc28e6f5ed748a082a8c6428bf3b4044b85ebd72fa09385",
+          "pages": 2,
+          "rawScalarCount": 531,
+          "extractor": {
+            "name": "MuPDF.js",
+            "version": "mupdf/1.28.1+scalar-fix.1",
+            "adapterVersion": "mupdf-adapter/3",
+            "options": {
+              "structuredText": "preserve-ligatures,preserve-whitespace,preserve-images,inhibit-spaces,clip",
+              "actualText": "engine-default",
+              "clip": true,
+              "diagnostics": "scoped-native-errors-and-read-failures/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
+        },
+        {
+          "side": "revised",
+          "extractionMs": 8.007082999999966,
+          "file": "b-duplicate-context/revised.pdf",
+          "sha256": "4afd2004e2e0ac57436c26539269f5076020abd14bdac828657fb08929111298",
+          "pages": 2,
+          "rawScalarCount": 532,
+          "extractor": {
+            "name": "MuPDF.js",
+            "version": "mupdf/1.28.1+scalar-fix.1",
+            "adapterVersion": "mupdf-adapter/3",
+            "options": {
+              "structuredText": "preserve-ligatures,preserve-whitespace,preserve-images,inhibit-spaces,clip",
+              "actualText": "engine-default",
+              "clip": true,
+              "diagnostics": "scoped-native-errors-and-read-failures/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
+        }
+      ],
+      "coreVersion": "policy-compare-rust/0.2.1+english-generic.1",
+      "configDigest": "c945bccb69368545947971a7b95513ba4d2965b314fe4e35943b0ce1e3a4ecd5",
+      "documentHashes": [
+        "6707ad3813d00ed0fbc28e6f5ed748a082a8c6428bf3b4044b85ebd72fa09385",
+        "4afd2004e2e0ac57436c26539269f5076020abd14bdac828657fb08929111298"
+      ],
+      "extractionSnapshotHashes": [
+        "e5e4ef9cffb572ba49ec0313d9c6c519b6a144fafd5196f31507c99fc4593ca1",
+        "79cb8f181058d59faaa5356cda21288238800a77ef5778d239162e27b6c72928"
+      ],
+      "status": "partial",
+      "stats": {
+        "leftScalars": 531,
+        "rightScalars": 532,
+        "candidates": 4,
+        "tokenProducts": 64,
+        "differenceCount": 6,
+        "occurrenceCount": 6
+      },
+      "compareMs": 31.772042000000056,
+      "totalMs": 51.86808399999995,
+      "sourceChecks": {
+        "status": "PASS",
+        "verifiedSourceLocations": 31,
+        "scope": "References resolve to extracted characters; this does not establish correct correspondence."
+      },
+      "repairAcceptance": "NOT_EVALUATED",
+      "semanticsSHA256": "c19c59775fe9b99ce283fe697531c03e62695abbb99f9f1859be718c6d70f9f2",
+      "differences": [
+        {
+          "kind": "Replaced",
+          "oldText": "A preliminary arrangement remains subject to review.",
+          "newText": "A provisional arrangement remains subject to review.",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-source-wording",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "A preliminary arrangement remains subject to review.",
+              "rawRange": [
+                90,
+                142
+              ],
+              "bounds": [
+                72,
+                212.022,
+                357.39,
+                222.522
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "A provisional arrangement remains subject to review.",
+              "rawRange": [
+                90,
+                142
+              ],
+              "bounds": [
+                72,
+                212.022,
+                354.712,
+                222.522
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "A pr",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "A pr",
+                  "rawRange": [
+                    90,
+                    94
+                  ],
+                  "bounds": [
+                    72,
+                    212.022,
+                    93.504,
+                    222.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "A pr",
+                  "rawRange": [
+                    90,
+                    94
+                  ],
+                  "bounds": [
+                    72,
+                    212.022,
+                    93.504,
+                    222.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "delete",
+              "text": "eliminary",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "eliminary",
+                  "rawRange": [
+                    94,
+                    103
+                  ],
+                  "bounds": [
+                    93.504,
+                    212.022,
+                    142.57,
+                    222.522
+                  ]
+                }
+              ],
+              "right": []
+            },
+            {
+              "kind": "insert",
+              "text": "ovisional",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "ovisional",
+                  "rawRange": [
+                    94,
+                    103
+                  ],
+                  "bounds": [
+                    93.504,
+                    212.022,
+                    139.893,
+                    222.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": " arrangement remains subject to review.",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": " arrangement remains subject to review.",
+                  "rawRange": [
+                    103,
+                    142
+                  ],
+                  "bounds": [
+                    142.57,
+                    212.022,
+                    357.39,
+                    222.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": " arrangement remains subject to review.",
+                  "rawRange": [
+                    103,
+                    142
+                  ],
+                  "bounds": [
+                    139.893,
+                    212.022,
+                    354.712,
+                    222.522
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Removed",
+          "oldText": "Harbor Example Insurance Ltd",
+          "newText": "",
+          "facts": [],
+          "correspondence": "ambiguous",
+          "hasTextChange": true,
+          "method": "unmatched",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "Harbor Example Insurance Ltd",
+              "rawRange": [
+                142,
+                170
+              ],
+              "bounds": [
+                72,
+                265.883,
+                254.616,
+                277.883
+              ]
+            }
+          ],
+          "right": [],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "delete",
+              "text": "Harbor Example Insurance Ltd",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "Harbor Example Insurance Ltd",
+                  "rawRange": [
+                    142,
+                    170
+                  ],
+                  "bounds": [
+                    72,
+                    265.883,
+                    254.616,
+                    277.883
+                  ]
+                }
+              ],
+              "right": []
+            }
+          ]
+        },
+        {
+          "kind": "Added",
+          "oldText": "",
+          "newText": "Harbor Example Insurance Ltd",
+          "facts": [],
+          "correspondence": "ambiguous",
+          "hasTextChange": true,
+          "method": "unmatched",
+          "left": [],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Harbor Example Insurance Ltd",
+              "rawRange": [
+                142,
+                170
+              ],
+              "bounds": [
+                72,
+                265.883,
+                254.616,
+                277.883
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "Harbor Example Insurance Ltd",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Harbor Example Insurance Ltd",
+                  "rawRange": [
+                    142,
+                    170
+                  ],
+                  "bounds": [
+                    72,
+                    265.883,
+                    254.616,
+                    277.883
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "A separate arrangement remains subject to review.",
+          "newText": "An optional arrangement remains subject to review.",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-source-wording",
+          "left": [
+            {
+              "side": "left",
+              "page": 2,
+              "text": "A separate arrangement remains subject to review.",
+              "rawRange": [
+                90,
+                139
+              ],
+              "bounds": [
+                72,
+                212.022,
+                343.698,
+                222.522
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 2,
+              "text": "An optional arrangement remains subject to review.",
+              "rawRange": [
+                90,
+                140
+              ],
+              "bounds": [
+                72,
+                212.022,
+                346.564,
+                222.522
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "A",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": "A",
+                  "rawRange": [
+                    90,
+                    91
+                  ],
+                  "bounds": [
+                    72,
+                    212.022,
+                    79.182,
+                    222.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": "A",
+                  "rawRange": [
+                    90,
+                    91
+                  ],
+                  "bounds": [
+                    72,
+                    212.022,
+                    79.182,
+                    222.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "insert",
+              "text": "n",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": "n",
+                  "rawRange": [
+                    91,
+                    92
+                  ],
+                  "bounds": [
+                    79.182,
+                    212.022,
+                    85.839,
+                    222.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": " ",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": " ",
+                  "rawRange": [
+                    91,
+                    92
+                  ],
+                  "bounds": [
+                    79.182,
+                    212.022,
+                    82.521,
+                    222.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": " ",
+                  "rawRange": [
+                    92,
+                    93
+                  ],
+                  "bounds": [
+                    85.839,
+                    212.022,
+                    89.178,
+                    222.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "delete",
+              "text": "separate",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": "separate",
+                  "rawRange": [
+                    92,
+                    100
+                  ],
+                  "bounds": [
+                    82.521,
+                    212.022,
+                    128.878,
+                    222.522
+                  ]
+                }
+              ],
+              "right": []
+            },
+            {
+              "kind": "insert",
+              "text": "optional",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": "optional",
+                  "rawRange": [
+                    93,
+                    101
+                  ],
+                  "bounds": [
+                    89.178,
+                    212.022,
+                    131.745,
+                    222.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": " arrangement remains subject to review.",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": " arrangement remains subject to review.",
+                  "rawRange": [
+                    100,
+                    139
+                  ],
+                  "bounds": [
+                    128.878,
+                    212.022,
+                    343.698,
+                    222.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": " arrangement remains subject to review.",
+                  "rawRange": [
+                    101,
+                    140
+                  ],
+                  "bounds": [
+                    131.745,
+                    212.022,
+                    346.564,
+                    222.522
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Removed",
+          "oldText": "Harbor Example Insurance Ltd",
+          "newText": "",
+          "facts": [],
+          "correspondence": "ambiguous",
+          "hasTextChange": true,
+          "method": "unmatched",
+          "left": [
+            {
+              "side": "left",
+              "page": 2,
+              "text": "Harbor Example Insurance Ltd",
+              "rawRange": [
+                139,
+                167
+              ],
+              "bounds": [
+                72,
+                265.883,
+                254.616,
+                277.883
+              ]
+            }
+          ],
+          "right": [],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "delete",
+              "text": "Harbor Example Insurance Ltd",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": "Harbor Example Insurance Ltd",
+                  "rawRange": [
+                    139,
+                    167
+                  ],
+                  "bounds": [
+                    72,
+                    265.883,
+                    254.616,
+                    277.883
+                  ]
+                }
+              ],
+              "right": []
+            }
+          ]
+        },
+        {
+          "kind": "Added",
+          "oldText": "",
+          "newText": "Harbor Example Insurance Ltd",
+          "facts": [],
+          "correspondence": "ambiguous",
+          "hasTextChange": true,
+          "method": "unmatched",
+          "left": [],
+          "right": [
+            {
+              "side": "right",
+              "page": 2,
+              "text": "Harbor Example Insurance Ltd",
+              "rawRange": [
+                140,
+                168
+              ],
+              "bounds": [
+                72,
+                265.883,
+                254.616,
+                277.883
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "Harbor Example Insurance Ltd",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": "Harbor Example Insurance Ltd",
+                  "rawRange": [
+                    140,
+                    168
+                  ],
+                  "bounds": [
+                    72,
+                    265.883,
+                    254.616,
+                    277.883
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "unresolved": [
+        {
+          "reason": "ambiguous_match",
+          "message": "Repeated or competing source occurrences. Individual correspondences could not be established.",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "Harbor Example Insurance Ltd",
+              "rawRange": [
+                142,
+                170
+              ],
+              "bounds": [
+                72,
+                265.883,
+                254.616,
+                277.883
+              ]
+            },
+            {
+              "side": "left",
+              "page": 2,
+              "text": "Harbor Example Insurance Ltd",
+              "rawRange": [
+                139,
+                167
+              ],
+              "bounds": [
+                72,
+                265.883,
+                254.616,
+                277.883
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Harbor Example Insurance Ltd",
+              "rawRange": [
+                142,
+                170
+              ],
+              "bounds": [
+                72,
+                265.883,
+                254.616,
+                277.883
+              ]
+            },
+            {
+              "side": "right",
+              "page": 2,
+              "text": "Harbor Example Insurance Ltd",
+              "rawRange": [
+                140,
+                168
+              ],
+              "bounds": [
+                72,
+                265.883,
+                254.616,
+                277.883
+              ]
+            }
+          ]
+        }
+      ],
+      "coverage": [],
+      "alignment": [
+        {
+          "leftPage": 0,
+          "leftY": 40,
+          "rightPage": 0,
+          "rightY": 40
+        },
+        {
+          "leftPage": 0,
+          "leftY": 81,
+          "rightPage": 0,
+          "rightY": 81
+        },
+        {
+          "leftPage": 0,
+          "leftY": 160,
+          "rightPage": 0,
+          "rightY": 160
+        },
+        {
+          "leftPage": 0,
+          "leftY": 340,
+          "rightPage": 0,
+          "rightY": 340
+        },
+        {
+          "leftPage": 0,
+          "leftY": 390,
+          "rightPage": 0,
+          "rightY": 390
+        },
+        {
+          "leftPage": 0,
+          "leftY": 804.89,
+          "rightPage": 0,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 1,
+          "leftY": 40,
+          "rightPage": 1,
+          "rightY": 40
+        },
+        {
+          "leftPage": 1,
+          "leftY": 81,
+          "rightPage": 1,
+          "rightY": 81
+        },
+        {
+          "leftPage": 1,
+          "leftY": 160,
+          "rightPage": 1,
+          "rightY": 160
+        },
+        {
+          "leftPage": 1,
+          "leftY": 340,
+          "rightPage": 1,
+          "rightY": 340
+        },
+        {
+          "leftPage": 1,
+          "leftY": 390,
+          "rightPage": 1,
+          "rightY": 390
+        },
+        {
+          "leftPage": 1,
+          "leftY": 804.89,
+          "rightPage": 1,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 0,
+          "leftY": 220,
+          "rightPage": 0,
+          "rightY": 220
+        },
+        {
+          "leftPage": 1,
+          "leftY": 220,
+          "rightPage": 1,
+          "rightY": 220
+        }
+      ]
+    },
+    {
+      "caseId": "c-address-reflow",
+      "mode": "baseline-vs-revised",
+      "selfChecks": null,
+      "uiReviewItemCount": "NOT_EVALUATED",
+      "inputs": [
+        {
+          "side": "baseline",
+          "extractionMs": 8.334292000000005,
+          "file": "c-address-reflow/baseline.pdf",
+          "sha256": "08ba2135fee616a8ace8a0735977acdf74dd5d71974cbe1bdbff5d26045b654f",
+          "pages": 2,
+          "rawScalarCount": 535,
+          "extractor": {
+            "name": "MuPDF.js",
+            "version": "mupdf/1.28.1+scalar-fix.1",
+            "adapterVersion": "mupdf-adapter/3",
+            "options": {
+              "structuredText": "preserve-ligatures,preserve-whitespace,preserve-images,inhibit-spaces,clip",
+              "actualText": "engine-default",
+              "clip": true,
+              "diagnostics": "scoped-native-errors-and-read-failures/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
+        },
+        {
+          "side": "revised",
+          "extractionMs": 8.391459000000054,
+          "file": "c-address-reflow/revised.pdf",
+          "sha256": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20",
+          "pages": 2,
+          "rawScalarCount": 593,
+          "extractor": {
+            "name": "MuPDF.js",
+            "version": "mupdf/1.28.1+scalar-fix.1",
+            "adapterVersion": "mupdf-adapter/3",
+            "options": {
+              "structuredText": "preserve-ligatures,preserve-whitespace,preserve-images,inhibit-spaces,clip",
+              "actualText": "engine-default",
+              "clip": true,
+              "diagnostics": "scoped-native-errors-and-read-failures/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
+        }
+      ],
+      "coreVersion": "policy-compare-rust/0.2.1+english-generic.1",
+      "configDigest": "c945bccb69368545947971a7b95513ba4d2965b314fe4e35943b0ce1e3a4ecd5",
+      "documentHashes": [
+        "08ba2135fee616a8ace8a0735977acdf74dd5d71974cbe1bdbff5d26045b654f",
+        "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20"
+      ],
+      "extractionSnapshotHashes": [
+        "ca612caa7014276acd16918a8157b9b3a8c0d0fc48fc37a88dd54d69c5e21fe8",
+        "5f24ec8c4c558f2c1f3fe57aa8dfc2b2c6b9609778a21b183ebe03931ccc73bb"
+      ],
+      "status": "complete_for_scope",
+      "stats": {
+        "leftScalars": 535,
+        "rightScalars": 593,
+        "candidates": 0,
+        "tokenProducts": 0,
+        "differenceCount": 8,
+        "occurrenceCount": 8
+      },
+      "compareMs": 32.05433400000004,
+      "totalMs": 49.608749999999986,
+      "sourceChecks": {
+        "status": "PASS",
+        "verifiedSourceLocations": 48,
+        "scope": "References resolve to extracted characters; this does not establish correct correspondence."
+      },
+      "repairAcceptance": "NOT_EVALUATED",
+      "semanticsSHA256": "2d3d78f54378832686023bf29721f7e68a07355c6c89e9f801dd5bbc08009a4b",
+      "differences": [
+        {
+          "kind": "Replaced",
+          "oldText": "RG1 4AB",
+          "newText": "Postcode: RG1 4AB",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-field-layout",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "RG1 4AB",
+              "rawRange": [
+                134,
+                141
+              ],
+              "bounds": [
+                94,
+                243.402,
+                138.3,
+                253.402
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Postcode:",
+              "rawRange": [
+                109,
+                118
+              ],
+              "bounds": [
+                94,
+                215.402,
+                149.67,
+                225.402
+              ]
+            },
+            {
+              "side": "right",
+              "page": 1,
+              "text": "RG1 4AB",
+              "rawRange": [
+                118,
+                125
+              ],
+              "bounds": [
+                214,
+                215.402,
+                258.3,
+                225.402
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "Postcode: ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Postcode:",
+                  "rawRange": [
+                    109,
+                    118
+                  ],
+                  "bounds": [
+                    94,
+                    215.402,
+                    149.67,
+                    225.402
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "RG1 4AB",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "RG1 4AB",
+                  "rawRange": [
+                    134,
+                    141
+                  ],
+                  "bounds": [
+                    94,
+                    243.402,
+                    138.3,
+                    253.402
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "RG1 4AB",
+                  "rawRange": [
+                    118,
+                    125
+                  ],
+                  "bounds": [
+                    214,
+                    215.402,
+                    258.3,
+                    225.402
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "12 Mariner Walk",
+          "newText": "Street: 12 Mariner Walk",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-field-layout",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "12 Mariner Walk",
+              "rawRange": [
+                109,
+                124
+              ],
+              "bounds": [
+                94,
+                215.402,
+                175.92,
+                225.402
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Street:",
+              "rawRange": [
+                125,
+                132
+              ],
+              "bounds": [
+                94,
+                239.402,
+                133.25,
+                249.402
+              ]
+            },
+            {
+              "side": "right",
+              "page": 1,
+              "text": "12 Mariner Walk",
+              "rawRange": [
+                132,
+                147
+              ],
+              "bounds": [
+                214,
+                239.402,
+                295.92,
+                249.402
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "Street: ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Street:",
+                  "rawRange": [
+                    125,
+                    132
+                  ],
+                  "bounds": [
+                    94,
+                    239.402,
+                    133.25,
+                    249.402
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "12 Mariner Walk",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "12 Mariner Walk",
+                  "rawRange": [
+                    109,
+                    124
+                  ],
+                  "bounds": [
+                    94,
+                    215.402,
+                    175.92,
+                    225.402
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "12 Mariner Walk",
+                  "rawRange": [
+                    132,
+                    147
+                  ],
+                  "bounds": [
+                    214,
+                    239.402,
+                    295.92,
+                    249.402
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Ridgehaven",
+          "newText": "City: Ridgehaven",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-field-layout",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "Ridgehaven",
+              "rawRange": [
+                124,
+                134
+              ],
+              "bounds": [
+                94,
+                229.402,
+                153.46,
+                239.402
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "City:",
+              "rawRange": [
+                147,
+                152
+              ],
+              "bounds": [
+                94,
+                263.402,
+                120.07,
+                273.402
+              ]
+            },
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Ridgehaven",
+              "rawRange": [
+                152,
+                162
+              ],
+              "bounds": [
+                214,
+                263.402,
+                273.46,
+                273.402
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "City: ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "City:",
+                  "rawRange": [
+                    147,
+                    152
+                  ],
+                  "bounds": [
+                    94,
+                    263.402,
+                    120.07,
+                    273.402
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "Ridgehaven",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "Ridgehaven",
+                  "rawRange": [
+                    124,
+                    134
+                  ],
+                  "bounds": [
+                    94,
+                    229.402,
+                    153.46,
+                    239.402
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Ridgehaven",
+                  "rawRange": [
+                    152,
+                    162
+                  ],
+                  "bounds": [
+                    214,
+                    263.402,
+                    273.46,
+                    273.402
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Exampleland",
+          "newText": "Country: Exampleland",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-field-layout",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "Exampleland",
+              "rawRange": [
+                141,
+                152
+              ],
+              "bounds": [
+                94,
+                257.402,
+                158.99,
+                267.402
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Country:",
+              "rawRange": [
+                162,
+                170
+              ],
+              "bounds": [
+                94,
+                287.402,
+                142.68,
+                297.402
+              ]
+            },
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Exampleland",
+              "rawRange": [
+                170,
+                181
+              ],
+              "bounds": [
+                214,
+                287.402,
+                278.99,
+                297.402
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "Country: ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Country:",
+                  "rawRange": [
+                    162,
+                    170
+                  ],
+                  "bounds": [
+                    94,
+                    287.402,
+                    142.68,
+                    297.402
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "Exampleland",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "Exampleland",
+                  "rawRange": [
+                    141,
+                    152
+                  ],
+                  "bounds": [
+                    94,
+                    257.402,
+                    158.99,
+                    267.402
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Exampleland",
+                  "rawRange": [
+                    170,
+                    181
+                  ],
+                  "bounds": [
+                    214,
+                    287.402,
+                    278.99,
+                    297.402
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "RG1 8CD",
+          "newText": "Postcode: RG1 8CD",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-field-layout",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "RG1 8CD",
+              "rawRange": [
+                230,
+                237
+              ],
+              "bounds": [
+                94,
+                543.402,
+                139.28,
+                553.402
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Postcode:",
+              "rawRange": [
+                231,
+                240
+              ],
+              "bounds": [
+                94,
+                515.402,
+                149.67,
+                525.402
+              ]
+            },
+            {
+              "side": "right",
+              "page": 1,
+              "text": "RG1 8CD",
+              "rawRange": [
+                240,
+                247
+              ],
+              "bounds": [
+                214,
+                515.402,
+                259.28,
+                525.402
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "Postcode: ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Postcode:",
+                  "rawRange": [
+                    231,
+                    240
+                  ],
+                  "bounds": [
+                    94,
+                    515.402,
+                    149.67,
+                    525.402
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "RG1 8CD",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "RG1 8CD",
+                  "rawRange": [
+                    230,
+                    237
+                  ],
+                  "bounds": [
+                    94,
+                    543.402,
+                    139.28,
+                    553.402
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "RG1 8CD",
+                  "rawRange": [
+                    240,
+                    247
+                  ],
+                  "bounds": [
+                    214,
+                    515.402,
+                    259.28,
+                    525.402
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "48 Willow Crescent",
+          "newText": "Street: 48 Willow Crescent",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-field-layout",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "48 Willow Crescent",
+              "rawRange": [
+                202,
+                220
+              ],
+              "bounds": [
+                94,
+                515.402,
+                189.97,
+                525.402
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Street:",
+              "rawRange": [
+                247,
+                254
+              ],
+              "bounds": [
+                94,
+                539.402,
+                133.25,
+                549.402
+              ]
+            },
+            {
+              "side": "right",
+              "page": 1,
+              "text": "48 Willow Crescent",
+              "rawRange": [
+                254,
+                272
+              ],
+              "bounds": [
+                214,
+                539.402,
+                309.97,
+                549.402
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "Street: ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Street:",
+                  "rawRange": [
+                    247,
+                    254
+                  ],
+                  "bounds": [
+                    94,
+                    539.402,
+                    133.25,
+                    549.402
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "48 Willow Crescent",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "48 Willow Crescent",
+                  "rawRange": [
+                    202,
+                    220
+                  ],
+                  "bounds": [
+                    94,
+                    515.402,
+                    189.97,
+                    525.402
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "48 Willow Crescent",
+                  "rawRange": [
+                    254,
+                    272
+                  ],
+                  "bounds": [
+                    214,
+                    539.402,
+                    309.97,
+                    549.402
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Ridgehaven",
+          "newText": "City: Ridgehaven",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-field-layout",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "Ridgehaven",
+              "rawRange": [
+                220,
+                230
+              ],
+              "bounds": [
+                94,
+                529.402,
+                153.46,
+                539.402
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "City:",
+              "rawRange": [
+                272,
+                277
+              ],
+              "bounds": [
+                94,
+                563.402,
+                120.07,
+                573.402
+              ]
+            },
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Ridgehaven",
+              "rawRange": [
+                277,
+                287
+              ],
+              "bounds": [
+                214,
+                563.402,
+                273.46,
+                573.402
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "City: ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "City:",
+                  "rawRange": [
+                    272,
+                    277
+                  ],
+                  "bounds": [
+                    94,
+                    563.402,
+                    120.07,
+                    573.402
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "Ridgehaven",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "Ridgehaven",
+                  "rawRange": [
+                    220,
+                    230
+                  ],
+                  "bounds": [
+                    94,
+                    529.402,
+                    153.46,
+                    539.402
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Ridgehaven",
+                  "rawRange": [
+                    277,
+                    287
+                  ],
+                  "bounds": [
+                    214,
+                    563.402,
+                    273.46,
+                    573.402
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Exampleland",
+          "newText": "Country: Exampleland",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-field-layout",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "Exampleland",
+              "rawRange": [
+                237,
+                248
+              ],
+              "bounds": [
+                94,
+                557.402,
+                158.99,
+                567.402
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Country:",
+              "rawRange": [
+                287,
+                295
+              ],
+              "bounds": [
+                94,
+                587.402,
+                142.68,
+                597.402
+              ]
+            },
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Exampleland",
+              "rawRange": [
+                295,
+                306
+              ],
+              "bounds": [
+                214,
+                587.402,
+                278.99,
+                597.402
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "Country: ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Country:",
+                  "rawRange": [
+                    287,
+                    295
+                  ],
+                  "bounds": [
+                    94,
+                    587.402,
+                    142.68,
+                    597.402
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "Exampleland",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "Exampleland",
+                  "rawRange": [
+                    237,
+                    248
+                  ],
+                  "bounds": [
+                    94,
+                    557.402,
+                    158.99,
+                    567.402
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Exampleland",
+                  "rawRange": [
+                    295,
+                    306
+                  ],
+                  "bounds": [
+                    214,
+                    587.402,
+                    278.99,
+                    597.402
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "unresolved": [],
+      "coverage": [],
+      "alignment": [
+        {
+          "leftPage": 0,
+          "leftY": 40,
+          "rightPage": 0,
+          "rightY": 40
+        },
+        {
+          "leftPage": 0,
+          "leftY": 81,
+          "rightPage": 0,
+          "rightY": 81
+        },
+        {
+          "leftPage": 0,
+          "leftY": 155,
+          "rightPage": 0,
+          "rightY": 155
+        },
+        {
+          "leftPage": 0,
+          "leftY": 189,
+          "rightPage": 0,
+          "rightY": 189
+        },
+        {
+          "leftPage": 0,
+          "leftY": 455,
+          "rightPage": 0,
+          "rightY": 455
+        },
+        {
+          "leftPage": 0,
+          "leftY": 489,
+          "rightPage": 0,
+          "rightY": 489
+        },
+        {
+          "leftPage": 1,
+          "leftY": 40,
+          "rightPage": 1,
+          "rightY": 40
+        },
+        {
+          "leftPage": 1,
+          "leftY": 81,
+          "rightPage": 1,
+          "rightY": 81
+        },
+        {
+          "leftPage": 1,
+          "leftY": 160,
+          "rightPage": 1,
+          "rightY": 160
+        },
+        {
+          "leftPage": 1,
+          "leftY": 225,
+          "rightPage": 1,
+          "rightY": 225
+        },
+        {
+          "leftPage": 1,
+          "leftY": 265,
+          "rightPage": 1,
+          "rightY": 265
+        },
+        {
+          "leftPage": 1,
+          "leftY": 325,
+          "rightPage": 1,
+          "rightY": 325
+        },
+        {
+          "leftPage": 1,
+          "leftY": 365,
+          "rightPage": 1,
+          "rightY": 365
+        },
+        {
+          "leftPage": 1,
+          "leftY": 425,
+          "rightPage": 1,
+          "rightY": 425
+        },
+        {
+          "leftPage": 1,
+          "leftY": 804.89,
+          "rightPage": 1,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 0,
+          "leftY": 804.89,
+          "rightPage": 0,
+          "rightY": 804.89
+        }
+      ]
+    },
+    {
+      "caseId": "d-review-mixed",
+      "mode": "baseline-vs-revised",
+      "selfChecks": null,
+      "uiReviewItemCount": "NOT_EVALUATED",
+      "inputs": [
+        {
+          "side": "baseline",
+          "extractionMs": 19.682166999999936,
+          "file": "d-review-mixed/baseline.pdf",
+          "sha256": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf",
+          "pages": 6,
+          "rawScalarCount": 1474,
+          "extractor": {
+            "name": "MuPDF.js",
+            "version": "mupdf/1.28.1+scalar-fix.1",
+            "adapterVersion": "mupdf-adapter/3",
+            "options": {
+              "structuredText": "preserve-ligatures,preserve-whitespace,preserve-images,inhibit-spaces,clip",
+              "actualText": "engine-default",
+              "clip": true,
+              "diagnostics": "scoped-native-errors-and-read-failures/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [
+            {
+              "page": 2,
+              "lineId": "p1:l11",
+              "text": " ",
+              "baseline": [
+                96,
+                565
+              ],
+              "chars": [
+                {
+                  "id": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p1:c217",
+                  "text": " ",
+                  "rawRange": [
+                    217,
+                    218
+                  ],
+                  "origin": [
+                    96,
+                    565
+                  ],
+                  "quad": [
+                    96,
+                    557.022,
+                    99.339,
+                    557.022,
+                    96,
+                    567.522,
+                    99.339,
+                    567.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                }
+              ]
+            },
+            {
+              "page": 5,
+              "lineId": "p4:l12",
+              "text": " ",
+              "baseline": [
+                96,
+                565
+              ],
+              "chars": [
+                {
+                  "id": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p4:c301",
+                  "text": " ",
+                  "rawRange": [
+                    301,
+                    302
+                  ],
+                  "origin": [
+                    96,
+                    565
+                  ],
+                  "quad": [
+                    96,
+                    557.022,
+                    99.339,
+                    557.022,
+                    96,
+                    567.522,
+                    99.339,
+                    567.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                }
+              ]
+            }
+          ],
+          "boundaryWhitespaceSources": []
+        },
+        {
+          "side": "revised",
+          "extractionMs": 17.971542,
+          "file": "d-review-mixed/revised.pdf",
+          "sha256": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e",
+          "pages": 6,
+          "rawScalarCount": 1500,
+          "extractor": {
+            "name": "MuPDF.js",
+            "version": "mupdf/1.28.1+scalar-fix.1",
+            "adapterVersion": "mupdf-adapter/3",
+            "options": {
+              "structuredText": "preserve-ligatures,preserve-whitespace,preserve-images,inhibit-spaces,clip",
+              "actualText": "engine-default",
+              "clip": true,
+              "diagnostics": "scoped-native-errors-and-read-failures/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [
+            {
+              "page": 2,
+              "lineId": "p1:l11",
+              "text": "  ",
+              "baseline": [
+                96,
+                565
+              ],
+              "chars": [
+                {
+                  "id": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p1:c217",
+                  "text": " ",
+                  "rawRange": [
+                    217,
+                    218
+                  ],
+                  "origin": [
+                    96,
+                    565
+                  ],
+                  "quad": [
+                    96,
+                    557.022,
+                    99.339,
+                    557.022,
+                    96,
+                    567.522,
+                    99.339,
+                    567.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                },
+                {
+                  "id": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p1:c218",
+                  "text": " ",
+                  "rawRange": [
+                    218,
+                    219
+                  ],
+                  "origin": [
+                    99.339,
+                    565
+                  ],
+                  "quad": [
+                    99.339,
+                    557.022,
+                    102.678,
+                    557.022,
+                    99.339,
+                    567.522,
+                    102.678,
+                    567.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                }
+              ]
+            },
+            {
+              "page": 5,
+              "lineId": "p4:l11",
+              "text": "  ",
+              "baseline": [
+                96,
+                565
+              ],
+              "chars": [
+                {
+                  "id": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p4:c251",
+                  "text": " ",
+                  "rawRange": [
+                    251,
+                    252
+                  ],
+                  "origin": [
+                    96,
+                    565
+                  ],
+                  "quad": [
+                    96,
+                    557.022,
+                    99.339,
+                    557.022,
+                    96,
+                    567.522,
+                    99.339,
+                    567.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                },
+                {
+                  "id": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p4:c252",
+                  "text": " ",
+                  "rawRange": [
+                    252,
+                    253
+                  ],
+                  "origin": [
+                    99.339,
+                    565
+                  ],
+                  "quad": [
+                    99.339,
+                    557.022,
+                    102.678,
+                    557.022,
+                    99.339,
+                    567.522,
+                    102.678,
+                    567.522
+                  ],
+                  "size": 10.5,
+                  "style": "AAAAAA+BitstreamVeraSans-Roman",
+                  "provenance": "extracted",
+                  "precision": "glyph",
+                  "sharedGeometry": null,
+                  "geometryMethod": "native_glyph"
+                }
+              ]
+            }
+          ],
+          "boundaryWhitespaceSources": [
+            {
+              "page": 5,
+              "lineId": "p4:l9",
+              "text": "Signed copies remain available.  ",
+              "baseline": [
+                72,
+                450
+              ]
+            }
+          ]
+        }
+      ],
+      "coreVersion": "policy-compare-rust/0.2.1+english-generic.1",
+      "configDigest": "c945bccb69368545947971a7b95513ba4d2965b314fe4e35943b0ce1e3a4ecd5",
+      "documentHashes": [
+        "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf",
+        "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e"
+      ],
+      "extractionSnapshotHashes": [
+        "d521bb59672c6192e41162a1617fc0076361157cc5620f46b64202b2cccb3036",
+        "1652c3cd14a98e757b3b2481e99d6edec7fdb3ca2242b2541adb5aa2580bd414"
+      ],
+      "status": "partial",
+      "stats": {
+        "leftScalars": 1474,
+        "rightScalars": 1500,
+        "candidates": 0,
+        "tokenProducts": 0,
+        "differenceCount": 10,
+        "occurrenceCount": 10
+      },
+      "compareMs": 78.12374999999997,
+      "totalMs": 117.50087499999995,
+      "sourceChecks": {
+        "status": "PASS",
+        "verifiedSourceLocations": 75,
+        "scope": "References resolve to extracted characters; this does not establish correct correspondence."
+      },
+      "repairAcceptance": "NOT_EVALUATED",
+      "semanticsSHA256": "bdb528b4869f8e222fa99f52bd6c83ba1d78b0df05b4c3c5ea84bfb85280ffa8",
+      "differences": [
+        {
+          "kind": "Replaced",
+          "oldText": "Period: 1 January 2026 to 31 December 2026.",
+          "newText": "Period: 1 January 2027 to 31 December 2027.",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "literal-label-and-local-context",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "Period: 1 January 2026 to 31 December 2026.",
+              "rawRange": [
+                127,
+                170
+              ],
+              "bounds": [
+                72,
+                272.022,
+                313.626,
+                282.522
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Period: 1 January 2027 to 31 December 2027.",
+              "rawRange": [
+                127,
+                170
+              ],
+              "bounds": [
+                72,
+                272.022,
+                313.626,
+                282.522
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "Period: 1 January 202",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "Period: 1 January 202",
+                  "rawRange": [
+                    127,
+                    148
+                  ],
+                  "bounds": [
+                    72,
+                    272.022,
+                    185.2,
+                    282.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Period: 1 January 202",
+                  "rawRange": [
+                    127,
+                    148
+                  ],
+                  "bounds": [
+                    72,
+                    272.022,
+                    185.2,
+                    282.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "delete",
+              "text": "6",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "6",
+                  "rawRange": [
+                    148,
+                    149
+                  ],
+                  "bounds": [
+                    185.2,
+                    272.022,
+                    191.878,
+                    282.522
+                  ]
+                }
+              ],
+              "right": []
+            },
+            {
+              "kind": "insert",
+              "text": "7",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "7",
+                  "rawRange": [
+                    148,
+                    149
+                  ],
+                  "bounds": [
+                    185.2,
+                    272.022,
+                    191.878,
+                    282.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": " to 31 December 202",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": " to 31 December 202",
+                  "rawRange": [
+                    149,
+                    168
+                  ],
+                  "bounds": [
+                    191.878,
+                    272.022,
+                    303.609,
+                    282.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": " to 31 December 202",
+                  "rawRange": [
+                    149,
+                    168
+                  ],
+                  "bounds": [
+                    191.878,
+                    272.022,
+                    303.609,
+                    282.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "delete",
+              "text": "6",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "6",
+                  "rawRange": [
+                    168,
+                    169
+                  ],
+                  "bounds": [
+                    303.609,
+                    272.022,
+                    310.287,
+                    282.522
+                  ]
+                }
+              ],
+              "right": []
+            },
+            {
+              "kind": "insert",
+              "text": "7",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "7",
+                  "rawRange": [
+                    168,
+                    169
+                  ],
+                  "bounds": [
+                    303.609,
+                    272.022,
+                    310.287,
+                    282.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": ".",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": ".",
+                  "rawRange": [
+                    169,
+                    170
+                  ],
+                  "bounds": [
+                    310.287,
+                    272.022,
+                    313.626,
+                    282.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": ".",
+                  "rawRange": [
+                    169,
+                    170
+                  ],
+                  "bounds": [
+                    310.287,
+                    272.022,
+                    313.626,
+                    282.522
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "SERVICE COPY",
+          "newText": "SERVICE COPY",
+          "facts": [],
+          "correspondence": "unmatched",
+          "hasTextChange": false,
+          "method": "occurrence-count-only",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "SERVICE COPY",
+              "rawRange": [
+                232,
+                244
+              ],
+              "bounds": [
+                72,
+                775.812,
+                130.304,
+                783.812
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "SERVICE COPY",
+              "rawRange": [
+                232,
+                244
+              ],
+              "bounds": [
+                72,
+                775.812,
+                130.304,
+                783.812
+              ]
+            }
+          ],
+          "repeat": {
+            "left": 6,
+            "right": 7,
+            "leftPages": 6,
+            "rightPages": 6
+          },
+          "occurrenceCount": 7,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "SERVICE COPY",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "SERVICE COPY",
+                  "rawRange": [
+                    232,
+                    244
+                  ],
+                  "bounds": [
+                    72,
+                    775.812,
+                    130.304,
+                    783.812
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "SERVICE COPY",
+                  "rawRange": [
+                    232,
+                    244
+                  ],
+                  "bounds": [
+                    72,
+                    775.812,
+                    130.304,
+                    783.812
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Limit: USD 1,250,000.",
+          "newText": "Limit: USD 1,500,000.",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "literal-label-and-local-context",
+          "left": [
+            {
+              "side": "left",
+              "page": 2,
+              "text": "Limit: USD 1,250,000.",
+              "rawRange": [
+                105,
+                126
+              ],
+              "bounds": [
+                72,
+                272.022,
+                187.447,
+                282.522
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 2,
+              "text": "Limit: USD 1,500,000.",
+              "rawRange": [
+                105,
+                126
+              ],
+              "bounds": [
+                72,
+                272.022,
+                187.447,
+                282.522
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "Limit: USD 1,",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": "Limit: USD 1,",
+                  "rawRange": [
+                    105,
+                    118
+                  ],
+                  "bounds": [
+                    72,
+                    272.022,
+                    140.701,
+                    282.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": "Limit: USD 1,",
+                  "rawRange": [
+                    105,
+                    118
+                  ],
+                  "bounds": [
+                    72,
+                    272.022,
+                    140.701,
+                    282.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "delete",
+              "text": "25",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": "25",
+                  "rawRange": [
+                    118,
+                    120
+                  ],
+                  "bounds": [
+                    140.701,
+                    272.022,
+                    154.057,
+                    282.522
+                  ]
+                }
+              ],
+              "right": []
+            },
+            {
+              "kind": "insert",
+              "text": "50",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": "50",
+                  "rawRange": [
+                    118,
+                    120
+                  ],
+                  "bounds": [
+                    140.701,
+                    272.022,
+                    154.057,
+                    282.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "0,000.",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": "0,000.",
+                  "rawRange": [
+                    120,
+                    126
+                  ],
+                  "bounds": [
+                    154.057,
+                    272.022,
+                    187.447,
+                    282.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": "0,000.",
+                  "rawRange": [
+                    120,
+                    126
+                  ],
+                  "bounds": [
+                    154.057,
+                    272.022,
+                    187.447,
+                    282.522
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Operators must retain the signed inspection register.",
+          "newText": "Operators must retain the signed inspection register.",
+          "facts": [
+            "whitespace_only"
+          ],
+          "correspondence": "established",
+          "hasTextChange": false,
+          "method": "exact-source-text",
+          "left": [
+            {
+              "side": "left",
+              "page": 3,
+              "text": "Operators must retain the signed inspection register.",
+              "rawRange": [
+                199,
+                252
+              ],
+              "bounds": [
+                72,
+                392.022,
+                352.066,
+                402.522
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 3,
+              "text": "Operators must retain",
+              "rawRange": [
+                203,
+                224
+              ],
+              "bounds": [
+                72,
+                392.022,
+                188.519,
+                402.522
+              ]
+            },
+            {
+              "side": "right",
+              "page": 3,
+              "text": "the signed inspection register.",
+              "rawRange": [
+                224,
+                255
+              ],
+              "bounds": [
+                72,
+                406.022,
+                232.209,
+                416.522
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "Operators must retain the signed inspection register.",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 3,
+                  "text": "Operators must retain the signed inspection register.",
+                  "rawRange": [
+                    199,
+                    252
+                  ],
+                  "bounds": [
+                    72,
+                    392.022,
+                    352.066,
+                    402.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 3,
+                  "text": "Operators must retain",
+                  "rawRange": [
+                    203,
+                    224
+                  ],
+                  "bounds": [
+                    72,
+                    392.022,
+                    188.519,
+                    402.522
+                  ]
+                },
+                {
+                  "side": "right",
+                  "page": 3,
+                  "text": "the signed inspection register.",
+                  "rawRange": [
+                    224,
+                    255
+                  ],
+                  "bounds": [
+                    72,
+                    406.022,
+                    232.209,
+                    416.522
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Cover is provided for equipment stored outdoors.",
+          "newText": "Cover is not provided for equipment stored outdoors.",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "neighboring-source-anchors",
+          "left": [
+            {
+              "side": "left",
+              "page": 3,
+              "text": "Cover is provided for equipment stored outdoors.",
+              "rawRange": [
+                108,
+                156
+              ],
+              "bounds": [
+                72,
+                272.022,
+                332.064,
+                282.522
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 3,
+              "text": "Cover is not provided for equipment stored outdoors.",
+              "rawRange": [
+                108,
+                160
+              ],
+              "bounds": [
+                72,
+                272.022,
+                352.602,
+                282.522
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "Cover is ",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 3,
+                  "text": "Cover is ",
+                  "rawRange": [
+                    108,
+                    117
+                  ],
+                  "bounds": [
+                    72,
+                    272.022,
+                    117.811,
+                    282.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 3,
+                  "text": "Cover is ",
+                  "rawRange": [
+                    108,
+                    117
+                  ],
+                  "bounds": [
+                    72,
+                    272.022,
+                    117.811,
+                    282.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "insert",
+              "text": "not ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 3,
+                  "text": "not ",
+                  "rawRange": [
+                    117,
+                    121
+                  ],
+                  "bounds": [
+                    117.811,
+                    272.022,
+                    138.349,
+                    282.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "provided for equipment stored outdoors.",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 3,
+                  "text": "provided for equipment stored outdoors.",
+                  "rawRange": [
+                    117,
+                    156
+                  ],
+                  "bounds": [
+                    117.811,
+                    272.022,
+                    332.064,
+                    282.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 3,
+                  "text": "provided for equipment stored outdoors.",
+                  "rawRange": [
+                    121,
+                    160
+                  ],
+                  "bounds": [
+                    138.349,
+                    272.022,
+                    352.602,
+                    282.522
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Added",
+          "oldText": "",
+          "newText": "A written incident report must be submitted within 14 days.",
+          "facts": [],
+          "correspondence": "unmatched",
+          "hasTextChange": true,
+          "method": "unmatched",
+          "left": [],
+          "right": [
+            {
+              "side": "right",
+              "page": 4,
+              "text": "A written incident report must be submitted within 14 days.",
+              "rawRange": [
+                161,
+                220
+              ],
+              "bounds": [
+                72,
+                332.022,
+                387.105,
+                342.522
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "A written incident report must be submitted within 14 days.",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 4,
+                  "text": "A written incident report must be submitted within 14 days.",
+                  "rawRange": [
+                    161,
+                    220
+                  ],
+                  "bounds": [
+                    72,
+                    332.022,
+                    387.105,
+                    342.522
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Signed copies remain available.",
+          "newText": "Signed copies remain available.  ",
+          "facts": [
+            "whitespace_only"
+          ],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "exact-source-text",
+          "left": [
+            {
+              "side": "left",
+              "page": 5,
+              "text": "Signed copies remain available.",
+              "rawRange": [
+                258,
+                289
+              ],
+              "bounds": [
+                72,
+                442.022,
+                239.528,
+                452.522
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 5,
+              "text": "Signed copies remain available.  ",
+              "rawRange": [
+                206,
+                239
+              ],
+              "bounds": [
+                72,
+                442.022,
+                246.206,
+                452.522
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "Signed copies remain available.",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 5,
+                  "text": "Signed copies remain available.",
+                  "rawRange": [
+                    258,
+                    289
+                  ],
+                  "bounds": [
+                    72,
+                    442.022,
+                    239.528,
+                    452.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 5,
+                  "text": "Signed copies remain available.",
+                  "rawRange": [
+                    206,
+                    237
+                  ],
+                  "bounds": [
+                    72,
+                    442.022,
+                    239.528,
+                    452.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "insert",
+              "text": "  ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 5,
+                  "text": "  ",
+                  "rawRange": [
+                    237,
+                    239
+                  ],
+                  "bounds": [
+                    239.528,
+                    442.022,
+                    246.206,
+                    452.522
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Removed",
+          "oldText": "A duplicate paper log must be retained at the depot.",
+          "newText": "",
+          "facts": [],
+          "correspondence": "unmatched",
+          "hasTextChange": true,
+          "method": "unmatched",
+          "left": [
+            {
+              "side": "left",
+              "page": 5,
+              "text": "A duplicate paper log must be retained at the depot.",
+              "rawRange": [
+                156,
+                208
+              ],
+              "bounds": [
+                72,
+                332.022,
+                349.484,
+                342.522
+              ]
+            }
+          ],
+          "right": [],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "delete",
+              "text": "A duplicate paper log must be retained at the depot.",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 5,
+                  "text": "A duplicate paper log must be retained at the depot.",
+                  "rawRange": [
+                    156,
+                    208
+                  ],
+                  "bounds": [
+                    72,
+                    332.022,
+                    349.484,
+                    342.522
+                  ]
+                }
+              ],
+              "right": []
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "USD 250,000",
+          "newText": "USD 500,000",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "source-column-text",
+          "left": [
+            {
+              "side": "left",
+              "page": 6,
+              "text": "USD 250,000",
+              "rawRange": [
+                133,
+                144
+              ],
+              "bounds": [
+                365,
+                317.022,
+                434.185,
+                327.522
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 6,
+              "text": "USD 500,000",
+              "rawRange": [
+                133,
+                144
+              ],
+              "bounds": [
+                365,
+                317.022,
+                434.185,
+                327.522
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "USD ",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 6,
+                  "text": "USD ",
+                  "rawRange": [
+                    133,
+                    137
+                  ],
+                  "bounds": [
+                    365,
+                    317.022,
+                    390.777,
+                    327.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 6,
+                  "text": "USD ",
+                  "rawRange": [
+                    133,
+                    137
+                  ],
+                  "bounds": [
+                    365,
+                    317.022,
+                    390.777,
+                    327.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "delete",
+              "text": "25",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 6,
+                  "text": "25",
+                  "rawRange": [
+                    137,
+                    139
+                  ],
+                  "bounds": [
+                    390.777,
+                    317.022,
+                    404.134,
+                    327.522
+                  ]
+                }
+              ],
+              "right": []
+            },
+            {
+              "kind": "insert",
+              "text": "50",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 6,
+                  "text": "50",
+                  "rawRange": [
+                    137,
+                    139
+                  ],
+                  "bounds": [
+                    390.777,
+                    317.022,
+                    404.134,
+                    327.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "0,000",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 6,
+                  "text": "0,000",
+                  "rawRange": [
+                    139,
+                    144
+                  ],
+                  "bounds": [
+                    404.134,
+                    317.022,
+                    434.185,
+                    327.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 6,
+                  "text": "0,000",
+                  "rawRange": [
+                    139,
+                    144
+                  ],
+                  "bounds": [
+                    404.134,
+                    317.022,
+                    434.185,
+                    327.522
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "USD 500,000",
+          "newText": "USD 250,000",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "source-column-text",
+          "left": [
+            {
+              "side": "left",
+              "page": 6,
+              "text": "USD 500,000",
+              "rawRange": [
+                155,
+                166
+              ],
+              "bounds": [
+                365,
+                357.022,
+                434.185,
+                367.522
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 6,
+              "text": "USD 250,000",
+              "rawRange": [
+                155,
+                166
+              ],
+              "bounds": [
+                365,
+                357.022,
+                434.185,
+                367.522
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "USD ",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 6,
+                  "text": "USD ",
+                  "rawRange": [
+                    155,
+                    159
+                  ],
+                  "bounds": [
+                    365,
+                    357.022,
+                    390.777,
+                    367.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 6,
+                  "text": "USD ",
+                  "rawRange": [
+                    155,
+                    159
+                  ],
+                  "bounds": [
+                    365,
+                    357.022,
+                    390.777,
+                    367.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "delete",
+              "text": "50",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 6,
+                  "text": "50",
+                  "rawRange": [
+                    159,
+                    161
+                  ],
+                  "bounds": [
+                    390.777,
+                    357.022,
+                    404.134,
+                    367.522
+                  ]
+                }
+              ],
+              "right": []
+            },
+            {
+              "kind": "insert",
+              "text": "25",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 6,
+                  "text": "25",
+                  "rawRange": [
+                    159,
+                    161
+                  ],
+                  "bounds": [
+                    390.777,
+                    357.022,
+                    404.134,
+                    367.522
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "0,000",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 6,
+                  "text": "0,000",
+                  "rawRange": [
+                    161,
+                    166
+                  ],
+                  "bounds": [
+                    404.134,
+                    357.022,
+                    434.185,
+                    367.522
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 6,
+                  "text": "0,000",
+                  "rawRange": [
+                    161,
+                    166
+                  ],
+                  "bounds": [
+                    404.134,
+                    357.022,
+                    434.185,
+                    367.522
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "unresolved": [],
+      "coverage": [
+        {
+          "side": "left",
+          "page": 1,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "left",
+          "page": 2,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "left",
+          "page": 3,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "left",
+          "page": 4,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "left",
+          "page": 5,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "left",
+          "page": 6,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "right",
+          "page": 1,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "right",
+          "page": 2,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "right",
+          "page": 3,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "right",
+          "page": 4,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "right",
+          "page": 5,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "right",
+          "page": 6,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        }
+      ],
+      "alignment": [
+        {
+          "leftPage": 0,
+          "leftY": 40,
+          "rightPage": 0,
+          "rightY": 40
+        },
+        {
+          "leftPage": 0,
+          "leftY": 81,
+          "rightPage": 0,
+          "rightY": 81
+        },
+        {
+          "leftPage": 0,
+          "leftY": 123,
+          "rightPage": 0,
+          "rightY": 123
+        },
+        {
+          "leftPage": 0,
+          "leftY": 123,
+          "rightPage": 0,
+          "rightY": 123
+        },
+        {
+          "leftPage": 0,
+          "leftY": 175,
+          "rightPage": 0,
+          "rightY": 175
+        },
+        {
+          "leftPage": 0,
+          "leftY": 235,
+          "rightPage": 0,
+          "rightY": 235
+        },
+        {
+          "leftPage": 0,
+          "leftY": 385,
+          "rightPage": 0,
+          "rightY": 385
+        },
+        {
+          "leftPage": 0,
+          "leftY": 781.89,
+          "rightPage": 0,
+          "rightY": 781.89
+        },
+        {
+          "leftPage": 0,
+          "leftY": 804.89,
+          "rightPage": 0,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 1,
+          "leftY": 40,
+          "rightPage": 1,
+          "rightY": 40
+        },
+        {
+          "leftPage": 1,
+          "leftY": 81,
+          "rightPage": 1,
+          "rightY": 81
+        },
+        {
+          "leftPage": 1,
+          "leftY": 123,
+          "rightPage": 1,
+          "rightY": 123
+        },
+        {
+          "leftPage": 1,
+          "leftY": 123,
+          "rightPage": 1,
+          "rightY": 123
+        },
+        {
+          "leftPage": 1,
+          "leftY": 175,
+          "rightPage": 1,
+          "rightY": 175
+        },
+        {
+          "leftPage": 1,
+          "leftY": 235,
+          "rightPage": 1,
+          "rightY": 235
+        },
+        {
+          "leftPage": 1,
+          "leftY": 385,
+          "rightPage": 1,
+          "rightY": 385
+        },
+        {
+          "leftPage": 1,
+          "leftY": 781.89,
+          "rightPage": 1,
+          "rightY": 781.89
+        },
+        {
+          "leftPage": 1,
+          "leftY": 804.89,
+          "rightPage": 1,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 2,
+          "leftY": 40,
+          "rightPage": 2,
+          "rightY": 40
+        },
+        {
+          "leftPage": 2,
+          "leftY": 81,
+          "rightPage": 2,
+          "rightY": 81
+        },
+        {
+          "leftPage": 2,
+          "leftY": 123,
+          "rightPage": 2,
+          "rightY": 123
+        },
+        {
+          "leftPage": 2,
+          "leftY": 123,
+          "rightPage": 2,
+          "rightY": 123
+        },
+        {
+          "leftPage": 2,
+          "leftY": 175,
+          "rightPage": 2,
+          "rightY": 175
+        },
+        {
+          "leftPage": 2,
+          "leftY": 235,
+          "rightPage": 2,
+          "rightY": 235
+        },
+        {
+          "leftPage": 2,
+          "leftY": 340,
+          "rightPage": 2,
+          "rightY": 340
+        },
+        {
+          "leftPage": 2,
+          "leftY": 400,
+          "rightPage": 2,
+          "rightY": 400
+        },
+        {
+          "leftPage": 2,
+          "leftY": 781.89,
+          "rightPage": 2,
+          "rightY": 781.89
+        },
+        {
+          "leftPage": 2,
+          "leftY": 804.89,
+          "rightPage": 2,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 3,
+          "leftY": 40,
+          "rightPage": 3,
+          "rightY": 40
+        },
+        {
+          "leftPage": 3,
+          "leftY": 81,
+          "rightPage": 3,
+          "rightY": 81
+        },
+        {
+          "leftPage": 3,
+          "leftY": 123,
+          "rightPage": 3,
+          "rightY": 123
+        },
+        {
+          "leftPage": 3,
+          "leftY": 123,
+          "rightPage": 3,
+          "rightY": 123
+        },
+        {
+          "leftPage": 3,
+          "leftY": 175,
+          "rightPage": 3,
+          "rightY": 175
+        },
+        {
+          "leftPage": 3,
+          "leftY": 235,
+          "rightPage": 3,
+          "rightY": 235
+        },
+        {
+          "leftPage": 3,
+          "leftY": 280,
+          "rightPage": 3,
+          "rightY": 280
+        },
+        {
+          "leftPage": 3,
+          "leftY": 400,
+          "rightPage": 3,
+          "rightY": 400
+        },
+        {
+          "leftPage": 3,
+          "leftY": 781.89,
+          "rightPage": 3,
+          "rightY": 465
+        },
+        {
+          "leftPage": 3,
+          "leftY": 804.89,
+          "rightPage": 3,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 4,
+          "leftY": 40,
+          "rightPage": 4,
+          "rightY": 40
+        },
+        {
+          "leftPage": 4,
+          "leftY": 81,
+          "rightPage": 4,
+          "rightY": 81
+        },
+        {
+          "leftPage": 4,
+          "leftY": 123,
+          "rightPage": 4,
+          "rightY": 123
+        },
+        {
+          "leftPage": 4,
+          "leftY": 123,
+          "rightPage": 4,
+          "rightY": 123
+        },
+        {
+          "leftPage": 4,
+          "leftY": 175,
+          "rightPage": 4,
+          "rightY": 175
+        },
+        {
+          "leftPage": 4,
+          "leftY": 235,
+          "rightPage": 4,
+          "rightY": 235
+        },
+        {
+          "leftPage": 4,
+          "leftY": 280,
+          "rightPage": 4,
+          "rightY": 280
+        },
+        {
+          "leftPage": 4,
+          "leftY": 400,
+          "rightPage": 4,
+          "rightY": 400
+        },
+        {
+          "leftPage": 4,
+          "leftY": 450,
+          "rightPage": 4,
+          "rightY": 450
+        },
+        {
+          "leftPage": 4,
+          "leftY": 781.89,
+          "rightPage": 4,
+          "rightY": 781.89
+        },
+        {
+          "leftPage": 4,
+          "leftY": 804.89,
+          "rightPage": 4,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 5,
+          "leftY": 40,
+          "rightPage": 5,
+          "rightY": 40
+        },
+        {
+          "leftPage": 5,
+          "leftY": 81,
+          "rightPage": 5,
+          "rightY": 81
+        },
+        {
+          "leftPage": 5,
+          "leftY": 123,
+          "rightPage": 5,
+          "rightY": 123
+        },
+        {
+          "leftPage": 5,
+          "leftY": 123,
+          "rightPage": 5,
+          "rightY": 123
+        },
+        {
+          "leftPage": 5,
+          "leftY": 175,
+          "rightPage": 5,
+          "rightY": 175
+        },
+        {
+          "leftPage": 5,
+          "leftY": 235,
+          "rightPage": 5,
+          "rightY": 235
+        },
+        {
+          "leftPage": 5,
+          "leftY": 285,
+          "rightPage": 5,
+          "rightY": 285
+        },
+        {
+          "leftPage": 5,
+          "leftY": 425,
+          "rightPage": 5,
+          "rightY": 425
+        },
+        {
+          "leftPage": 5,
+          "leftY": 781.89,
+          "rightPage": 5,
+          "rightY": 781.89
+        },
+        {
+          "leftPage": 5,
+          "leftY": 804.89,
+          "rightPage": 5,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 0,
+          "leftY": 280,
+          "rightPage": 0,
+          "rightY": 280
+        },
+        {
+          "leftPage": 1,
+          "leftY": 280,
+          "rightPage": 1,
+          "rightY": 280
+        },
+        {
+          "leftPage": 5,
+          "leftY": 325,
+          "rightPage": 5,
+          "rightY": 325
+        },
+        {
+          "leftPage": 5,
+          "leftY": 365,
+          "rightPage": 5,
+          "rightY": 365
+        },
+        {
+          "leftPage": 0,
+          "leftY": 325,
+          "rightPage": 0,
+          "rightY": 325
+        },
+        {
+          "leftPage": 1,
+          "leftY": 325,
+          "rightPage": 1,
+          "rightY": 325
+        },
+        {
+          "leftPage": 2,
+          "leftY": 280,
+          "rightPage": 2,
+          "rightY": 280
+        }
+      ]
+    },
+    {
+      "caseId": "e-header-digit",
+      "mode": "baseline-vs-revised",
+      "selfChecks": null,
+      "uiReviewItemCount": "NOT_EVALUATED",
+      "inputs": [
+        {
+          "side": "baseline",
+          "extractionMs": 5.396875000000023,
+          "file": "e-header-digit/baseline.pdf",
+          "sha256": "9af0f0a7c6cf60571db97bf14f351a0674c92695d6b5991aa87be59014d1896f",
+          "pages": 1,
+          "rawScalarCount": 167,
+          "extractor": {
+            "name": "MuPDF.js",
+            "version": "mupdf/1.28.1+scalar-fix.1",
+            "adapterVersion": "mupdf-adapter/3",
+            "options": {
+              "structuredText": "preserve-ligatures,preserve-whitespace,preserve-images,inhibit-spaces,clip",
+              "actualText": "engine-default",
+              "clip": true,
+              "diagnostics": "scoped-native-errors-and-read-failures/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
+        },
+        {
+          "side": "revised",
+          "extractionMs": 4.639332999999965,
+          "file": "e-header-digit/revised.pdf",
+          "sha256": "3fd2a12d837bc2b7112eeea12b53376484ab18d2712b7e66c9bf3b790eb7edfc",
+          "pages": 1,
+          "rawScalarCount": 167,
+          "extractor": {
+            "name": "MuPDF.js",
+            "version": "mupdf/1.28.1+scalar-fix.1",
+            "adapterVersion": "mupdf-adapter/3",
+            "options": {
+              "structuredText": "preserve-ligatures,preserve-whitespace,preserve-images,inhibit-spaces,clip",
+              "actualText": "engine-default",
+              "clip": true,
+              "diagnostics": "scoped-native-errors-and-read-failures/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
+        }
+      ],
+      "coreVersion": "policy-compare-rust/0.2.1+english-generic.1",
+      "configDigest": "c945bccb69368545947971a7b95513ba4d2965b314fe4e35943b0ce1e3a4ecd5",
+      "documentHashes": [
+        "9af0f0a7c6cf60571db97bf14f351a0674c92695d6b5991aa87be59014d1896f",
+        "3fd2a12d837bc2b7112eeea12b53376484ab18d2712b7e66c9bf3b790eb7edfc"
+      ],
+      "extractionSnapshotHashes": [
+        "85c64100841d71c30aa94bfba4639515e99f46a615c19c73d5ded35634c857f6",
+        "4d24d3944dde8ee11dba68728d52e6c96ce9e3b79698374b54f79dfe804fe549"
+      ],
+      "status": "complete_for_scope",
+      "stats": {
+        "leftScalars": 167,
+        "rightScalars": 167,
+        "candidates": 2,
+        "tokenProducts": 10,
+        "differenceCount": 1,
+        "occurrenceCount": 1
+      },
+      "compareMs": 11.10404200000005,
+      "totalMs": 21.940334000000007,
+      "sourceChecks": {
+        "status": "PASS",
+        "verifiedSourceLocations": 6,
+        "scope": "References resolve to extracted characters; this does not establish correct correspondence."
+      },
+      "repairAcceptance": "NOT_EVALUATED",
+      "semanticsSHA256": "9f76287015296d3a9a5e98c1890e8ade7dd4a604d4120a31da2c288ce7431aa2",
+      "differences": [
+        {
+          "kind": "Replaced",
+          "oldText": "DOC-0042",
+          "newText": "DOC-0043",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "local-source-token-correspondence",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "DOC-0042",
+              "rawRange": [
+                60,
+                68
+              ],
+              "bounds": [
+                88,
+                116.162,
+                134.44,
+                125.162
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "DOC-0043",
+              "rawRange": [
+                60,
+                68
+              ],
+              "bounds": [
+                88,
+                116.162,
+                134.44,
+                125.162
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "DOC-004",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "DOC-004",
+                  "rawRange": [
+                    60,
+                    67
+                  ],
+                  "bounds": [
+                    88,
+                    116.162,
+                    128.716,
+                    125.162
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "DOC-004",
+                  "rawRange": [
+                    60,
+                    67
+                  ],
+                  "bounds": [
+                    88,
+                    116.162,
+                    128.716,
+                    125.162
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "delete",
+              "text": "2",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "2",
+                  "rawRange": [
+                    67,
+                    68
+                  ],
+                  "bounds": [
+                    128.716,
+                    116.162,
+                    134.44,
+                    125.162
+                  ]
+                }
+              ],
+              "right": []
+            },
+            {
+              "kind": "insert",
+              "text": "3",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "3",
+                  "rawRange": [
+                    67,
+                    68
+                  ],
+                  "bounds": [
+                    128.716,
+                    116.162,
+                    134.44,
+                    125.162
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "unresolved": [],
+      "coverage": [],
+      "alignment": [
+        {
+          "leftPage": 0,
+          "leftY": 40,
+          "rightPage": 0,
+          "rightY": 40
+        },
+        {
+          "leftPage": 0,
+          "leftY": 81,
+          "rightPage": 0,
+          "rightY": 81
+        },
+        {
+          "leftPage": 0,
+          "leftY": 175,
+          "rightPage": 0,
+          "rightY": 175
+        },
+        {
+          "leftPage": 0,
+          "leftY": 235,
+          "rightPage": 0,
+          "rightY": 235
+        },
+        {
+          "leftPage": 0,
+          "leftY": 280,
+          "rightPage": 0,
+          "rightY": 280
+        },
+        {
+          "leftPage": 0,
+          "leftY": 804.89,
+          "rightPage": 0,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 0,
+          "leftY": 123,
+          "rightPage": 0,
+          "rightY": 123
+        },
+        {
+          "leftPage": 0,
+          "leftY": 123,
+          "rightPage": 0,
+          "rightY": 123
+        }
+      ]
+    }
+  ]
+}

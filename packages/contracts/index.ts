@@ -43,6 +43,7 @@ export const CharacterSchema = z.object({
 });
 export const LineSchema = z.object({
   id: z.string(),
+  blockId: z.string().optional(),
   charIds: z.array(z.string()),
   direction: PointSchema,
   writingMode: z.enum(["horizontal", "vertical"]),
@@ -270,6 +271,7 @@ export const RepeatSchema = z.object({
 export const DifferenceSchemaV2 = DifferenceSchema.omit({ category: true }).extend({
   facts: z.array(FactSchema),
   repeat: RepeatSchema.nullable(),
+  correspondence: z.enum(["established", "unmatched", "ambiguous"]).optional(),
 });
 export const ResultSchemaV2 = ResultSchema.extend({
   schemaVersion: z.literal(RESULT_VERSION),

@@ -1,0 +1,62 @@
+{
+  "width": 1280,
+  "height": 720,
+  "id": "d-418e71584aadc02a5fcf",
+  "filter": "Replaced",
+  "scrollTop": 18,
+  "returnedScrollTop": 18,
+  "initialLayout": {
+    "height": [
+      435.609375,
+      493.609375,
+      493.609375
+    ],
+    "zoom": 1,
+    "horizontalOverflow": 0
+  },
+  "candidateLayout": {
+    "height": [
+      334.609375,
+      361.109375,
+      361.109375
+    ],
+    "zoom": 1,
+    "horizontalOverflow": 0
+  },
+  "coverageLayout": {
+    "height": [
+      334.609375,
+      361.109375,
+      361.109375
+    ],
+    "zoom": 1,
+    "horizontalOverflow": 0
+  },
+  "tableLayout": {
+    "height": [
+      334.609375,
+      361.109375,
+      361.109375
+    ],
+    "zoom": 1,
+    "horizontalOverflow": 0
+  },
+  "repeatLayout": {
+    "height": [
+      334.609375,
+      361.109375,
+      361.109375
+    ],
+    "zoom": 1,
+    "horizontalOverflow": 0
+  },
+  "restoredLayout": {
+    "height": [
+      435.609375,
+      493.609375,
+      493.609375
+    ],
+    "zoom": 1,
+    "horizontalOverflow": 0
+  }
+}

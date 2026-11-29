@@ -123,7 +123,7 @@ export const PdfViewport = forwardRef<PdfViewportHandle, {
       // On narrow screens the viewer is below the cards. Scrolling inside a
       // hidden PDF pane alone cannot show the user the selected source.
       if (bounds.top < 0 || bounds.bottom > window.innerHeight)
-        el.closest('.documents')?.scrollIntoView({block: 'start', inline: 'nearest'});
+        el.closest('.documents')?.scrollIntoView({block: 'nearest', inline: 'nearest'});
     });
   }
   useImperativeHandle(ref, () => ({

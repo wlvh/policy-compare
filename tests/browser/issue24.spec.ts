@@ -28,6 +28,7 @@ test('three frozen English PDF pairs: visible edits, source rows and actual fine
  await page.goto('./');const records=[];
  for(const pair of manifest.pairs){
   for(const side of ['before','after']){expect(createHash('sha256').update(readFileSync(pair.files[side].file)).digest('hex')).toBe(pair.files[side].sha256);}
+  if (await page.getByRole('button',{name:'Change files',exact:true}).isVisible()) await page.getByRole('button',{name:'Change files',exact:true}).click();
   await page.getByLabel('Baseline PDF',{exact:true}).setInputFiles(path.resolve(pair.files.before.file));await page.getByLabel('Revised PDF',{exact:true}).setInputFiles(path.resolve(pair.files.after.file));await page.getByRole('button',{name:'Compare',exact:true}).click();
   await expect(page.locator('[data-status]')).toHaveAttribute('data-status','complete_for_scope');await expect(page.locator('.cards .card')).toHaveCount(1);const card=page.locator('.cards .card');await expect(card.locator('.old')).toContainText(pair.old);await expect(card.locator('.new')).toContainText(pair.new);await card.click();
   for(const side of [0,1])await expect(page.locator('.document').nth(side).locator(side?'polygon.highlight-new':'polygon.highlight-old').first()).toBeVisible();

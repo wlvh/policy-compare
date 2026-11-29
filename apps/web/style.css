@@ -755,3 +755,56 @@ footer {
 .card {cursor:pointer}
 .card:hover {border-color:#237c85}
 .occurrences button {font-size:10px;padding:2px 6px;margin:4px 4px 0 0}
+
+/* Keep the review surface in the viewport while one auxiliary detail is open. */
+.review-active [hidden] { display: none !important; }
+.review-active header { margin-bottom: 4px; }
+.review-active header h1 { margin: 4px 0; font-size: 21px; }
+.review-active header p { display: none; }
+.review-active .status { margin: 5px 0 8px; padding: 6px 9px; }
+.review-active .list-head select { width: auto; min-width: 130px; }
+.review-active .workspace aside { padding: 10px; min-height: 0; }
+.review-active .review-tools { max-height: 72px; }
+.review-active .cards { margin-top: 7px; overflow-anchor: none; }
+.review-active .viewer-toolbar { padding: 6px 10px; }
+.review-active .document-head { padding: 6px 9px; min-height: 34px; }
+.review-active .location-hint { padding: 4px 9px; max-height: 48px; overflow: auto; }
+.review-active .location-hint .return-change { margin: 0 0 0 8px; padding: 2px 7px; }
+.review-active .source-pages { color: #526a75; }
+.review-detail-tabs { position: relative; display: flex; flex-wrap: wrap; gap: 5px; }
+.gaps:has(.review-detail-tabs) { padding: 4px; margin: 0 0 8px; }
+.review-detail-tabs > details { margin: 0; padding: 0; border: 0; background: none; }
+.review-detail-tabs > details > summary {
+  padding: 2px 8px;
+  border: 1px solid #d4dfe3;
+  border-radius: 4px;
+  background: white;
+  color: #304854;
+}
+.review-detail-tabs > details[open] > summary { background: #eaf4f5; border-color: #9fbdc2; }
+.review-detail-tabs > .coverage-alerts > summary { background: #fff5df; border-color: #e7d9b4; }
+.review-detail-tabs:has(> details[open]) { padding-bottom: 101px; }
+.review-detail-content {
+  position: absolute;
+  inset: auto 0 0;
+  height: 96px;
+  padding: 5px 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #d4dfe3;
+  border-radius: 4px;
+  background: white;
+}
+.review-detail-content .notice-location span { max-width: 100%; white-space: normal; }
+.review-detail-content .notice-group { scroll-margin-top: 5px; }
+.spacing-text .same-text, .unmatched-text .same-text { margin-top: 4px; }
+@media (min-width: 741px) {
+  .review-active { display: flex; flex-direction: column; min-height: 100dvh; padding: 9px 16px 4px; }
+  .review-active:not(.showing-inputs) { height: 100dvh; }
+  .review-active .workspace { height: auto; min-height: 425px; flex: 1; }
+  .review-active:not(.showing-inputs) footer { display: none; }
+}
+.clear-filter { padding: 0; border: 0; background: transparent; color: #245963; text-decoration: underline; }
+.review-active .repeat-summary-body { max-height: none; }
+
+.review-detail-tabs > details + details { margin-top: 0; }

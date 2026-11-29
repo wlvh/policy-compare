@@ -1,11 +1,11 @@
 //! Indexes for the existing source-text matching rules. Positions in each
 //! posting list follow document order; duplicates remain separate occurrences.
 use crate::{
-    model::{Map, Set},
+    model::{Doc, Map},
     structure::Unit,
-    text::ws,
+    text::{trim, ws},
 };
-use std::{collections::VecDeque, ops::Range};
+use std::ops::Range;
 
 pub fn label(unit: &Unit) -> Option<&str> {
     unit.m.text
@@ -47,14 +47,14 @@ impl<'a> SourceIndex<'a> {
                 _ => {
                     let start = if table && key.is_none() { first } else { i };
                     start.checked_sub(1)
-                        .map_or("", |k| units[k].m.text.as_str())
+                        .map_or("", |k| trim(&units[k].m.text))
                 }
             };
             contexts.push(context);
             if let Some(key) = key {
                 by_label.entry((key, context)).or_default().push(i);
             }
-            by_text.entry(unit.m.text.as_str()).or_default().push(i);
+            by_text.entry(trim(&unit.m.text)).or_default().push(i);
         }
         Self {
             units,
@@ -66,7 +66,7 @@ impl<'a> SourceIndex<'a> {
     }
 
     pub fn count(&self, text: &str) -> usize {
-        self.by_text.get(text).map_or(0, Vec::len)
+        self.by_text.get(trim(text)).map_or(0, Vec::len)
     }
 
     pub fn permits_table_pair(&self, i: usize, other: &Self, j: usize) -> bool {
@@ -134,75 +134,146 @@ impl WindowText {
 }
 
 const MAX_REFLOW: usize = 8;
-type Postings<'a> = Map<(&'a str, Option<&'a str>), VecDeque<(usize, usize)>>;
 
-pub struct ReflowIndex<'a> {
-    groups: Postings<'a>,
-    singles: Postings<'a>,
+// Each extension must be a nearby continuation in the same column. Crossing
+// a page requires adjacent pages and evidence at both page edges.
+pub fn reflow_boundaries(units: &[Unit], doc: &Doc) -> Vec<bool> {
+    units.windows(2).map(|pair| {
+        let (a, b) = (&pair[0], &pair[1]);
+        if a.cells.len() != 1 || b.cells.len() != 1 || a.m.text.trim().is_empty() || b.m.text.trim().is_empty() {
+            return false;
+        }
+        let end = a.m.refs.iter().flatten().last().unwrap();
+        let start = b.m.refs.iter().flatten().next().unwrap();
+        let old = end.ch(doc);
+        let new = start.ch(doc);
+        let size = old.size.max(new.size);
+        if end.line(doc).direction[0] <= 0.98 || start.line(doc).direction[0] <= 0.98
+            || (a.spans[0][0] - b.spans[0][0]).abs() > size
+        {
+            return false;
+        }
+        let dy = new.origin[1] - old.origin[1];
+        if end.p == start.p {
+            dy > 2. && dy <= 4. * size
+        } else {
+            end.p + 1 == start.p
+                && doc.pages[end.p].height - old.origin[1] <= 8. * size
+                && new.origin[1] <= 8. * size
+        }
+    }).collect()
+}
+type Spans = [Vec<Range<usize>>; 2];
+
+pub struct ReflowPlan {
+    pub confirmed: Vec<[Range<usize>; 2]>,
+    pub uncertain: Vec<Spans>,
 }
 
-impl<'a> ReflowIndex<'a> {
-    pub fn new(a: &[Unit], left: &WindowText, b: &'a [Unit], right: &'a WindowText) -> Self {
-        // Only a whole single-unit string on the other side may match a group.
-        let left_singles: Set<_> = a.iter().enumerate()
-            .filter(|(_, u)| u.cells.len() <= 1)
-            .map(|(i, u)| (left.get(i, 1), u.m.text.split_whitespace().next()))
-            .collect();
-        let mut groups: Postings = Map::new();
-        let mut singles: Postings = Map::new();
-        for (j, unit) in b.iter().enumerate().filter(|(_, u)| u.cells.len() <= 1) {
-            crate::checkpoint();
-            let first = unit.m.text.split_whitespace().next();
-            singles.entry((right.get(j, 1), first))
-                .or_default()
-                .push_back((j, 1));
-            for length in 2..=MAX_REFLOW.min(b.len() - j) {
-                let key = (right.get(j, length), first);
-                if left_singles.contains(&key) {
-                    groups.entry(key).or_default().push_back((j, length));
-                }
-            }
-        }
-        Self { groups, singles }
+// Repeated literal text needs an independent witness. Use the immediately
+// preceding, unique, identical source on each side, on the occurrence's own
+// page. A fragment of another possible reflow cannot witness a match.
+fn scoped_reflows(
+    spans: &Spans,
+    sources: [&SourceIndex; 2],
+    boundaries: [&[bool]; 2],
+    claims: &[Vec<usize>; 2],
+) -> Option<Vec<[Range<usize>; 2]>> {
+    if spans[0].len() != spans[1].len() {
+        return None;
     }
+    let [left, right] = sources;
+    let right_starts: Map<_, _> = spans[1].iter().map(|span| (span.start, span)).collect();
+    spans[0].iter().map(|old| {
+        let i = old.start.checked_sub(1)?;
+        let anchor = &left.units[i];
+        if claims[0][i] != 0 || !boundaries[0][i] || anchor.page() != left.units[old.start].page()
+            || anchor.split_row_text.is_some()
+            || !anchor.m.raw.chars().any(char::is_alphabetic)
+            || label(anchor).is_some() || crate::text::test(r"\p{N}", &anchor.m.text)
+            || left.count(&anchor.m.text) != 1
+        {
+            return None;
+        }
+        let &[j] = right.by_text.get(trim(&anchor.m.text))?.as_slice() else { return None };
+        let new = *right_starts.get(&(j + 1))?;
+        let witness = &right.units[j];
+        (claims[1][j] == 0 && boundaries[1][j] && witness.page() == right.units[new.start].page()
+            && witness.split_row_text.is_none()
+            && witness.m.raw == anchor.m.raw && (old.len() == 1 || new.len() == 1))
+            .then(|| [old.clone(), new.clone()])
+    }).collect()
+}
 
-    pub fn earliest(
-        &mut self,
-        a: &'a [Unit],
-        text: &'a WindowText,
-        i: usize,
-        used_left: &Set<usize>,
-        used_right: &Set<usize>,
-    ) -> Option<(usize, usize, usize)> {
-        let first = a[i].m.text.split_whitespace().next();
-        let mut best = None;
-        for na in 1..=MAX_REFLOW.min(a.len() - i) {
-            if used_left.contains(&(i + na - 1)) {
-                break;
-            }
-            let key = (text.get(i, na), first);
-            let index = if na == 1 {
-                &mut self.groups
-            } else {
-                &mut self.singles
-            };
-            if let Some(postings) = index.get_mut(&key) {
-                // Consumption is monotonic. A posting removed here cannot
-                // correspond to any future left window.
-                while let Some(&(j, nb)) = postings.front() {
-                    if (j..j + nb).any(|k| used_right.contains(&k)) {
-                        postings.pop_front();
-                        continue;
-                    }
-                    let candidate = (j, na, nb);
-                    if best.is_none_or(|current| candidate < current) {
-                        best = Some(candidate);
-                    }
-                    break;
+impl ReflowPlan {
+    pub fn new(sources: [&SourceIndex; 2], texts: [&WindowText; 2], boundaries: [&[bool]; 2]) -> Self {
+        let mut singles: Map<_, [Vec<usize>; 2]> = Map::new();
+        for (side, source) in sources.iter().enumerate() {
+            for (i, unit) in source.units.iter().enumerate().filter(|(_, u)| u.cells.len() == 1) {
+                crate::checkpoint();
+                let text = texts[side].get(i, 1);
+                if !text.is_empty() {
+                    let first = unit.m.text.split_whitespace().next();
+                    singles.entry((text, first)).or_default()[side].push(i);
                 }
             }
         }
-        best
+        let mut groups: Map<_, Spans> = Map::new();
+        for (side, source) in sources.iter().enumerate() {
+            for (i, unit) in source.units.iter().enumerate().filter(|(_, u)| u.cells.len() == 1) {
+                crate::checkpoint();
+                let first = unit.m.text.split_whitespace().next();
+                for len in 2..=MAX_REFLOW.min(source.units.len() - i) {
+                    if !boundaries[side][i + len - 2] { break; }
+                    let key = (texts[side].get(i, len), first);
+                    if singles.contains_key(&key) {
+                        groups.entry(key).or_default()[side].push(i..i + len);
+                    }
+                }
+            }
+        }
+        // Count actual source occurrences, including a mixture of single and
+        // wrapped copies. Never enumerate the Cartesian product of duplicates.
+        let mut claims = sources.map(|source| vec![0usize; source.units.len()]);
+        groups.retain(|key, spans| {
+            let single = &singles[key];
+            if !(0..2).any(|s| !single[s].is_empty() && !spans[1-s].is_empty()) {
+                return false;
+            }
+            for side in 0..2 {
+                spans[side].extend(single[side].iter().map(|&i| i..i+1));
+                spans[side].sort_unstable_by_key(|span| span.start);
+                for range in &spans[side] {
+                    for i in range.clone() { claims[side][i] += 1; }
+                }
+            }
+            true
+        });
+        let mut plan = Self { confirmed: Vec::new(), uncertain: Vec::new() };
+        for mut spans in groups.into_values() {
+            crate::checkpoint();
+            if spans.iter().enumerate().any(|(side, ranges)|
+                ranges.iter().any(|r| claims[side][r.clone()].iter().any(|&n| n > 1))) {
+                // Alternative windows can share the same physical line. Show
+                // each such source once in this unresolved group.
+                for ranges in &mut spans {
+                    ranges.dedup_by(|next, previous| {
+                        if next.start >= previous.end { return false; }
+                        previous.end = previous.end.max(next.end);
+                        true
+                    });
+                }
+                plan.uncertain.push(spans);
+            } else if spans[0].len() == 1 && spans[1].len() == 1 {
+                plan.confirmed.push([spans[0][0].clone(), spans[1][0].clone()]);
+            } else if let Some(supported) = scoped_reflows(&spans, sources, boundaries, &claims) {
+                plan.confirmed.extend(supported);
+            } else {
+                plan.uncertain.push(spans);
+            }
+        }
+        plan.confirmed.sort_unstable_by_key(|[old, new]| (old.start, new.start));
+        plan
     }
 }
 

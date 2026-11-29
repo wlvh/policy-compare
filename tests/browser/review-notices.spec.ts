@@ -116,6 +116,9 @@ test('page failure and unfinished comparison stay prominent among layout notices
   await load(page, true);
   const coverage = page.getByRole('region', {name:'Comparison coverage',exact:true});
   await expect(coverage).toBeVisible();
+  await expect(coverage.locator('> summary')).toContainText('Page could not be read');
+  await expect(coverage.locator('> summary')).toContainText('Comparison unfinished');
+  await coverage.locator('> summary').click();
   await expect(coverage.getByText('Page could not be read', {exact:true})).toBeVisible();
   await expect(coverage.getByRole('button', {name:'Baseline · Page 2',exact:true})).toBeVisible();
   await expect(coverage.getByText('Comparison unfinished', {exact:true})).toBeVisible();

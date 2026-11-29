@@ -9,6 +9,7 @@ pub struct Unit {
     pub path: V,
     pub cells: Vec<String>,
     pub spans: Vec<[f64; 2]>,
+    pub split_row_text: Option<String>,
 }
 impl Unit {
     pub fn loc(&self, d: &Doc, side: &str) -> Vec<V> {
@@ -58,7 +59,7 @@ pub fn structure(d: &Doc) -> Vec<Unit> {
                     l,
                 })
                 .collect();
-            if rs.is_empty() {
+            if rs.iter().all(|r| r.ch(d).text.chars().all(ws)) {
                 continue;
             }
             let b = bounds(&rs, d);
@@ -77,6 +78,7 @@ pub fn structure(d: &Doc) -> Vec<Unit> {
             rows.push((rs, if y.is_finite() { y } else { b[1] }, line.direction));
         }
         rows.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let mut page_units = vec![];
         for (mut rs, _, dir) in rows {
             if dir[0] > 0.98 {
                 rs.sort_by(|a, b| a.ch(d).origin[0].total_cmp(&b.ch(d).origin[0]));
@@ -123,11 +125,43 @@ pub fn structure(d: &Doc) -> Vec<Unit> {
             }
             cells.push(words(&cell));
             spans.push([start, end]);
-            if raw.is_empty() {
+            if trim(&raw).is_empty() {
                 continue;
             }
-            let i = units.len();
-            units.push(Unit{m:normalize(&raw,refs),id:format!("u{i}"),order:i,path:json!({"section":"document","entity":null,"field":null,"table":null,"rowKey":null,"confidence":"candidate"}),cells,spans});
+            let i = units.len() + page_units.len();
+            page_units.push(Unit{m:normalize(&raw,refs),id:format!("u{i}"),order:i,path:json!({"section":"document","entity":null,"field":null,"table":null,"rowKey":null,"confidence":"candidate"}),cells,spans,split_row_text:None});
+        }
+        let mut split = vec![];
+        for (i, unit) in page_units.iter().enumerate() {
+            let first = unit.m.refs.iter().flatten().next().unwrap();
+            let size = first.ch(d).size;
+            let y = first.ch(d).origin[1];
+            let separated = unit.spans.windows(2).any(|cols| cols[1][0] - cols[0][1] > 8. * size)
+                && unit.m.refs.iter().flatten().any(|r| {
+                    first.l != r.l || first.line(d).block_id != r.line(d).block_id
+                });
+            let same_columns = |other: &Unit| {
+                let next = other.m.refs.iter().flatten().next().unwrap();
+                (next.ch(d).origin[1] - y).abs() <= 6. * size
+                    && unit.spans.len() == other.spans.len()
+                    && unit.spans.iter().zip(&other.spans)
+                        .all(|(a, b)| (a[0] - b[0]).abs() <= size)
+            };
+            // A wide gap across distinct text lines needs nearby aligned columns.
+            // Keep the separate source spans when the baseline is the only witness.
+            split.push(separated && !i.checked_sub(1).is_some_and(|j| same_columns(&page_units[j]))
+                && !page_units.get(i + 1).is_some_and(same_columns));
+        }
+        for (unit, split) in page_units.into_iter().zip(split) {
+            if split {
+                units.extend((0..unit.cells.len()).map(|k| {
+                    let mut cell = cell_unit(&unit, k, d);
+                    cell.split_row_text = Some(words(&unit.m.raw));
+                    cell
+                }).filter(|u| !trim(&u.m.raw).is_empty()));
+            } else {
+                units.push(unit);
+            }
         }
     }
     let mut merged: Vec<Unit> = vec![];
@@ -162,27 +196,42 @@ pub fn structure(d: &Doc) -> Vec<Unit> {
 pub fn cell_unit(u: &Unit, k: usize, d: &Doc) -> Unit {
     let mut cell = u.clone();
     let span = u.spans[k];
-    let refs: Vec<_> =
-        u.m.refs
-            .iter()
-            .flatten()
-            .filter(|r| r.ch(d).origin[0] >= span[0] - 0.1 && r.ch(d).origin[0] <= span[1] + 0.1)
-            .copied()
-            .collect();
-    let raw = refs
-        .iter()
-        .map(|r| r.ch(d).text.as_str())
-        .collect::<String>();
-    cell.m = normalize(
-        &raw,
-        refs.iter()
-            .flat_map(|r| r.ch(d).text.chars().map(|_| Some(*r)))
-            .collect(),
-    );
+    let in_span = |r: Ref| {
+        let x = r.ch(d).origin[0];
+        x >= span[0] - 0.1 && x <= span[1] + 0.1
+    };
+    let first = u.m.refs.iter().position(|r| r.is_some_and(in_span)).unwrap();
+    let last = u.m.refs.iter().rposition(|r| r.is_some_and(in_span)).unwrap();
+    let raw: String = u.m.raw.chars().skip(first).take(last - first + 1).collect();
+    cell.m = normalize(&raw, u.m.refs[first..=last].to_vec());
     cell.id = format!("{}:cell{k}", u.id);
     cell.cells = vec![words(&raw)];
     cell.spans = vec![span];
     cell
+}
+// Recover the source lines of a wrapped unit without retaining the synthetic
+// separator that joined two lines. Each fragment keeps its original references.
+pub fn source_lines(u: &Unit) -> Vec<Unit> {
+    let mut result = vec![];
+    let mut start = 0;
+    let mut prior = None;
+    let raw: Vec<_> = u.m.raw.chars().collect();
+    for (i, reference) in u.m.refs.iter().enumerate() {
+        let Some(r) = reference else { continue };
+        let line = (r.p, r.l);
+        if prior.is_some_and(|p| p != line) {
+            let end = u.m.refs[..i].iter().rposition(Option::is_some).unwrap() + 1;
+            let mut fragment = u.clone();
+            fragment.m = normalize(&raw[start..end].iter().collect::<String>(), u.m.refs[start..end].to_vec());
+            result.push(fragment);
+            start = i;
+        }
+        prior = Some(line);
+    }
+    let mut fragment = u.clone();
+    fragment.m = normalize(&raw[start..].iter().collect::<String>(), u.m.refs[start..].to_vec());
+    result.push(fragment);
+    result
 }
 pub fn joined(us: &[Unit]) -> Unit {
     let mut u = us[0].clone();

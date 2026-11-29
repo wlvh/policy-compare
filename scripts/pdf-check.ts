@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { loadEngine, type EngineName } from "../packages/pdf-adapter/node";
 const engine = (process.argv[2] ?? "mupdf") as EngineName;
 const { openSession, extractPdf } = await loadEngine(engine);
@@ -121,6 +122,27 @@ if (engine === "mupdf") {
   for (const fixture of longDocumentFixtures) {
     await check("source-located long document: " + fixture, () => checkLongDocument(fixture));
   }
+}
+const readability = "tests/fixtures/review-readability";
+await check("repeated wrapped names stay in their own placement or retain their candidate sources", async () => {
+  const {checkRepeatedReflow} = await import("../tests/reflow-scope");
+  await checkRepeatedReflow(extractPdf);
+});
+const observations = `reports/review-readability-${engine}.json`;
+const validateReadability = (extra: string[], out: string) =>
+  execFileSync(process.execPath, ["--import", "tsx", `${readability}/replay-pdfs.ts`,
+    "--engine", engine, "--wasm", "packages/rust-core/generated/core.wasm", "--out", out, ...extra],
+  { encoding: "utf8" });
+await check("Issue 34: authored PDF edits and source controls", () => {
+  validateReadability([], observations);
+  const checks = execFileSync(process.execPath, ["--import", "tsx", `${readability}/check-pdf-results.ts`,
+    observations, engine], { encoding: "utf8" });
+  writeFileSync(`reports/review-readability-acceptance-${engine}.json`, checks);
+});
+for (const side of ["baseline", "revised"]) {
+  await check(`Issue 34: actual ${side} PDF has zero differences against itself`, () =>
+    validateReadability(["--case", "a-whitespace", "--self", side, "--assert-self"],
+      `reports/review-readability-${engine}-self-${side}.json`));
 }
 const report = {
   subject: "real_pdf_adapter_mechanisms",

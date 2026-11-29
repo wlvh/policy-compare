@@ -1,5 +1,5 @@
 use crate::{edits::*, model::*, structure::*, text::*};
-use crate::match_index::{label, token_score, ReflowIndex, SourceIndex, TokenIndex, WindowText, MIN_SCORE};
+use crate::match_index::{label, reflow_boundaries, token_score, ReflowPlan, SourceIndex, TokenIndex, WindowText, MIN_SCORE};
 use serde_json::json;
 use std::{collections::BTreeSet, ops::Range};
 #[derive(Clone)]
@@ -226,7 +226,24 @@ fn emit(
 ) {
     let old = a.map(|u| u.m.raw.as_str()).unwrap_or("");
     let now = b.map(|u| u.m.raw.as_str()).unwrap_or("");
-    if old == now && !moved {
+    let line_count = |u: &Unit, d: &Doc| {
+        let mut previous: Option<(usize, f64)> = None;
+        u.m.refs.iter().flatten().filter(|reference| {
+            let position = (reference.p, reference.line(d).baseline[1]);
+            let changed = previous.is_none_or(|(page, y)| page != position.0 || (y - position.1).abs() > 2.);
+            if changed { previous = Some(position); }
+            changed
+        }).count()
+    };
+    let spans_lines = |u: &Unit| {
+        let first = u.m.refs.iter().flatten().next().unwrap();
+        let last = u.m.refs.iter().flatten().last().unwrap();
+        (first.p, first.l) != (last.p, last.l)
+    };
+    let rewrapped = old == now && matches!((a, b), (Some(a), Some(b))
+        if a.cells.len() == 1 && b.cells.len() == 1 && (spans_lines(a) || spans_lines(b))
+            && line_count(a, l) != line_count(b, r));
+    if old == now && !moved && !rewrapped {
         return;
     }
     let positions = |u: &Unit, d: &Doc| {
@@ -237,7 +254,7 @@ fn emit(
             .collect::<Vec<_>>()
     };
     let moved = moved && !matches!((a,b),(Some(a),Some(b)) if positions(a,l)==positions(b,r));
-    if old == now && !moved {
+    if old == now && !moved && !rewrapped {
         return;
     }
     let kind = if moved {
@@ -256,12 +273,12 @@ fn emit(
         "d-{}",
         &digest(&json!({"kind":kind,"old":old,"new":now,"left":left,"right":right}))[..20]
     );
-    let facts: Vec<&str> = if old != now && words(old) == words(now) {
+    let facts: Vec<&str> = if rewrapped || old != now && words(old) == words(now) {
         vec!["whitespace_only"]
     } else {
         vec![]
     };
-    diffs.push(json!({"id":id,"kind":kind,"structurePath":a.or(b).unwrap().path,"left":left,"right":right,"oldText":old,"newText":now,"textOps":ops,"hasTextChange":old!=now,"facts":facts,"repeat":null,"defaultVisible":true,"matchEvidence":{"method":method,"score":score,"details":["Engineering correspondence from source text and local context; no business identity or probability is asserted",method]},"reviewReasons":[],"occurrences":[]}));
+    diffs.push(json!({"id":id,"kind":kind,"structurePath":a.or(b).unwrap().path,"left":left,"right":right,"oldText":old,"newText":now,"textOps":ops,"hasTextChange":old!=now,"facts":facts,"repeat":null,"defaultVisible":true,"matchEvidence":{"method":method,"score":score,"details":["Engineering correspondence from source text and local context; no business identity or probability is asserted",method]},"reviewReasons":if rewrapped {vec!["Same text, different line wrapping."]} else {vec![]},"occurrences":[],"correspondence":if a.is_none() || b.is_none() {"unmatched"} else {"established"}}));
 }
 fn bind_local_intervals(
     left: &SourceIndex,
@@ -330,6 +347,215 @@ fn bind_local_intervals(
         }
     }
 }
+// Compare a compact field layout only inside a range delimited by two
+// established source correspondences on the same page. Work is bounded per
+// gap and does not search other records for a missing value.
+fn local_layouts(
+    a: &[Unit], b: &[Unit], l: &Doc, r: &Doc, pairs: &[Pair],
+    ul: &mut Set<usize>, ur: &mut Set<usize>, budget: &V,
+    diffs: &mut Vec<V>, un: &mut Vec<V>,
+) -> Set<(usize, usize)> {
+    const MAX_LOCAL_ROWS: usize = 8;
+    let anchors = monotone(&(0..pairs.len()).collect::<Vec<_>>(),
+        |i| pairs[*i].a.order as f64, |i| pairs[*i].b.order as f64,
+        |i| pairs[*i].a.m.raw.len() as f64);
+    let mut wording = Set::new();
+    for window in anchors.windows(2) {
+        crate::checkpoint();
+        let (first, last) = (&pairs[window[0]], &pairs[window[1]]);
+        let mut ai = first.a.order + 1..last.a.order;
+        let mut bi = first.b.order + 1..last.b.order;
+        // A trailing literal line may be unchanged yet unpaired because its
+        // preceding text changed. Use it as a boundary only at the same source
+        // position on both corresponding pages, without consuming it.
+        let same_position = |x: &Unit, y: &Unit| {
+            x.m.refs.iter().flatten().next().unwrap().ch(l).origin
+                == y.m.refs.iter().flatten().next().unwrap().ch(r).origin
+        };
+        let mut bounded = first.a.page() == last.a.page() && first.b.page() == last.b.page();
+        if ai.len() > MAX_LOCAL_ROWS + 1 || bi.len() > MAX_LOCAL_ROWS + 1 { continue; }
+        if let (Some(x), Some(y)) = (ai.clone().next_back(), bi.clone().next_back()) {
+            if !bounded && a[x].page() == first.a.page() && b[y].page() == first.b.page()
+                && a[x].m.raw == b[y].m.raw && same_position(&a[x], &b[y])
+            {
+                ai.end = x;
+                bi.end = y;
+                bounded = true;
+            }
+        }
+        // A wording edit can be localized between unchanged source anchors
+        // without choosing the nearby repeated occurrence as its counterpart.
+        if bounded && ai.len() == 2 && bi.len() == 2 {
+            let (i,j) = (ai.start, bi.start);
+            if !ul.contains(&i) && !ur.contains(&j) && !ul.contains(&(i+1)) && !ur.contains(&(j+1))
+                && a[i+1].m.raw == b[j+1].m.raw && a[i].m.raw != b[j].m.raw
+                && same_position(&first.a, &first.b) && same_position(&last.a, &last.b)
+                && same_position(&a[i], &b[j]) && same_position(&a[i+1], &b[j+1])
+                && a[i].m.raw.len() <= 300 && b[j].m.raw.len() <= 300
+                && a[i].cells.len() == 1 && b[j].cells.len() == 1
+            {
+                // This proposes a correspondence. The shared scoring pass charges
+                // its work and checks the threshold once, with all other candidates.
+                wording.insert((i, j));
+                continue;
+            }
+        }
+        if ai.is_empty() || ai.len() > MAX_LOCAL_ROWS || !(2..=MAX_LOCAL_ROWS).contains(&bi.len())
+            || !bounded
+            || a[ai.clone()].iter().any(|u| u.page() != first.a.page())
+            || b[bi.clone()].iter().any(|u| u.page() != first.b.page())
+            || first.a.cells.len() != 1 || first.b.cells.len() != 1
+            || first.a.m.raw != first.b.m.raw
+            || ai.clone().any(|i| ul.contains(&i) || a[i].cells.len() != 1)
+            || bi.clone().any(|j| ur.contains(&j) || b[j].cells.len() != 2 || !b[j].cells[0].ends_with(':'))
+        {
+            continue;
+        }
+        let fields: Set<_> = b[bi.clone()].iter().map(|u| u.cells[0].as_str()).collect();
+        if fields.len() != bi.len() { continue; }
+        let old: Vec<_> = a[ai.clone()].iter().flat_map(source_lines).take(MAX_LOCAL_ROWS + 1).collect();
+        if old.len() > MAX_LOCAL_ROWS { continue; }
+        let values = &b[bi.clone()];
+        let mut matches = Vec::new();
+        for (j, row) in values.iter().enumerate() {
+            let value = &row.cells[1];
+            let mut candidates = old.iter().filter(|u| words(&u.m.raw) == *value);
+            if let Some(source) = candidates.next().filter(|_| candidates.next().is_none()) {
+                if values.iter().filter(|u| u.cells[1] == *value).count() == 1 {
+                    matches.push((j, source));
+                }
+            }
+        }
+        if matches.len() == old.len() && matches.len() == values.len() {
+            for (j, source) in matches {
+                // The whole revised row carries the newly printed label.
+                emit(Some(source), Some(&values[j]), "bounded-field-layout", None,
+                    false, l, r, budget, diffs, un);
+            }
+        } else {
+            un.push(issue("ambiguous_match",
+                "Fields in this local source range could not be matched uniquely. Compare the original fragments together.",
+                &a[ai.clone()], values, l, r));
+            // Keep every source in the local group. Do not use these fragments
+            // to consume a similar value elsewhere or to create sync anchors.
+        }
+        ul.extend(ai);
+        ur.extend(bi);
+    }
+    wording
+}
+
+// A distant sibling never becomes part of an edit or a changed unit's
+// identity. For two fully unchanged split rows, corroborate each fragment
+// with the whole literal row and a page relation established independently.
+fn bind_unchanged_split_rows(
+    left: &SourceIndex, right: &SourceIndex, l: &Doc, r: &Doc,
+    pairs: &mut Vec<Pair>, ul: &mut Set<usize>, ur: &mut Set<usize>,
+) {
+    let (a, b) = (left.units, right.units);
+    let mut forward: Vec<Set<usize>> = vec![Set::new(); l.pages.len()];
+    let mut backward: Vec<Set<usize>> = vec![Set::new(); r.pages.len()];
+    for pair in pairs.iter().filter(|pair| {
+        pair.method == "exact-source-text" && pair.a.m.raw == pair.b.m.raw
+            && pair.a.split_row_text.is_none() && pair.b.split_row_text.is_none()
+            && left.count(&pair.a.m.text) == 1 && right.count(&pair.b.m.text) == 1
+    }) {
+        forward[pair.a.page()].insert(pair.b.page());
+        backward[pair.b.page()].insert(pair.a.page());
+    }
+    fn rows(units: &[Unit]) -> Map<(usize, &str, &str), Vec<usize>> {
+        let mut index: Map<_, Vec<usize>> = Map::new();
+        for (i, unit) in units.iter().enumerate() {
+            crate::checkpoint();
+            if let Some(row) = unit.split_row_text.as_deref() {
+                index.entry((unit.page(), row, unit.m.raw.as_str())).or_default().push(i);
+            }
+        }
+        index
+    }
+    let old_rows = rows(a);
+    let new_rows = rows(b);
+    for (i, unit) in a.iter().enumerate() {
+        if ul.contains(&i) || forward[unit.page()].len() != 1 { continue; }
+        let Some(row) = unit.split_row_text.as_deref() else { continue; };
+        let page = forward[unit.page()][0];
+        if backward[page].len() != 1 { continue; }
+        let Some(candidates) = new_rows.get(&(page, row, unit.m.raw.as_str())) else { continue; };
+        if candidates.len() != 1 { continue; }
+        let j = candidates[0];
+        let origin = |u: &Unit, d: &Doc| u.m.refs.iter().flatten().next().unwrap().ch(d).origin;
+        if !ur.contains(&j) && origin(unit,l) == origin(&b[j],r)
+            && old_rows[&(unit.page(), row, unit.m.raw.as_str())].len() == 1
+        {
+            bind(pairs, ul, ur, a, b, i, j, "unchanged-row-and-page-sources", None);
+        }
+    }
+}
+
+// Stable, distinct text labels in one column support pairing rows when
+// numeric values elsewhere in the same table have exchanged positions.
+fn bind_stable_table_rows(
+    left: &SourceIndex, right: &SourceIndex, pairs: &mut Vec<Pair>,
+    ul: &mut Set<usize>, ur: &mut Set<usize>,
+) {
+    let (a, b) = (left.units, right.units);
+    let mut bindings = vec![];
+    for pair in pairs.iter() {
+        let (i, j) = (pair.a.order, pair.b.order);
+        if pair.a.cells.len() < 2 || pair.a.cells != pair.b.cells
+            || left.headers[i].is_some() || right.headers[j].is_some()
+        { continue; }
+        let old: Vec<_> = (i + 1..a.len()).take_while(|k| left.headers[*k] == Some(i)).collect();
+        let new: Vec<_> = (j + 1..b.len()).take_while(|k| right.headers[*k] == Some(j)).collect();
+        if old.len() < 2 || old.len() != new.len() { continue; }
+        let keys: Set<_> = old.iter().map(|&k| a[k].cells[0].as_str()).collect();
+        if keys.len() != old.len() || !old.iter().zip(&new).all(|(&x, &y)| {
+            let key = &a[x].cells[0];
+            key == &b[y].cells[0] && test(r"\p{L}", key) && !test(r"\p{N}", key)
+                && a[x].cells[1..].iter().any(|c| test(r"\p{N}", c))
+        }) { continue; }
+        bindings.extend(old.into_iter().zip(new));
+    }
+    for (i, j) in bindings {
+        if !ul.contains(&i) && !ur.contains(&j) {
+            bind(pairs, ul, ur, a, b, i, j, "stable-row-label-and-columns", None);
+        }
+    }
+}
+
+// Keep each physical occurrence once per connected candidate group, even
+// where several left occurrences share the same right candidates.
+fn ambiguous_groups(
+    left: &[usize], right: &Set<usize>, scored: &[(usize, usize, f64)],
+    by_left: &[Vec<usize>], by_right: &[Vec<usize>],
+) -> Vec<(Set<usize>, Set<usize>)> {
+    let eligible: Set<_> = left.iter().copied().collect();
+    let mut seen = Set::new();
+    let mut groups = vec![];
+    for &root in left {
+        if !seen.insert(root) { continue; }
+        let mut pending = vec![root];
+        let mut a = Set::new();
+        let mut b = Set::new();
+        while let Some(i) = pending.pop() {
+            crate::checkpoint();
+            a.insert(i);
+            for &edge in &by_left[i] {
+                let j = scored[edge].1;
+                if right.contains(&j) && b.insert(j) {
+                    for &peer in &by_right[j] {
+                        let k = scored[peer].0;
+                        if eligible.contains(&k) && seen.insert(k) {
+                            pending.push(k);
+                        }
+                    }
+                }
+            }
+        }
+        if !b.is_empty() { groups.push((a, b)); }
+    }
+    groups
+}
 pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     if l.meta["extractor"] != r.meta["extractor"] {
         return Err("Both documents must use the same engine, version and options".into());
@@ -378,39 +604,52 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             0,
         ));
     }
+    if snapshots[0] == snapshots[1] {
+        let alignment = a.iter().map(|unit| {
+            let first = unit.m.refs.iter().flatten().next().unwrap();
+            let y = first.ch(l).origin[1];
+            json!({"leftPage":first.p,"leftY":y,"rightPage":first.p,"rightY":y})
+        }).collect();
+        crate::notify(3);
+        crate::notify(4);
+        return Ok(finish(l, r, p, budget, snapshots, coverage, un, vec![], alignment, 0, 0));
+    }
     let mut candidates = 0u64;
     let mut products = 0u64;
     let mut exhausted = false;
+    let left = SourceIndex::new(&a);
+    let right = SourceIndex::new(&b);
     // Reflow: compare small consecutive groups before any occurrence is consumed.
     // This is exact text equivalence only, with raw whitespace retained in ops.
     {
         let left_text = WindowText::from_raw(a.iter().map(|u| u.m.raw.as_str()));
         let right_text = WindowText::from_raw(b.iter().map(|u| u.m.raw.as_str()));
-        let mut windows = ReflowIndex::new(&a, &left_text, &b, &right_text);
-        for (i, unit) in a.iter().enumerate() {
-            crate::checkpoint();
-            if ul.contains(&i) || unit.cells.len() > 1 {
-                continue;
+        let left_boundaries = reflow_boundaries(&a, l);
+        let right_boundaries = reflow_boundaries(&b, r);
+        let plan = ReflowPlan::new([&left, &right], [&left_text, &right_text],
+            [&left_boundaries, &right_boundaries]);
+        // Reserve competing source spans together. Later one-row matching and
+        // scrolling must not turn their fragments back into established pairs.
+        for [old, new] in plan.uncertain {
+            let old_units: Vec<_> = old.iter().map(|span| joined(&a[span.clone()])).collect();
+            let new_units: Vec<_> = new.iter().map(|span| joined(&b[span.clone()])).collect();
+            un.push(issue("ambiguous_match", "Repeated or overlapping passages have multiple possible line-wrap correspondences. Both sets of source locations are retained.",
+                &old_units, &new_units, l, r));
+            ul.extend(old.into_iter().flatten());
+            ur.extend(new.into_iter().flatten());
+        }
+        for [old, new] in plan.confirmed {
+            if candidates >= candidate_limit {
+                exhausted = true;
+                break;
             }
-            if let Some((j, na, nb)) = windows.earliest(&a, &left_text, i, &ul, &ur) {
-                if candidates >= candidate_limit {
-                    exhausted = true;
-                    break;
-                }
-                candidates += 1;
-                ul.extend(i..i + na);
-                ur.extend(j..j + nb);
-                pairs.push(Pair {
-                    a: joined(&a[i..i + na]),
-                    b: joined(&b[j..j + nb]),
-                    method: "exact-text-reflow",
-                    score: None,
-                });
-            }
+            candidates += 1;
+            let method = if old.len() == 1 && new.len() == 1 { "exact-source-text" } else { "exact-text-reflow" };
+            pairs.push(Pair { a: joined(&a[old.clone()]), b: joined(&b[new.clone()]), method, score: None });
+            ul.extend(old);
+            ur.extend(new);
         }
     }
-    let left = SourceIndex::new(&a);
-    let right = SourceIndex::new(&b);
     // Exact rows may move as a whole; labels repeated under different local
     // blocks cannot exchange values by using global text equality.
     for i in 0..a.len() {
@@ -418,7 +657,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             continue;
         }
         crate::checkpoint();
-        let Some(positions) = right.by_text.get(a[i].m.text.as_str()) else {
+        let Some(positions) = right.by_text.get(trim(&a[i].m.text)) else {
             continue;
         };
         let unique = label(&a[i]).is_none()
@@ -427,6 +666,9 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             && positions.len() == 1;
         if let Some(&j) = positions.iter().find(|&&j| {
             !ur.contains(&j)
+                && (a[i].split_row_text.is_none() || left.count(&a[i].m.text) == 1
+                    || a[i].m.raw == b[j].m.raw && a[i].split_row_text == b[j].split_row_text
+                        && a[i].page() == b[j].page())
                 && left.permits_table_pair(i, &right, j)
                 && (unique || left.contexts[i] == right.contexts[j])
         }) {
@@ -435,6 +677,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             );
         }
     }
+    bind_unchanged_split_rows(&left, &right, l, r, &mut pairs, &mut ul, &mut ur);
     // Local literal labels are useful without a field-name whitelist.
     for i in 0..a.len() {
         if ul.contains(&i) {
@@ -457,6 +700,9 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             );
         }
     }
+    let mut diffs = vec![];
+    let local_wording = local_layouts(&a, &b, l, r, &pairs, &mut ul, &mut ur, budget, &mut diffs, &mut un);
+    bind_stable_table_rows(&left, &right, &mut pairs, &mut ul, &mut ur);
     // Match tables using cell content and header text at the cells' columns.
     // Column names are source text; their spelling has no privileged meaning.
     let mut mappings: Map<(usize, usize), Option<Vec<usize>>> = Map::new();
@@ -618,6 +864,16 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     } else {
         (0..scored.len()).collect()
     };
+    // Independent local bounds may distinguish an otherwise tied wording edit.
+    // Only use scores from completed groups, including when the budget stopped us.
+    if !local_wording.is_empty() {
+        for &edge in &score_order {
+            let (i, j, score) = scored[edge];
+            if score >= 0.7 && local_wording.contains(&(i, j)) {
+                bind(&mut pairs, &mut ul, &mut ur, &a, &b, i, j, "bounded-source-wording", None);
+            }
+        }
+    }
     score_order.sort_by(|&x, &y| {
         let (x, y) = (scored[x], scored[y]);
         y.2.total_cmp(&x.2).then(x.0.cmp(&y.0)).then(x.1.cmp(&y.1))
@@ -685,22 +941,20 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             r,
         ));
     }
-    // Fully scored groups can still have ties. Retain their ambiguity and
-    // separate source occurrences if another group ran out of work.
-    for &i in &al {
-        crate::checkpoint();
-        let bs: Vec<_> = scored_by_left[i]
-            .iter()
-            .map(|&edge| scored[edge].1)
-            .filter(|j| !ur.contains(j))
-            .map(|j| b[j].clone())
-            .collect();
-        if !bs.is_empty() {
-            un.push(issue("ambiguous_match","Repeated source or competing local correspondences; no unique pairing is asserted. The actual old and new occurrences are shown separately",std::slice::from_ref(&a[i]),&bs,l,r));
-        }
+    let mut ambiguous_left = Set::new();
+    let mut ambiguous_right = Set::new();
+    for (mut aa, mut bb) in ambiguous_groups(&al, &br.iter().copied().collect(), &scored, &scored_by_left, &scored_by_right) {
+        aa.sort_unstable();
+        bb.sort_unstable();
+        let old: Vec<_> = aa.iter().map(|&i| a[i].clone()).collect();
+        let new: Vec<_> = bb.iter().map(|&j| b[j].clone()).collect();
+        un.push(issue("ambiguous_match",
+            "Repeated or competing source occurrences. Individual correspondences could not be established.",
+            &old, &new, l, r));
+        ambiguous_left.extend(aa);
+        ambiguous_right.extend(bb);
     }
     crate::notify(3);
-    let mut diffs = vec![];
     let stable: Set<_> = monotone(
         &(0..pairs.len()).collect::<Vec<_>>(),
         |i| pairs[*i].a.order as f64,
@@ -793,6 +1047,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         );
     }
     for i in al {
+        let start = diffs.len();
         emit(
             Some(&a[i]),
             None,
@@ -805,8 +1060,12 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             &mut diffs,
             &mut un,
         );
+        if ambiguous_left.contains(&i) {
+            for d in &mut diffs[start..] { d["correspondence"] = json!("ambiguous"); }
+        }
     }
     for j in br {
+        let start = diffs.len();
         emit(
             None,
             Some(&b[j]),
@@ -819,6 +1078,9 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             &mut diffs,
             &mut un,
         );
+        if ambiguous_right.contains(&j) {
+            for d in &mut diffs[start..] { d["correspondence"] = json!("ambiguous"); }
+        }
     }
     // Count-only folding is last: never erase a local replacement merely
     // because the same values or total counts occur elsewhere in the document.
@@ -870,6 +1132,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         let mut v = summary.remove(0);
         v["id"] = json!(format!("count-{}", &digest(&json!(u.m.raw))[..20]));
         v["kind"] = json!("Replaced");
+        v["correspondence"] = json!("unmatched");
         v["newText"] = json!(u.m.raw);
         v["right"] = json!(bb[0].loc(r, "right"));
         v["textOps"] = json!(text_ops(Some(aa[0]), Some(bb[0]), l, r, budget, &mut un));

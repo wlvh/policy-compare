@@ -1,0 +1,6570 @@
+{
+  "schemaVersion": "review-readability-pdf-observation/1",
+  "invocation": "Node + repository pdfjs adapter + Rust/WASM ABI",
+  "wasmSHA256": "66a6ebb0b88064b156d44abf30ed2125206c31601c229938d654e2d08bb72c97",
+  "nodeVersion": "v24.22.3",
+  "budget": {
+    "candidates": 20000,
+    "tokenProducts": 100000000,
+    "diffProducts": 4000000
+  },
+  "pageNumbering": "Source summaries use 1-based PDF pages; alignment retains product 0-based indexes.",
+  "truthUsedByProduct": false,
+  "reports": [
+    {
+      "caseId": "a-whitespace",
+      "mode": "baseline-vs-revised",
+      "selfChecks": null,
+      "uiReviewItemCount": "NOT_EVALUATED",
+      "inputs": [
+        {
+          "side": "baseline",
+          "extractionMs": 390.23125,
+          "file": "a-whitespace/baseline.pdf",
+          "sha256": "aaeada2f12ec2525a2aa8e39d34bc9d68e7cf0f3c0e61f6f987489752c4da863",
+          "pages": 13,
+          "rawScalarCount": 4632,
+          "extractor": {
+            "name": "PDF.js",
+            "version": "pdfjs/6.4.299+strict-streams.1",
+            "adapterVersion": "pdfjs-adapter/3",
+            "options": {
+              "disableNormalization": true,
+              "includeMarkedContent": false,
+              "geometry": "engine_run; browser text_layer_range",
+              "stopAtErrors": true,
+              "streamFailurePolicy": "throw-invalid-stream/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
+        },
+        {
+          "side": "revised",
+          "extractionMs": 59.73466700000006,
+          "file": "a-whitespace/revised.pdf",
+          "sha256": "bec72283beddc394054f21e1a066f1fc7f4e5abc64663c3b9a242c5c9af067ec",
+          "pages": 13,
+          "rawScalarCount": 4631,
+          "extractor": {
+            "name": "PDF.js",
+            "version": "pdfjs/6.4.299+strict-streams.1",
+            "adapterVersion": "pdfjs-adapter/3",
+            "options": {
+              "disableNormalization": true,
+              "includeMarkedContent": false,
+              "geometry": "engine_run; browser text_layer_range",
+              "stopAtErrors": true,
+              "streamFailurePolicy": "throw-invalid-stream/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
+        }
+      ],
+      "coreVersion": "policy-compare-rust/0.2.1+english-generic.1",
+      "configDigest": "c945bccb69368545947971a7b95513ba4d2965b314fe4e35943b0ce1e3a4ecd5",
+      "documentHashes": [
+        "aaeada2f12ec2525a2aa8e39d34bc9d68e7cf0f3c0e61f6f987489752c4da863",
+        "bec72283beddc394054f21e1a066f1fc7f4e5abc64663c3b9a242c5c9af067ec"
+      ],
+      "extractionSnapshotHashes": [
+        "ebeaad8e3cbc3c0aba0efffd97e37fd88d04ce7de525868391d9c46169def401",
+        "70271eb0e069e3e824f245507f69cd2c5bfae6574e4b28a897b8cf53edb9bbda"
+      ],
+      "status": "complete_for_scope",
+      "stats": {
+        "leftScalars": 4632,
+        "rightScalars": 4631,
+        "candidates": 0,
+        "tokenProducts": 0,
+        "differenceCount": 1,
+        "occurrenceCount": 1
+      },
+      "compareMs": 292.03545799999995,
+      "totalMs": 748.182875,
+      "sourceChecks": {
+        "status": "PASS",
+        "verifiedSourceLocations": 6,
+        "scope": "References resolve to extracted characters; this does not establish correct correspondence."
+      },
+      "repairAcceptance": "NOT_EVALUATED",
+      "semanticsSHA256": "8be3fc8b9dea586b6a4011f0a3b9d2567373e633742d6683efbfa5905ee95283",
+      "differences": [
+        {
+          "kind": "Replaced",
+          "oldText": "Records must remain available for inspection during the service period.",
+          "newText": "Records must remain available for inspection during the service period.",
+          "facts": [
+            "whitespace_only"
+          ],
+          "correspondence": "established",
+          "hasTextChange": false,
+          "method": "exact-source-text",
+          "left": [
+            {
+              "side": "left",
+              "page": 7,
+              "text": "Records must remain available for inspection during the service period.",
+              "rawRange": [
+                176,
+                247
+              ],
+              "bounds": [
+                72,
+                310.254,
+                449.313,
+                322.476
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 7,
+              "text": "Records must remain available",
+              "rawRange": [
+                176,
+                205
+              ],
+              "bounds": [
+                72,
+                310.254,
+                235.293,
+                322.476
+              ]
+            },
+            {
+              "side": "right",
+              "page": 7,
+              "text": "for inspection during the service period.",
+              "rawRange": [
+                205,
+                246
+              ],
+              "bounds": [
+                72,
+                324.254,
+                282.682,
+                336.476
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "Records must remain available for inspection during the service period.",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 7,
+                  "text": "Records must remain available for inspection during the service period.",
+                  "rawRange": [
+                    176,
+                    247
+                  ],
+                  "bounds": [
+                    72,
+                    310.254,
+                    449.313,
+                    322.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 7,
+                  "text": "Records must remain available",
+                  "rawRange": [
+                    176,
+                    205
+                  ],
+                  "bounds": [
+                    72,
+                    310.254,
+                    235.293,
+                    322.476
+                  ]
+                },
+                {
+                  "side": "right",
+                  "page": 7,
+                  "text": "for inspection during the service period.",
+                  "rawRange": [
+                    205,
+                    246
+                  ],
+                  "bounds": [
+                    72,
+                    324.254,
+                    282.682,
+                    336.476
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "unresolved": [],
+      "coverage": [],
+      "alignment": [
+        {
+          "leftPage": 0,
+          "leftY": 40,
+          "rightPage": 0,
+          "rightY": 40
+        },
+        {
+          "leftPage": 0,
+          "leftY": 81,
+          "rightPage": 0,
+          "rightY": 81
+        },
+        {
+          "leftPage": 0,
+          "leftY": 145,
+          "rightPage": 0,
+          "rightY": 145
+        },
+        {
+          "leftPage": 0,
+          "leftY": 190,
+          "rightPage": 0,
+          "rightY": 190
+        },
+        {
+          "leftPage": 0,
+          "leftY": 230,
+          "rightPage": 0,
+          "rightY": 230
+        },
+        {
+          "leftPage": 0,
+          "leftY": 270,
+          "rightPage": 0,
+          "rightY": 270
+        },
+        {
+          "leftPage": 0,
+          "leftY": 320,
+          "rightPage": 0,
+          "rightY": 320
+        },
+        {
+          "leftPage": 0,
+          "leftY": 380,
+          "rightPage": 0,
+          "rightY": 380
+        },
+        {
+          "leftPage": 0,
+          "leftY": 430,
+          "rightPage": 0,
+          "rightY": 430
+        },
+        {
+          "leftPage": 0,
+          "leftY": 600,
+          "rightPage": 0,
+          "rightY": 600
+        },
+        {
+          "leftPage": 0,
+          "leftY": 804.89,
+          "rightPage": 0,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 1,
+          "leftY": 40,
+          "rightPage": 1,
+          "rightY": 40
+        },
+        {
+          "leftPage": 1,
+          "leftY": 81,
+          "rightPage": 1,
+          "rightY": 81
+        },
+        {
+          "leftPage": 1,
+          "leftY": 145,
+          "rightPage": 1,
+          "rightY": 145
+        },
+        {
+          "leftPage": 1,
+          "leftY": 190,
+          "rightPage": 1,
+          "rightY": 190
+        },
+        {
+          "leftPage": 1,
+          "leftY": 230,
+          "rightPage": 1,
+          "rightY": 230
+        },
+        {
+          "leftPage": 1,
+          "leftY": 270,
+          "rightPage": 1,
+          "rightY": 270
+        },
+        {
+          "leftPage": 1,
+          "leftY": 320,
+          "rightPage": 1,
+          "rightY": 320
+        },
+        {
+          "leftPage": 1,
+          "leftY": 380,
+          "rightPage": 1,
+          "rightY": 380
+        },
+        {
+          "leftPage": 1,
+          "leftY": 430,
+          "rightPage": 1,
+          "rightY": 430
+        },
+        {
+          "leftPage": 1,
+          "leftY": 600,
+          "rightPage": 1,
+          "rightY": 600
+        },
+        {
+          "leftPage": 1,
+          "leftY": 804.89,
+          "rightPage": 1,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 2,
+          "leftY": 40,
+          "rightPage": 2,
+          "rightY": 40
+        },
+        {
+          "leftPage": 2,
+          "leftY": 81,
+          "rightPage": 2,
+          "rightY": 81
+        },
+        {
+          "leftPage": 2,
+          "leftY": 145,
+          "rightPage": 2,
+          "rightY": 145
+        },
+        {
+          "leftPage": 2,
+          "leftY": 190,
+          "rightPage": 2,
+          "rightY": 190
+        },
+        {
+          "leftPage": 2,
+          "leftY": 230,
+          "rightPage": 2,
+          "rightY": 230
+        },
+        {
+          "leftPage": 2,
+          "leftY": 270,
+          "rightPage": 2,
+          "rightY": 270
+        },
+        {
+          "leftPage": 2,
+          "leftY": 320,
+          "rightPage": 2,
+          "rightY": 320
+        },
+        {
+          "leftPage": 2,
+          "leftY": 380,
+          "rightPage": 2,
+          "rightY": 380
+        },
+        {
+          "leftPage": 2,
+          "leftY": 430,
+          "rightPage": 2,
+          "rightY": 430
+        },
+        {
+          "leftPage": 2,
+          "leftY": 600,
+          "rightPage": 2,
+          "rightY": 600
+        },
+        {
+          "leftPage": 2,
+          "leftY": 804.89,
+          "rightPage": 2,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 3,
+          "leftY": 40,
+          "rightPage": 3,
+          "rightY": 40
+        },
+        {
+          "leftPage": 3,
+          "leftY": 81,
+          "rightPage": 3,
+          "rightY": 81
+        },
+        {
+          "leftPage": 3,
+          "leftY": 145,
+          "rightPage": 3,
+          "rightY": 145
+        },
+        {
+          "leftPage": 3,
+          "leftY": 190,
+          "rightPage": 3,
+          "rightY": 190
+        },
+        {
+          "leftPage": 3,
+          "leftY": 230,
+          "rightPage": 3,
+          "rightY": 230
+        },
+        {
+          "leftPage": 3,
+          "leftY": 270,
+          "rightPage": 3,
+          "rightY": 270
+        },
+        {
+          "leftPage": 3,
+          "leftY": 320,
+          "rightPage": 3,
+          "rightY": 320
+        },
+        {
+          "leftPage": 3,
+          "leftY": 380,
+          "rightPage": 3,
+          "rightY": 380
+        },
+        {
+          "leftPage": 3,
+          "leftY": 430,
+          "rightPage": 3,
+          "rightY": 430
+        },
+        {
+          "leftPage": 3,
+          "leftY": 600,
+          "rightPage": 3,
+          "rightY": 600
+        },
+        {
+          "leftPage": 3,
+          "leftY": 804.89,
+          "rightPage": 3,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 4,
+          "leftY": 40,
+          "rightPage": 4,
+          "rightY": 40
+        },
+        {
+          "leftPage": 4,
+          "leftY": 81,
+          "rightPage": 4,
+          "rightY": 81
+        },
+        {
+          "leftPage": 4,
+          "leftY": 145,
+          "rightPage": 4,
+          "rightY": 145
+        },
+        {
+          "leftPage": 4,
+          "leftY": 190,
+          "rightPage": 4,
+          "rightY": 190
+        },
+        {
+          "leftPage": 4,
+          "leftY": 230,
+          "rightPage": 4,
+          "rightY": 230
+        },
+        {
+          "leftPage": 4,
+          "leftY": 270,
+          "rightPage": 4,
+          "rightY": 270
+        },
+        {
+          "leftPage": 4,
+          "leftY": 320,
+          "rightPage": 4,
+          "rightY": 320
+        },
+        {
+          "leftPage": 4,
+          "leftY": 380,
+          "rightPage": 4,
+          "rightY": 380
+        },
+        {
+          "leftPage": 4,
+          "leftY": 430,
+          "rightPage": 4,
+          "rightY": 430
+        },
+        {
+          "leftPage": 4,
+          "leftY": 600,
+          "rightPage": 4,
+          "rightY": 600
+        },
+        {
+          "leftPage": 4,
+          "leftY": 804.89,
+          "rightPage": 4,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 5,
+          "leftY": 40,
+          "rightPage": 5,
+          "rightY": 40
+        },
+        {
+          "leftPage": 5,
+          "leftY": 81,
+          "rightPage": 5,
+          "rightY": 81
+        },
+        {
+          "leftPage": 5,
+          "leftY": 145,
+          "rightPage": 5,
+          "rightY": 145
+        },
+        {
+          "leftPage": 5,
+          "leftY": 190,
+          "rightPage": 5,
+          "rightY": 190
+        },
+        {
+          "leftPage": 5,
+          "leftY": 230,
+          "rightPage": 5,
+          "rightY": 230
+        },
+        {
+          "leftPage": 5,
+          "leftY": 270,
+          "rightPage": 5,
+          "rightY": 270
+        },
+        {
+          "leftPage": 5,
+          "leftY": 320,
+          "rightPage": 5,
+          "rightY": 320
+        },
+        {
+          "leftPage": 5,
+          "leftY": 380,
+          "rightPage": 5,
+          "rightY": 380
+        },
+        {
+          "leftPage": 5,
+          "leftY": 430,
+          "rightPage": 5,
+          "rightY": 430
+        },
+        {
+          "leftPage": 5,
+          "leftY": 600,
+          "rightPage": 5,
+          "rightY": 600
+        },
+        {
+          "leftPage": 5,
+          "leftY": 804.89,
+          "rightPage": 5,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 6,
+          "leftY": 40,
+          "rightPage": 6,
+          "rightY": 40
+        },
+        {
+          "leftPage": 6,
+          "leftY": 81,
+          "rightPage": 6,
+          "rightY": 81
+        },
+        {
+          "leftPage": 6,
+          "leftY": 145,
+          "rightPage": 6,
+          "rightY": 145
+        },
+        {
+          "leftPage": 6,
+          "leftY": 190,
+          "rightPage": 6,
+          "rightY": 190
+        },
+        {
+          "leftPage": 6,
+          "leftY": 230,
+          "rightPage": 6,
+          "rightY": 230
+        },
+        {
+          "leftPage": 6,
+          "leftY": 270,
+          "rightPage": 6,
+          "rightY": 270
+        },
+        {
+          "leftPage": 6,
+          "leftY": 320,
+          "rightPage": 6,
+          "rightY": 320
+        },
+        {
+          "leftPage": 6,
+          "leftY": 380,
+          "rightPage": 6,
+          "rightY": 380
+        },
+        {
+          "leftPage": 6,
+          "leftY": 430,
+          "rightPage": 6,
+          "rightY": 430
+        },
+        {
+          "leftPage": 6,
+          "leftY": 600,
+          "rightPage": 6,
+          "rightY": 600
+        },
+        {
+          "leftPage": 6,
+          "leftY": 804.89,
+          "rightPage": 6,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 7,
+          "leftY": 40,
+          "rightPage": 7,
+          "rightY": 40
+        },
+        {
+          "leftPage": 7,
+          "leftY": 81,
+          "rightPage": 7,
+          "rightY": 81
+        },
+        {
+          "leftPage": 7,
+          "leftY": 145,
+          "rightPage": 7,
+          "rightY": 145
+        },
+        {
+          "leftPage": 7,
+          "leftY": 190,
+          "rightPage": 7,
+          "rightY": 190
+        },
+        {
+          "leftPage": 7,
+          "leftY": 230,
+          "rightPage": 7,
+          "rightY": 230
+        },
+        {
+          "leftPage": 7,
+          "leftY": 270,
+          "rightPage": 7,
+          "rightY": 270
+        },
+        {
+          "leftPage": 7,
+          "leftY": 320,
+          "rightPage": 7,
+          "rightY": 320
+        },
+        {
+          "leftPage": 7,
+          "leftY": 380,
+          "rightPage": 7,
+          "rightY": 380
+        },
+        {
+          "leftPage": 7,
+          "leftY": 430,
+          "rightPage": 7,
+          "rightY": 430
+        },
+        {
+          "leftPage": 7,
+          "leftY": 600,
+          "rightPage": 7,
+          "rightY": 600
+        },
+        {
+          "leftPage": 7,
+          "leftY": 804.89,
+          "rightPage": 7,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 8,
+          "leftY": 40,
+          "rightPage": 8,
+          "rightY": 40
+        },
+        {
+          "leftPage": 8,
+          "leftY": 81,
+          "rightPage": 8,
+          "rightY": 81
+        },
+        {
+          "leftPage": 8,
+          "leftY": 145,
+          "rightPage": 8,
+          "rightY": 145
+        },
+        {
+          "leftPage": 8,
+          "leftY": 190,
+          "rightPage": 8,
+          "rightY": 190
+        },
+        {
+          "leftPage": 8,
+          "leftY": 230,
+          "rightPage": 8,
+          "rightY": 230
+        },
+        {
+          "leftPage": 8,
+          "leftY": 270,
+          "rightPage": 8,
+          "rightY": 270
+        },
+        {
+          "leftPage": 8,
+          "leftY": 320,
+          "rightPage": 8,
+          "rightY": 320
+        },
+        {
+          "leftPage": 8,
+          "leftY": 380,
+          "rightPage": 8,
+          "rightY": 380
+        },
+        {
+          "leftPage": 8,
+          "leftY": 430,
+          "rightPage": 8,
+          "rightY": 430
+        },
+        {
+          "leftPage": 8,
+          "leftY": 600,
+          "rightPage": 8,
+          "rightY": 600
+        },
+        {
+          "leftPage": 8,
+          "leftY": 804.89,
+          "rightPage": 8,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 9,
+          "leftY": 40,
+          "rightPage": 9,
+          "rightY": 40
+        },
+        {
+          "leftPage": 9,
+          "leftY": 81,
+          "rightPage": 9,
+          "rightY": 81
+        },
+        {
+          "leftPage": 9,
+          "leftY": 145,
+          "rightPage": 9,
+          "rightY": 145
+        },
+        {
+          "leftPage": 9,
+          "leftY": 190,
+          "rightPage": 9,
+          "rightY": 190
+        },
+        {
+          "leftPage": 9,
+          "leftY": 230,
+          "rightPage": 9,
+          "rightY": 230
+        },
+        {
+          "leftPage": 9,
+          "leftY": 270,
+          "rightPage": 9,
+          "rightY": 270
+        },
+        {
+          "leftPage": 9,
+          "leftY": 320,
+          "rightPage": 9,
+          "rightY": 320
+        },
+        {
+          "leftPage": 9,
+          "leftY": 380,
+          "rightPage": 9,
+          "rightY": 380
+        },
+        {
+          "leftPage": 9,
+          "leftY": 430,
+          "rightPage": 9,
+          "rightY": 430
+        },
+        {
+          "leftPage": 9,
+          "leftY": 600,
+          "rightPage": 9,
+          "rightY": 600
+        },
+        {
+          "leftPage": 9,
+          "leftY": 804.89,
+          "rightPage": 9,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 10,
+          "leftY": 40,
+          "rightPage": 10,
+          "rightY": 40
+        },
+        {
+          "leftPage": 10,
+          "leftY": 81,
+          "rightPage": 10,
+          "rightY": 81
+        },
+        {
+          "leftPage": 10,
+          "leftY": 145,
+          "rightPage": 10,
+          "rightY": 145
+        },
+        {
+          "leftPage": 10,
+          "leftY": 190,
+          "rightPage": 10,
+          "rightY": 190
+        },
+        {
+          "leftPage": 10,
+          "leftY": 230,
+          "rightPage": 10,
+          "rightY": 230
+        },
+        {
+          "leftPage": 10,
+          "leftY": 270,
+          "rightPage": 10,
+          "rightY": 270
+        },
+        {
+          "leftPage": 10,
+          "leftY": 320,
+          "rightPage": 10,
+          "rightY": 320
+        },
+        {
+          "leftPage": 10,
+          "leftY": 380,
+          "rightPage": 10,
+          "rightY": 380
+        },
+        {
+          "leftPage": 10,
+          "leftY": 430,
+          "rightPage": 10,
+          "rightY": 430
+        },
+        {
+          "leftPage": 10,
+          "leftY": 600,
+          "rightPage": 10,
+          "rightY": 600
+        },
+        {
+          "leftPage": 10,
+          "leftY": 804.89,
+          "rightPage": 10,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 11,
+          "leftY": 40,
+          "rightPage": 11,
+          "rightY": 40
+        },
+        {
+          "leftPage": 11,
+          "leftY": 81,
+          "rightPage": 11,
+          "rightY": 81
+        },
+        {
+          "leftPage": 11,
+          "leftY": 145,
+          "rightPage": 11,
+          "rightY": 145
+        },
+        {
+          "leftPage": 11,
+          "leftY": 190,
+          "rightPage": 11,
+          "rightY": 190
+        },
+        {
+          "leftPage": 11,
+          "leftY": 230,
+          "rightPage": 11,
+          "rightY": 230
+        },
+        {
+          "leftPage": 11,
+          "leftY": 270,
+          "rightPage": 11,
+          "rightY": 270
+        },
+        {
+          "leftPage": 11,
+          "leftY": 320,
+          "rightPage": 11,
+          "rightY": 320
+        },
+        {
+          "leftPage": 11,
+          "leftY": 380,
+          "rightPage": 11,
+          "rightY": 380
+        },
+        {
+          "leftPage": 11,
+          "leftY": 430,
+          "rightPage": 11,
+          "rightY": 430
+        },
+        {
+          "leftPage": 11,
+          "leftY": 600,
+          "rightPage": 11,
+          "rightY": 600
+        },
+        {
+          "leftPage": 11,
+          "leftY": 804.89,
+          "rightPage": 11,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 12,
+          "leftY": 40,
+          "rightPage": 12,
+          "rightY": 40
+        },
+        {
+          "leftPage": 12,
+          "leftY": 81,
+          "rightPage": 12,
+          "rightY": 81
+        },
+        {
+          "leftPage": 12,
+          "leftY": 145,
+          "rightPage": 12,
+          "rightY": 145
+        },
+        {
+          "leftPage": 12,
+          "leftY": 190,
+          "rightPage": 12,
+          "rightY": 190
+        },
+        {
+          "leftPage": 12,
+          "leftY": 230,
+          "rightPage": 12,
+          "rightY": 230
+        },
+        {
+          "leftPage": 12,
+          "leftY": 270,
+          "rightPage": 12,
+          "rightY": 270
+        },
+        {
+          "leftPage": 12,
+          "leftY": 320,
+          "rightPage": 12,
+          "rightY": 320
+        },
+        {
+          "leftPage": 12,
+          "leftY": 380,
+          "rightPage": 12,
+          "rightY": 380
+        },
+        {
+          "leftPage": 12,
+          "leftY": 430,
+          "rightPage": 12,
+          "rightY": 430
+        },
+        {
+          "leftPage": 12,
+          "leftY": 600,
+          "rightPage": 12,
+          "rightY": 600
+        },
+        {
+          "leftPage": 12,
+          "leftY": 804.89,
+          "rightPage": 12,
+          "rightY": 804.89
+        }
+      ]
+    },
+    {
+      "caseId": "b-duplicate-context",
+      "mode": "baseline-vs-revised",
+      "selfChecks": null,
+      "uiReviewItemCount": "NOT_EVALUATED",
+      "inputs": [
+        {
+          "side": "baseline",
+          "extractionMs": 14.961957999999868,
+          "file": "b-duplicate-context/baseline.pdf",
+          "sha256": "6707ad3813d00ed0fbc28e6f5ed748a082a8c6428bf3b4044b85ebd72fa09385",
+          "pages": 2,
+          "rawScalarCount": 531,
+          "extractor": {
+            "name": "PDF.js",
+            "version": "pdfjs/6.4.299+strict-streams.1",
+            "adapterVersion": "pdfjs-adapter/3",
+            "options": {
+              "disableNormalization": true,
+              "includeMarkedContent": false,
+              "geometry": "engine_run; browser text_layer_range",
+              "stopAtErrors": true,
+              "streamFailurePolicy": "throw-invalid-stream/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
+        },
+        {
+          "side": "revised",
+          "extractionMs": 11.833124999999882,
+          "file": "b-duplicate-context/revised.pdf",
+          "sha256": "4afd2004e2e0ac57436c26539269f5076020abd14bdac828657fb08929111298",
+          "pages": 2,
+          "rawScalarCount": 532,
+          "extractor": {
+            "name": "PDF.js",
+            "version": "pdfjs/6.4.299+strict-streams.1",
+            "adapterVersion": "pdfjs-adapter/3",
+            "options": {
+              "disableNormalization": true,
+              "includeMarkedContent": false,
+              "geometry": "engine_run; browser text_layer_range",
+              "stopAtErrors": true,
+              "streamFailurePolicy": "throw-invalid-stream/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
+        }
+      ],
+      "coreVersion": "policy-compare-rust/0.2.1+english-generic.1",
+      "configDigest": "c945bccb69368545947971a7b95513ba4d2965b314fe4e35943b0ce1e3a4ecd5",
+      "documentHashes": [
+        "6707ad3813d00ed0fbc28e6f5ed748a082a8c6428bf3b4044b85ebd72fa09385",
+        "4afd2004e2e0ac57436c26539269f5076020abd14bdac828657fb08929111298"
+      ],
+      "extractionSnapshotHashes": [
+        "5d4a52a6b468e2813915b6a0d45851285e8a09f7fb497e05c3ee87b7c1da4886",
+        "930d7c4f6bd54517f9f7d126f5980fbb4e06bc286d400b7f0455a023a9d935e6"
+      ],
+      "status": "partial",
+      "stats": {
+        "leftScalars": 531,
+        "rightScalars": 532,
+        "candidates": 4,
+        "tokenProducts": 64,
+        "differenceCount": 6,
+        "occurrenceCount": 6
+      },
+      "compareMs": 35.96691699999997,
+      "totalMs": 64.67337500000008,
+      "sourceChecks": {
+        "status": "PASS",
+        "verifiedSourceLocations": 31,
+        "scope": "References resolve to extracted characters; this does not establish correct correspondence."
+      },
+      "repairAcceptance": "NOT_EVALUATED",
+      "semanticsSHA256": "cf6c4082e48cbb3320ebb7f8798b8f7615868046093ed69de66284a715ca6035",
+      "differences": [
+        {
+          "kind": "Replaced",
+          "oldText": "A preliminary arrangement remains subject to review.",
+          "newText": "A provisional arrangement remains subject to review.",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-source-wording",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "A preliminary arrangement remains subject to review.",
+              "rawRange": [
+                90,
+                142
+              ],
+              "bounds": [
+                72,
+                210.254,
+                357.366,
+                222.476
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "A provisional arrangement remains subject to review.",
+              "rawRange": [
+                90,
+                142
+              ],
+              "bounds": [
+                72,
+                210.254,
+                354.68,
+                222.476
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "A pr",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "A pr",
+                  "rawRange": [
+                    90,
+                    94
+                  ],
+                  "bounds": [
+                    72,
+                    210.254,
+                    357.366,
+                    222.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "A pr",
+                  "rawRange": [
+                    90,
+                    94
+                  ],
+                  "bounds": [
+                    72,
+                    210.254,
+                    354.68,
+                    222.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "delete",
+              "text": "eliminary",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "eliminary",
+                  "rawRange": [
+                    94,
+                    103
+                  ],
+                  "bounds": [
+                    72,
+                    210.254,
+                    357.366,
+                    222.476
+                  ]
+                }
+              ],
+              "right": []
+            },
+            {
+              "kind": "insert",
+              "text": "ovisional",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "ovisional",
+                  "rawRange": [
+                    94,
+                    103
+                  ],
+                  "bounds": [
+                    72,
+                    210.254,
+                    354.68,
+                    222.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": " arrangement remains subject to review.",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": " arrangement remains subject to review.",
+                  "rawRange": [
+                    103,
+                    142
+                  ],
+                  "bounds": [
+                    72,
+                    210.254,
+                    357.366,
+                    222.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": " arrangement remains subject to review.",
+                  "rawRange": [
+                    103,
+                    142
+                  ],
+                  "bounds": [
+                    72,
+                    210.254,
+                    354.68,
+                    222.476
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Removed",
+          "oldText": "Harbor Example Insurance Ltd",
+          "newText": "",
+          "facts": [],
+          "correspondence": "ambiguous",
+          "hasTextChange": true,
+          "method": "unmatched",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "Harbor Example Insurance Ltd",
+              "rawRange": [
+                142,
+                170
+              ],
+              "bounds": [
+                72,
+                263.861,
+                254.59,
+                277.83
+              ]
+            }
+          ],
+          "right": [],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "delete",
+              "text": "Harbor Example Insurance Ltd",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "Harbor Example Insurance Ltd",
+                  "rawRange": [
+                    142,
+                    170
+                  ],
+                  "bounds": [
+                    72,
+                    263.861,
+                    254.59,
+                    277.83
+                  ]
+                }
+              ],
+              "right": []
+            }
+          ]
+        },
+        {
+          "kind": "Added",
+          "oldText": "",
+          "newText": "Harbor Example Insurance Ltd",
+          "facts": [],
+          "correspondence": "ambiguous",
+          "hasTextChange": true,
+          "method": "unmatched",
+          "left": [],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Harbor Example Insurance Ltd",
+              "rawRange": [
+                142,
+                170
+              ],
+              "bounds": [
+                72,
+                263.861,
+                254.59,
+                277.83
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "Harbor Example Insurance Ltd",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Harbor Example Insurance Ltd",
+                  "rawRange": [
+                    142,
+                    170
+                  ],
+                  "bounds": [
+                    72,
+                    263.861,
+                    254.59,
+                    277.83
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "A separate arrangement remains subject to review.",
+          "newText": "An optional arrangement remains subject to review.",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-source-wording",
+          "left": [
+            {
+              "side": "left",
+              "page": 2,
+              "text": "A separate arrangement remains subject to review.",
+              "rawRange": [
+                90,
+                139
+              ],
+              "bounds": [
+                72,
+                210.254,
+                343.682,
+                222.476
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 2,
+              "text": "An optional arrangement remains subject to review.",
+              "rawRange": [
+                90,
+                140
+              ],
+              "bounds": [
+                72,
+                210.254,
+                346.533,
+                222.476
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "A",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": "A",
+                  "rawRange": [
+                    90,
+                    91
+                  ],
+                  "bounds": [
+                    72,
+                    210.254,
+                    343.682,
+                    222.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": "A",
+                  "rawRange": [
+                    90,
+                    91
+                  ],
+                  "bounds": [
+                    72,
+                    210.254,
+                    346.533,
+                    222.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "insert",
+              "text": "n",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": "n",
+                  "rawRange": [
+                    91,
+                    92
+                  ],
+                  "bounds": [
+                    72,
+                    210.254,
+                    346.533,
+                    222.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": " ",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": " ",
+                  "rawRange": [
+                    91,
+                    92
+                  ],
+                  "bounds": [
+                    72,
+                    210.254,
+                    343.682,
+                    222.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": " ",
+                  "rawRange": [
+                    92,
+                    93
+                  ],
+                  "bounds": [
+                    72,
+                    210.254,
+                    346.533,
+                    222.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "delete",
+              "text": "separate",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": "separate",
+                  "rawRange": [
+                    92,
+                    100
+                  ],
+                  "bounds": [
+                    72,
+                    210.254,
+                    343.682,
+                    222.476
+                  ]
+                }
+              ],
+              "right": []
+            },
+            {
+              "kind": "insert",
+              "text": "optional",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": "optional",
+                  "rawRange": [
+                    93,
+                    101
+                  ],
+                  "bounds": [
+                    72,
+                    210.254,
+                    346.533,
+                    222.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": " arrangement remains subject to review.",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": " arrangement remains subject to review.",
+                  "rawRange": [
+                    100,
+                    139
+                  ],
+                  "bounds": [
+                    72,
+                    210.254,
+                    343.682,
+                    222.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": " arrangement remains subject to review.",
+                  "rawRange": [
+                    101,
+                    140
+                  ],
+                  "bounds": [
+                    72,
+                    210.254,
+                    346.533,
+                    222.476
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Removed",
+          "oldText": "Harbor Example Insurance Ltd",
+          "newText": "",
+          "facts": [],
+          "correspondence": "ambiguous",
+          "hasTextChange": true,
+          "method": "unmatched",
+          "left": [
+            {
+              "side": "left",
+              "page": 2,
+              "text": "Harbor Example Insurance Ltd",
+              "rawRange": [
+                139,
+                167
+              ],
+              "bounds": [
+                72,
+                263.861,
+                254.59,
+                277.83
+              ]
+            }
+          ],
+          "right": [],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "delete",
+              "text": "Harbor Example Insurance Ltd",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": "Harbor Example Insurance Ltd",
+                  "rawRange": [
+                    139,
+                    167
+                  ],
+                  "bounds": [
+                    72,
+                    263.861,
+                    254.59,
+                    277.83
+                  ]
+                }
+              ],
+              "right": []
+            }
+          ]
+        },
+        {
+          "kind": "Added",
+          "oldText": "",
+          "newText": "Harbor Example Insurance Ltd",
+          "facts": [],
+          "correspondence": "ambiguous",
+          "hasTextChange": true,
+          "method": "unmatched",
+          "left": [],
+          "right": [
+            {
+              "side": "right",
+              "page": 2,
+              "text": "Harbor Example Insurance Ltd",
+              "rawRange": [
+                140,
+                168
+              ],
+              "bounds": [
+                72,
+                263.861,
+                254.59,
+                277.83
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "Harbor Example Insurance Ltd",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": "Harbor Example Insurance Ltd",
+                  "rawRange": [
+                    140,
+                    168
+                  ],
+                  "bounds": [
+                    72,
+                    263.861,
+                    254.59,
+                    277.83
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "unresolved": [
+        {
+          "reason": "ambiguous_match",
+          "message": "Repeated or competing source occurrences. Individual correspondences could not be established.",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "Harbor Example Insurance Ltd",
+              "rawRange": [
+                142,
+                170
+              ],
+              "bounds": [
+                72,
+                263.861,
+                254.59,
+                277.83
+              ]
+            },
+            {
+              "side": "left",
+              "page": 2,
+              "text": "Harbor Example Insurance Ltd",
+              "rawRange": [
+                139,
+                167
+              ],
+              "bounds": [
+                72,
+                263.861,
+                254.59,
+                277.83
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Harbor Example Insurance Ltd",
+              "rawRange": [
+                142,
+                170
+              ],
+              "bounds": [
+                72,
+                263.861,
+                254.59,
+                277.83
+              ]
+            },
+            {
+              "side": "right",
+              "page": 2,
+              "text": "Harbor Example Insurance Ltd",
+              "rawRange": [
+                140,
+                168
+              ],
+              "bounds": [
+                72,
+                263.861,
+                254.59,
+                277.83
+              ]
+            }
+          ]
+        }
+      ],
+      "coverage": [],
+      "alignment": [
+        {
+          "leftPage": 0,
+          "leftY": 40,
+          "rightPage": 0,
+          "rightY": 40
+        },
+        {
+          "leftPage": 0,
+          "leftY": 81,
+          "rightPage": 0,
+          "rightY": 81
+        },
+        {
+          "leftPage": 0,
+          "leftY": 160,
+          "rightPage": 0,
+          "rightY": 160
+        },
+        {
+          "leftPage": 0,
+          "leftY": 340,
+          "rightPage": 0,
+          "rightY": 340
+        },
+        {
+          "leftPage": 0,
+          "leftY": 390,
+          "rightPage": 0,
+          "rightY": 390
+        },
+        {
+          "leftPage": 0,
+          "leftY": 804.89,
+          "rightPage": 0,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 1,
+          "leftY": 40,
+          "rightPage": 1,
+          "rightY": 40
+        },
+        {
+          "leftPage": 1,
+          "leftY": 81,
+          "rightPage": 1,
+          "rightY": 81
+        },
+        {
+          "leftPage": 1,
+          "leftY": 160,
+          "rightPage": 1,
+          "rightY": 160
+        },
+        {
+          "leftPage": 1,
+          "leftY": 340,
+          "rightPage": 1,
+          "rightY": 340
+        },
+        {
+          "leftPage": 1,
+          "leftY": 390,
+          "rightPage": 1,
+          "rightY": 390
+        },
+        {
+          "leftPage": 1,
+          "leftY": 804.89,
+          "rightPage": 1,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 0,
+          "leftY": 220,
+          "rightPage": 0,
+          "rightY": 220
+        },
+        {
+          "leftPage": 1,
+          "leftY": 220,
+          "rightPage": 1,
+          "rightY": 220
+        }
+      ]
+    },
+    {
+      "caseId": "c-address-reflow",
+      "mode": "baseline-vs-revised",
+      "selfChecks": null,
+      "uiReviewItemCount": "NOT_EVALUATED",
+      "inputs": [
+        {
+          "side": "baseline",
+          "extractionMs": 13.6556250000001,
+          "file": "c-address-reflow/baseline.pdf",
+          "sha256": "08ba2135fee616a8ace8a0735977acdf74dd5d71974cbe1bdbff5d26045b654f",
+          "pages": 2,
+          "rawScalarCount": 535,
+          "extractor": {
+            "name": "PDF.js",
+            "version": "pdfjs/6.4.299+strict-streams.1",
+            "adapterVersion": "pdfjs-adapter/3",
+            "options": {
+              "disableNormalization": true,
+              "includeMarkedContent": false,
+              "geometry": "engine_run; browser text_layer_range",
+              "stopAtErrors": true,
+              "streamFailurePolicy": "throw-invalid-stream/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [],
+          "boundaryWhitespaceSources": []
+        },
+        {
+          "side": "revised",
+          "extractionMs": 13.552083000000039,
+          "file": "c-address-reflow/revised.pdf",
+          "sha256": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20",
+          "pages": 2,
+          "rawScalarCount": 601,
+          "extractor": {
+            "name": "PDF.js",
+            "version": "pdfjs/6.4.299+strict-streams.1",
+            "adapterVersion": "pdfjs-adapter/3",
+            "options": {
+              "disableNormalization": true,
+              "includeMarkedContent": false,
+              "geometry": "engine_run; browser text_layer_range",
+              "stopAtErrors": true,
+              "streamFailurePolicy": "throw-invalid-stream/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [
+            {
+              "page": 1,
+              "lineId": "p0:l6",
+              "text": " ",
+              "baseline": [
+                149.669,
+                223
+              ],
+              "chars": [
+                {
+                  "id": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i11:s0",
+                  "text": " ",
+                  "rawRange": [
+                    118,
+                    119
+                  ],
+                  "origin": [
+                    149.669,
+                    223
+                  ],
+                  "quad": [
+                    149.669,
+                    213.718,
+                    214,
+                    213.718,
+                    149.669,
+                    225.358,
+                    214,
+                    225.358
+                  ],
+                  "size": 10,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i11",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i11",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 1,
+              "lineId": "p0:l9",
+              "text": " ",
+              "baseline": [
+                133.258,
+                247
+              ],
+              "chars": [
+                {
+                  "id": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i15:s0",
+                  "text": " ",
+                  "rawRange": [
+                    133,
+                    134
+                  ],
+                  "origin": [
+                    133.258,
+                    247
+                  ],
+                  "quad": [
+                    133.258,
+                    237.718,
+                    214,
+                    237.718,
+                    133.258,
+                    249.358,
+                    214,
+                    249.358
+                  ],
+                  "size": 10,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i15",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i15",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 1,
+              "lineId": "p0:l12",
+              "text": " ",
+              "baseline": [
+                120.064,
+                271
+              ],
+              "chars": [
+                {
+                  "id": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i19:s0",
+                  "text": " ",
+                  "rawRange": [
+                    154,
+                    155
+                  ],
+                  "origin": [
+                    120.064,
+                    271
+                  ],
+                  "quad": [
+                    120.064,
+                    261.718,
+                    214,
+                    261.718,
+                    120.064,
+                    273.358,
+                    214,
+                    273.358
+                  ],
+                  "size": 10,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i19",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i19",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 1,
+              "lineId": "p0:l15",
+              "text": " ",
+              "baseline": [
+                142.677,
+                295
+              ],
+              "chars": [
+                {
+                  "id": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i23:s0",
+                  "text": " ",
+                  "rawRange": [
+                    173,
+                    174
+                  ],
+                  "origin": [
+                    142.677,
+                    295
+                  ],
+                  "quad": [
+                    142.677,
+                    285.718,
+                    214,
+                    285.718,
+                    142.677,
+                    297.358,
+                    214,
+                    297.358
+                  ],
+                  "size": 10,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i23",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i23",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 1,
+              "lineId": "p0:l20",
+              "text": " ",
+              "baseline": [
+                149.669,
+                523
+              ],
+              "chars": [
+                {
+                  "id": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i31:s0",
+                  "text": " ",
+                  "rawRange": [
+                    244,
+                    245
+                  ],
+                  "origin": [
+                    149.669,
+                    523
+                  ],
+                  "quad": [
+                    149.669,
+                    513.718,
+                    214,
+                    513.718,
+                    149.669,
+                    525.358,
+                    214,
+                    525.358
+                  ],
+                  "size": 10,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i31",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i31",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 1,
+              "lineId": "p0:l23",
+              "text": " ",
+              "baseline": [
+                133.258,
+                547
+              ],
+              "chars": [
+                {
+                  "id": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i35:s0",
+                  "text": " ",
+                  "rawRange": [
+                    259,
+                    260
+                  ],
+                  "origin": [
+                    133.258,
+                    547
+                  ],
+                  "quad": [
+                    133.258,
+                    537.718,
+                    214,
+                    537.718,
+                    133.258,
+                    549.358,
+                    214,
+                    549.358
+                  ],
+                  "size": 10,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i35",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i35",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 1,
+              "lineId": "p0:l26",
+              "text": " ",
+              "baseline": [
+                120.064,
+                571
+              ],
+              "chars": [
+                {
+                  "id": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i39:s0",
+                  "text": " ",
+                  "rawRange": [
+                    283,
+                    284
+                  ],
+                  "origin": [
+                    120.064,
+                    571
+                  ],
+                  "quad": [
+                    120.064,
+                    561.718,
+                    214,
+                    561.718,
+                    120.064,
+                    573.358,
+                    214,
+                    573.358
+                  ],
+                  "size": 10,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i39",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i39",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 1,
+              "lineId": "p0:l29",
+              "text": " ",
+              "baseline": [
+                142.677,
+                595
+              ],
+              "chars": [
+                {
+                  "id": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i43:s0",
+                  "text": " ",
+                  "rawRange": [
+                    302,
+                    303
+                  ],
+                  "origin": [
+                    142.677,
+                    595
+                  ],
+                  "quad": [
+                    142.677,
+                    585.718,
+                    214,
+                    585.718,
+                    142.677,
+                    597.358,
+                    214,
+                    597.358
+                  ],
+                  "size": 10,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i43",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20:p0:i43",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "boundaryWhitespaceSources": []
+        }
+      ],
+      "coreVersion": "policy-compare-rust/0.2.1+english-generic.1",
+      "configDigest": "c945bccb69368545947971a7b95513ba4d2965b314fe4e35943b0ce1e3a4ecd5",
+      "documentHashes": [
+        "08ba2135fee616a8ace8a0735977acdf74dd5d71974cbe1bdbff5d26045b654f",
+        "5ee9d6a082e23b65c53c30c1656f090e027f5da77e3052546edb95327d84bc20"
+      ],
+      "extractionSnapshotHashes": [
+        "3891e1a456508e50e8df936e4563cff325e13a21dcc5e3ff90407b434178c2d7",
+        "280a15bd978b14e165fcbc0a6f367b50062ab460047f05d18293444e48ce3b4b"
+      ],
+      "status": "complete_for_scope",
+      "stats": {
+        "leftScalars": 535,
+        "rightScalars": 601,
+        "candidates": 0,
+        "tokenProducts": 0,
+        "differenceCount": 8,
+        "occurrenceCount": 8
+      },
+      "compareMs": 37.21858299999985,
+      "totalMs": 65.19999999999982,
+      "sourceChecks": {
+        "status": "PASS",
+        "verifiedSourceLocations": 48,
+        "scope": "References resolve to extracted characters; this does not establish correct correspondence."
+      },
+      "repairAcceptance": "NOT_EVALUATED",
+      "semanticsSHA256": "fddd111b6fe074f06884a8a518a543b3e45533b4e5ade293797709b79ca0550b",
+      "differences": [
+        {
+          "kind": "Replaced",
+          "oldText": "RG1 4AB",
+          "newText": "Postcode: RG1 4AB",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-field-layout",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "RG1 4AB",
+              "rawRange": [
+                134,
+                141
+              ],
+              "bounds": [
+                94,
+                241.718,
+                138.302,
+                253.358
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Postcode:",
+              "rawRange": [
+                109,
+                118
+              ],
+              "bounds": [
+                94,
+                213.718,
+                149.669,
+                225.358
+              ]
+            },
+            {
+              "side": "right",
+              "page": 1,
+              "text": "RG1 4AB",
+              "rawRange": [
+                119,
+                126
+              ],
+              "bounds": [
+                214,
+                213.718,
+                258.302,
+                225.358
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "Postcode: ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Postcode:",
+                  "rawRange": [
+                    109,
+                    118
+                  ],
+                  "bounds": [
+                    94,
+                    213.718,
+                    149.669,
+                    225.358
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "RG1 4AB",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "RG1 4AB",
+                  "rawRange": [
+                    134,
+                    141
+                  ],
+                  "bounds": [
+                    94,
+                    241.718,
+                    138.302,
+                    253.358
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "RG1 4AB",
+                  "rawRange": [
+                    119,
+                    126
+                  ],
+                  "bounds": [
+                    214,
+                    213.718,
+                    258.302,
+                    225.358
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "12 Mariner Walk",
+          "newText": "Street: 12 Mariner Walk",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-field-layout",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "12 Mariner Walk",
+              "rawRange": [
+                109,
+                124
+              ],
+              "bounds": [
+                94,
+                213.718,
+                175.914,
+                225.358
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Street:",
+              "rawRange": [
+                126,
+                133
+              ],
+              "bounds": [
+                94,
+                237.718,
+                133.258,
+                249.358
+              ]
+            },
+            {
+              "side": "right",
+              "page": 1,
+              "text": "12 Mariner Walk",
+              "rawRange": [
+                134,
+                149
+              ],
+              "bounds": [
+                214,
+                237.718,
+                295.914,
+                249.358
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "Street: ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Street:",
+                  "rawRange": [
+                    126,
+                    133
+                  ],
+                  "bounds": [
+                    94,
+                    237.718,
+                    133.258,
+                    249.358
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "12 Mariner Walk",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "12 Mariner Walk",
+                  "rawRange": [
+                    109,
+                    124
+                  ],
+                  "bounds": [
+                    94,
+                    213.718,
+                    175.914,
+                    225.358
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "12 Mariner Walk",
+                  "rawRange": [
+                    134,
+                    149
+                  ],
+                  "bounds": [
+                    214,
+                    237.718,
+                    295.914,
+                    249.358
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Ridgehaven",
+          "newText": "City: Ridgehaven",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-field-layout",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "Ridgehaven",
+              "rawRange": [
+                124,
+                134
+              ],
+              "bounds": [
+                94,
+                227.718,
+                153.448,
+                239.358
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "City:",
+              "rawRange": [
+                149,
+                154
+              ],
+              "bounds": [
+                94,
+                261.718,
+                120.064,
+                273.358
+              ]
+            },
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Ridgehaven",
+              "rawRange": [
+                155,
+                165
+              ],
+              "bounds": [
+                214,
+                261.718,
+                273.448,
+                273.358
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "City: ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "City:",
+                  "rawRange": [
+                    149,
+                    154
+                  ],
+                  "bounds": [
+                    94,
+                    261.718,
+                    120.064,
+                    273.358
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "Ridgehaven",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "Ridgehaven",
+                  "rawRange": [
+                    124,
+                    134
+                  ],
+                  "bounds": [
+                    94,
+                    227.718,
+                    153.448,
+                    239.358
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Ridgehaven",
+                  "rawRange": [
+                    155,
+                    165
+                  ],
+                  "bounds": [
+                    214,
+                    261.718,
+                    273.448,
+                    273.358
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Exampleland",
+          "newText": "Country: Exampleland",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-field-layout",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "Exampleland",
+              "rawRange": [
+                141,
+                152
+              ],
+              "bounds": [
+                94,
+                255.718,
+                158.976,
+                267.358
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Country:",
+              "rawRange": [
+                165,
+                173
+              ],
+              "bounds": [
+                94,
+                285.718,
+                142.677,
+                297.358
+              ]
+            },
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Exampleland",
+              "rawRange": [
+                174,
+                185
+              ],
+              "bounds": [
+                214,
+                285.718,
+                278.976,
+                297.358
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "Country: ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Country:",
+                  "rawRange": [
+                    165,
+                    173
+                  ],
+                  "bounds": [
+                    94,
+                    285.718,
+                    142.677,
+                    297.358
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "Exampleland",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "Exampleland",
+                  "rawRange": [
+                    141,
+                    152
+                  ],
+                  "bounds": [
+                    94,
+                    255.718,
+                    158.976,
+                    267.358
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Exampleland",
+                  "rawRange": [
+                    174,
+                    185
+                  ],
+                  "bounds": [
+                    214,
+                    285.718,
+                    278.976,
+                    297.358
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "RG1 8CD",
+          "newText": "Postcode: RG1 8CD",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-field-layout",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "RG1 8CD",
+              "rawRange": [
+                230,
+                237
+              ],
+              "bounds": [
+                94,
+                541.718,
+                139.283,
+                553.358
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Postcode:",
+              "rawRange": [
+                235,
+                244
+              ],
+              "bounds": [
+                94,
+                513.718,
+                149.669,
+                525.358
+              ]
+            },
+            {
+              "side": "right",
+              "page": 1,
+              "text": "RG1 8CD",
+              "rawRange": [
+                245,
+                252
+              ],
+              "bounds": [
+                214,
+                513.718,
+                259.283,
+                525.358
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "Postcode: ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Postcode:",
+                  "rawRange": [
+                    235,
+                    244
+                  ],
+                  "bounds": [
+                    94,
+                    513.718,
+                    149.669,
+                    525.358
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "RG1 8CD",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "RG1 8CD",
+                  "rawRange": [
+                    230,
+                    237
+                  ],
+                  "bounds": [
+                    94,
+                    541.718,
+                    139.283,
+                    553.358
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "RG1 8CD",
+                  "rawRange": [
+                    245,
+                    252
+                  ],
+                  "bounds": [
+                    214,
+                    513.718,
+                    259.283,
+                    525.358
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "48 Willow Crescent",
+          "newText": "Street: 48 Willow Crescent",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-field-layout",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "48 Willow Crescent",
+              "rawRange": [
+                202,
+                220
+              ],
+              "bounds": [
+                94,
+                513.718,
+                189.967,
+                525.358
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Street:",
+              "rawRange": [
+                252,
+                259
+              ],
+              "bounds": [
+                94,
+                537.718,
+                133.258,
+                549.358
+              ]
+            },
+            {
+              "side": "right",
+              "page": 1,
+              "text": "48 Willow Crescent",
+              "rawRange": [
+                260,
+                278
+              ],
+              "bounds": [
+                214,
+                537.718,
+                309.967,
+                549.358
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "Street: ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Street:",
+                  "rawRange": [
+                    252,
+                    259
+                  ],
+                  "bounds": [
+                    94,
+                    537.718,
+                    133.258,
+                    549.358
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "48 Willow Crescent",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "48 Willow Crescent",
+                  "rawRange": [
+                    202,
+                    220
+                  ],
+                  "bounds": [
+                    94,
+                    513.718,
+                    189.967,
+                    525.358
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "48 Willow Crescent",
+                  "rawRange": [
+                    260,
+                    278
+                  ],
+                  "bounds": [
+                    214,
+                    537.718,
+                    309.967,
+                    549.358
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Ridgehaven",
+          "newText": "City: Ridgehaven",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-field-layout",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "Ridgehaven",
+              "rawRange": [
+                220,
+                230
+              ],
+              "bounds": [
+                94,
+                527.718,
+                153.448,
+                539.358
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "City:",
+              "rawRange": [
+                278,
+                283
+              ],
+              "bounds": [
+                94,
+                561.718,
+                120.064,
+                573.358
+              ]
+            },
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Ridgehaven",
+              "rawRange": [
+                284,
+                294
+              ],
+              "bounds": [
+                214,
+                561.718,
+                273.448,
+                573.358
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "City: ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "City:",
+                  "rawRange": [
+                    278,
+                    283
+                  ],
+                  "bounds": [
+                    94,
+                    561.718,
+                    120.064,
+                    573.358
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "Ridgehaven",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "Ridgehaven",
+                  "rawRange": [
+                    220,
+                    230
+                  ],
+                  "bounds": [
+                    94,
+                    527.718,
+                    153.448,
+                    539.358
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Ridgehaven",
+                  "rawRange": [
+                    284,
+                    294
+                  ],
+                  "bounds": [
+                    214,
+                    561.718,
+                    273.448,
+                    573.358
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Exampleland",
+          "newText": "Country: Exampleland",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "bounded-field-layout",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "Exampleland",
+              "rawRange": [
+                237,
+                248
+              ],
+              "bounds": [
+                94,
+                555.718,
+                158.976,
+                567.358
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Country:",
+              "rawRange": [
+                294,
+                302
+              ],
+              "bounds": [
+                94,
+                585.718,
+                142.677,
+                597.358
+              ]
+            },
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Exampleland",
+              "rawRange": [
+                303,
+                314
+              ],
+              "bounds": [
+                214,
+                585.718,
+                278.976,
+                597.358
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "Country: ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Country:",
+                  "rawRange": [
+                    294,
+                    302
+                  ],
+                  "bounds": [
+                    94,
+                    585.718,
+                    142.677,
+                    597.358
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "Exampleland",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "Exampleland",
+                  "rawRange": [
+                    237,
+                    248
+                  ],
+                  "bounds": [
+                    94,
+                    555.718,
+                    158.976,
+                    567.358
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Exampleland",
+                  "rawRange": [
+                    303,
+                    314
+                  ],
+                  "bounds": [
+                    214,
+                    585.718,
+                    278.976,
+                    597.358
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "unresolved": [],
+      "coverage": [],
+      "alignment": [
+        {
+          "leftPage": 0,
+          "leftY": 40,
+          "rightPage": 0,
+          "rightY": 40
+        },
+        {
+          "leftPage": 0,
+          "leftY": 81,
+          "rightPage": 0,
+          "rightY": 81
+        },
+        {
+          "leftPage": 0,
+          "leftY": 155,
+          "rightPage": 0,
+          "rightY": 155
+        },
+        {
+          "leftPage": 0,
+          "leftY": 189,
+          "rightPage": 0,
+          "rightY": 189
+        },
+        {
+          "leftPage": 0,
+          "leftY": 455,
+          "rightPage": 0,
+          "rightY": 455
+        },
+        {
+          "leftPage": 0,
+          "leftY": 489,
+          "rightPage": 0,
+          "rightY": 489
+        },
+        {
+          "leftPage": 1,
+          "leftY": 40,
+          "rightPage": 1,
+          "rightY": 40
+        },
+        {
+          "leftPage": 1,
+          "leftY": 81,
+          "rightPage": 1,
+          "rightY": 81
+        },
+        {
+          "leftPage": 1,
+          "leftY": 160,
+          "rightPage": 1,
+          "rightY": 160
+        },
+        {
+          "leftPage": 1,
+          "leftY": 225,
+          "rightPage": 1,
+          "rightY": 225
+        },
+        {
+          "leftPage": 1,
+          "leftY": 265,
+          "rightPage": 1,
+          "rightY": 265
+        },
+        {
+          "leftPage": 1,
+          "leftY": 325,
+          "rightPage": 1,
+          "rightY": 325
+        },
+        {
+          "leftPage": 1,
+          "leftY": 365,
+          "rightPage": 1,
+          "rightY": 365
+        },
+        {
+          "leftPage": 1,
+          "leftY": 425,
+          "rightPage": 1,
+          "rightY": 425
+        },
+        {
+          "leftPage": 1,
+          "leftY": 804.89,
+          "rightPage": 1,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 0,
+          "leftY": 804.89,
+          "rightPage": 0,
+          "rightY": 804.89
+        }
+      ]
+    },
+    {
+      "caseId": "d-review-mixed",
+      "mode": "baseline-vs-revised",
+      "selfChecks": null,
+      "uiReviewItemCount": "NOT_EVALUATED",
+      "inputs": [
+        {
+          "side": "baseline",
+          "extractionMs": 29.627416999999923,
+          "file": "d-review-mixed/baseline.pdf",
+          "sha256": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf",
+          "pages": 6,
+          "rawScalarCount": 1481,
+          "extractor": {
+            "name": "PDF.js",
+            "version": "pdfjs/6.4.299+strict-streams.1",
+            "adapterVersion": "pdfjs-adapter/3",
+            "options": {
+              "disableNormalization": true,
+              "includeMarkedContent": false,
+              "geometry": "engine_run; browser text_layer_range",
+              "stopAtErrors": true,
+              "streamFailurePolicy": "throw-invalid-stream/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [
+            {
+              "page": 1,
+              "lineId": "p0:l4",
+              "text": " ",
+              "baseline": [
+                134.45,
+                123
+              ],
+              "chars": [
+                {
+                  "id": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p0:i7:s0",
+                  "text": " ",
+                  "rawRange": [
+                    68,
+                    69
+                  ],
+                  "origin": [
+                    134.45,
+                    123
+                  ],
+                  "quad": [
+                    134.45,
+                    114.646,
+                    505,
+                    114.646,
+                    134.45,
+                    125.123,
+                    505,
+                    125.123
+                  ],
+                  "size": 9,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p0:i7",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p0:i7",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 2,
+              "lineId": "p1:l4",
+              "text": " ",
+              "baseline": [
+                134.45,
+                123
+              ],
+              "chars": [
+                {
+                  "id": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p1:i7:s0",
+                  "text": " ",
+                  "rawRange": [
+                    68,
+                    69
+                  ],
+                  "origin": [
+                    134.45,
+                    123
+                  ],
+                  "quad": [
+                    134.45,
+                    114.646,
+                    505,
+                    114.646,
+                    134.45,
+                    125.123,
+                    505,
+                    125.123
+                  ],
+                  "size": 9,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p1:i7",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p1:i7",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 3,
+              "lineId": "p2:l4",
+              "text": " ",
+              "baseline": [
+                134.45,
+                123
+              ],
+              "chars": [
+                {
+                  "id": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p2:i7:s0",
+                  "text": " ",
+                  "rawRange": [
+                    68,
+                    69
+                  ],
+                  "origin": [
+                    134.45,
+                    123
+                  ],
+                  "quad": [
+                    134.45,
+                    114.646,
+                    505,
+                    114.646,
+                    134.45,
+                    125.123,
+                    505,
+                    125.123
+                  ],
+                  "size": 9,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p2:i7",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p2:i7",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 4,
+              "lineId": "p3:l4",
+              "text": " ",
+              "baseline": [
+                134.45,
+                123
+              ],
+              "chars": [
+                {
+                  "id": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p3:i7:s0",
+                  "text": " ",
+                  "rawRange": [
+                    68,
+                    69
+                  ],
+                  "origin": [
+                    134.45,
+                    123
+                  ],
+                  "quad": [
+                    134.45,
+                    114.646,
+                    505,
+                    114.646,
+                    134.45,
+                    125.123,
+                    505,
+                    125.123
+                  ],
+                  "size": 9,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p3:i7",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p3:i7",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 5,
+              "lineId": "p4:l4",
+              "text": " ",
+              "baseline": [
+                134.45,
+                123
+              ],
+              "chars": [
+                {
+                  "id": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p4:i7:s0",
+                  "text": " ",
+                  "rawRange": [
+                    68,
+                    69
+                  ],
+                  "origin": [
+                    134.45,
+                    123
+                  ],
+                  "quad": [
+                    134.45,
+                    114.646,
+                    505,
+                    114.646,
+                    134.45,
+                    125.123,
+                    505,
+                    125.123
+                  ],
+                  "size": 9,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p4:i7",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p4:i7",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 6,
+              "lineId": "p5:l4",
+              "text": " ",
+              "baseline": [
+                134.45,
+                123
+              ],
+              "chars": [
+                {
+                  "id": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p5:i7:s0",
+                  "text": " ",
+                  "rawRange": [
+                    68,
+                    69
+                  ],
+                  "origin": [
+                    134.45,
+                    123
+                  ],
+                  "quad": [
+                    134.45,
+                    114.646,
+                    505,
+                    114.646,
+                    134.45,
+                    125.123,
+                    505,
+                    125.123
+                  ],
+                  "size": 9,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p5:i7",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p5:i7",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 6,
+              "lineId": "p5:l9",
+              "text": " ",
+              "baseline": [
+                142.521,
+                285
+              ],
+              "chars": [
+                {
+                  "id": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p5:i15:s0",
+                  "text": " ",
+                  "rawRange": [
+                    117,
+                    118
+                  ],
+                  "origin": [
+                    142.521,
+                    285
+                  ],
+                  "quad": [
+                    142.521,
+                    275.254,
+                    365,
+                    275.254,
+                    142.521,
+                    287.476,
+                    365,
+                    287.476
+                  ],
+                  "size": 10.5,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p5:i15",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p5:i15",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 6,
+              "lineId": "p5:l12",
+              "text": " ",
+              "baseline": [
+                155.036,
+                325
+              ],
+              "chars": [
+                {
+                  "id": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p5:i19:s0",
+                  "text": " ",
+                  "rawRange": [
+                    135,
+                    136
+                  ],
+                  "origin": [
+                    155.036,
+                    325
+                  ],
+                  "quad": [
+                    155.036,
+                    315.254,
+                    365,
+                    315.254,
+                    155.036,
+                    327.476,
+                    365,
+                    327.476
+                  ],
+                  "size": 10.5,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p5:i19",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p5:i19",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 6,
+              "lineId": "p5:l15",
+              "text": " ",
+              "baseline": [
+                156.184,
+                365
+              ],
+              "chars": [
+                {
+                  "id": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p5:i22:s0",
+                  "text": " ",
+                  "rawRange": [
+                    158,
+                    159
+                  ],
+                  "origin": [
+                    156.184,
+                    365
+                  ],
+                  "quad": [
+                    156.184,
+                    355.254,
+                    365,
+                    355.254,
+                    156.184,
+                    367.476,
+                    365,
+                    367.476
+                  ],
+                  "size": 10.5,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p5:i22",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf:p5:i22",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "boundaryWhitespaceSources": []
+        },
+        {
+          "side": "revised",
+          "extractionMs": 25.858749999999873,
+          "file": "d-review-mixed/revised.pdf",
+          "sha256": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e",
+          "pages": 6,
+          "rawScalarCount": 1503,
+          "extractor": {
+            "name": "PDF.js",
+            "version": "pdfjs/6.4.299+strict-streams.1",
+            "adapterVersion": "pdfjs-adapter/3",
+            "options": {
+              "disableNormalization": true,
+              "includeMarkedContent": false,
+              "geometry": "engine_run; browser text_layer_range",
+              "stopAtErrors": true,
+              "streamFailurePolicy": "throw-invalid-stream/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [
+            {
+              "page": 1,
+              "lineId": "p0:l4",
+              "text": " ",
+              "baseline": [
+                134.45,
+                123
+              ],
+              "chars": [
+                {
+                  "id": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p0:i7:s0",
+                  "text": " ",
+                  "rawRange": [
+                    68,
+                    69
+                  ],
+                  "origin": [
+                    134.45,
+                    123
+                  ],
+                  "quad": [
+                    134.45,
+                    114.646,
+                    505,
+                    114.646,
+                    134.45,
+                    125.123,
+                    505,
+                    125.123
+                  ],
+                  "size": 9,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p0:i7",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p0:i7",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 2,
+              "lineId": "p1:l4",
+              "text": " ",
+              "baseline": [
+                134.45,
+                123
+              ],
+              "chars": [
+                {
+                  "id": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p1:i7:s0",
+                  "text": " ",
+                  "rawRange": [
+                    68,
+                    69
+                  ],
+                  "origin": [
+                    134.45,
+                    123
+                  ],
+                  "quad": [
+                    134.45,
+                    114.646,
+                    505,
+                    114.646,
+                    134.45,
+                    125.123,
+                    505,
+                    125.123
+                  ],
+                  "size": 9,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p1:i7",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p1:i7",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 3,
+              "lineId": "p2:l4",
+              "text": " ",
+              "baseline": [
+                134.45,
+                123
+              ],
+              "chars": [
+                {
+                  "id": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p2:i7:s0",
+                  "text": " ",
+                  "rawRange": [
+                    68,
+                    69
+                  ],
+                  "origin": [
+                    134.45,
+                    123
+                  ],
+                  "quad": [
+                    134.45,
+                    114.646,
+                    505,
+                    114.646,
+                    134.45,
+                    125.123,
+                    505,
+                    125.123
+                  ],
+                  "size": 9,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p2:i7",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p2:i7",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 4,
+              "lineId": "p3:l4",
+              "text": " ",
+              "baseline": [
+                134.45,
+                123
+              ],
+              "chars": [
+                {
+                  "id": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p3:i7:s0",
+                  "text": " ",
+                  "rawRange": [
+                    68,
+                    69
+                  ],
+                  "origin": [
+                    134.45,
+                    123
+                  ],
+                  "quad": [
+                    134.45,
+                    114.646,
+                    505,
+                    114.646,
+                    134.45,
+                    125.123,
+                    505,
+                    125.123
+                  ],
+                  "size": 9,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p3:i7",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p3:i7",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 5,
+              "lineId": "p4:l4",
+              "text": " ",
+              "baseline": [
+                134.45,
+                123
+              ],
+              "chars": [
+                {
+                  "id": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p4:i7:s0",
+                  "text": " ",
+                  "rawRange": [
+                    68,
+                    69
+                  ],
+                  "origin": [
+                    134.45,
+                    123
+                  ],
+                  "quad": [
+                    134.45,
+                    114.646,
+                    505,
+                    114.646,
+                    134.45,
+                    125.123,
+                    505,
+                    125.123
+                  ],
+                  "size": 9,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p4:i7",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p4:i7",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 6,
+              "lineId": "p5:l4",
+              "text": " ",
+              "baseline": [
+                134.45,
+                123
+              ],
+              "chars": [
+                {
+                  "id": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p5:i7:s0",
+                  "text": " ",
+                  "rawRange": [
+                    68,
+                    69
+                  ],
+                  "origin": [
+                    134.45,
+                    123
+                  ],
+                  "quad": [
+                    134.45,
+                    114.646,
+                    505,
+                    114.646,
+                    134.45,
+                    125.123,
+                    505,
+                    125.123
+                  ],
+                  "size": 9,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p5:i7",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p5:i7",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 6,
+              "lineId": "p5:l9",
+              "text": " ",
+              "baseline": [
+                142.521,
+                285
+              ],
+              "chars": [
+                {
+                  "id": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p5:i15:s0",
+                  "text": " ",
+                  "rawRange": [
+                    117,
+                    118
+                  ],
+                  "origin": [
+                    142.521,
+                    285
+                  ],
+                  "quad": [
+                    142.521,
+                    275.254,
+                    365,
+                    275.254,
+                    142.521,
+                    287.476,
+                    365,
+                    287.476
+                  ],
+                  "size": 10.5,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p5:i15",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p5:i15",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 6,
+              "lineId": "p5:l12",
+              "text": " ",
+              "baseline": [
+                155.036,
+                325
+              ],
+              "chars": [
+                {
+                  "id": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p5:i19:s0",
+                  "text": " ",
+                  "rawRange": [
+                    135,
+                    136
+                  ],
+                  "origin": [
+                    155.036,
+                    325
+                  ],
+                  "quad": [
+                    155.036,
+                    315.254,
+                    365,
+                    315.254,
+                    155.036,
+                    327.476,
+                    365,
+                    327.476
+                  ],
+                  "size": 10.5,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p5:i19",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p5:i19",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "page": 6,
+              "lineId": "p5:l15",
+              "text": " ",
+              "baseline": [
+                156.184,
+                365
+              ],
+              "chars": [
+                {
+                  "id": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p5:i22:s0",
+                  "text": " ",
+                  "rawRange": [
+                    158,
+                    159
+                  ],
+                  "origin": [
+                    156.184,
+                    365
+                  ],
+                  "quad": [
+                    156.184,
+                    355.254,
+                    365,
+                    355.254,
+                    156.184,
+                    367.476,
+                    365,
+                    367.476
+                  ],
+                  "size": 10.5,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p5:i22",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e:p5:i22",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "boundaryWhitespaceSources": []
+        }
+      ],
+      "coreVersion": "policy-compare-rust/0.2.1+english-generic.1",
+      "configDigest": "c945bccb69368545947971a7b95513ba4d2965b314fe4e35943b0ce1e3a4ecd5",
+      "documentHashes": [
+        "21586a87a15432c2bc1869ed96c885f52b8b0e66270947891aeb4271483df3cf",
+        "3d58d3252e46f06f5c7b2a91c1f8e6254ba1e209528c7d02e137cd1ff9ade17e"
+      ],
+      "extractionSnapshotHashes": [
+        "e54b019504a4ff57702c4ce98f910af761afcbf789b1d0a02599e09803bbc752",
+        "53d86f91217eb1cc41440cc0dc442377cc1e285e2005adf4871d462a76037f9a"
+      ],
+      "status": "partial",
+      "stats": {
+        "leftScalars": 1481,
+        "rightScalars": 1503,
+        "candidates": 0,
+        "tokenProducts": 0,
+        "differenceCount": 9,
+        "occurrenceCount": 9
+      },
+      "compareMs": 87.7377919999999,
+      "totalMs": 145.36279200000013,
+      "sourceChecks": {
+        "status": "PASS",
+        "verifiedSourceLocations": 70,
+        "scope": "References resolve to extracted characters; this does not establish correct correspondence."
+      },
+      "repairAcceptance": "NOT_EVALUATED",
+      "semanticsSHA256": "8c08fe8fef95cb7a08bb909221f2c15889aedd106c7dbd45784b3d6114539c93",
+      "differences": [
+        {
+          "kind": "Replaced",
+          "oldText": "Period: 1 January 2026 to 31 December 2026.",
+          "newText": "Period: 1 January 2027 to 31 December 2027.",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "literal-label-and-local-context",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "Period: 1 January 2026 to 31 December 2026.",
+              "rawRange": [
+                128,
+                171
+              ],
+              "bounds": [
+                72,
+                270.254,
+                313.633,
+                282.476
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "Period: 1 January 2027 to 31 December 2027.",
+              "rawRange": [
+                128,
+                171
+              ],
+              "bounds": [
+                72,
+                270.254,
+                313.633,
+                282.476
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "Period: 1 January 202",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "Period: 1 January 202",
+                  "rawRange": [
+                    128,
+                    149
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    313.633,
+                    282.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "Period: 1 January 202",
+                  "rawRange": [
+                    128,
+                    149
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    313.633,
+                    282.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "delete",
+              "text": "6",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "6",
+                  "rawRange": [
+                    149,
+                    150
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    313.633,
+                    282.476
+                  ]
+                }
+              ],
+              "right": []
+            },
+            {
+              "kind": "insert",
+              "text": "7",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "7",
+                  "rawRange": [
+                    149,
+                    150
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    313.633,
+                    282.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": " to 31 December 202",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": " to 31 December 202",
+                  "rawRange": [
+                    150,
+                    169
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    313.633,
+                    282.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": " to 31 December 202",
+                  "rawRange": [
+                    150,
+                    169
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    313.633,
+                    282.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "delete",
+              "text": "6",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "6",
+                  "rawRange": [
+                    169,
+                    170
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    313.633,
+                    282.476
+                  ]
+                }
+              ],
+              "right": []
+            },
+            {
+              "kind": "insert",
+              "text": "7",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "7",
+                  "rawRange": [
+                    169,
+                    170
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    313.633,
+                    282.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": ".",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": ".",
+                  "rawRange": [
+                    170,
+                    171
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    313.633,
+                    282.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": ".",
+                  "rawRange": [
+                    170,
+                    171
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    313.633,
+                    282.476
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "SERVICE COPY",
+          "newText": "SERVICE COPY",
+          "facts": [],
+          "correspondence": "unmatched",
+          "hasTextChange": false,
+          "method": "occurrence-count-only",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "SERVICE COPY",
+              "rawRange": [
+                233,
+                245
+              ],
+              "bounds": [
+                72,
+                774.464,
+                130.301,
+                783.777
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "SERVICE COPY",
+              "rawRange": [
+                233,
+                245
+              ],
+              "bounds": [
+                72,
+                774.464,
+                130.301,
+                783.777
+              ]
+            }
+          ],
+          "repeat": {
+            "left": 6,
+            "right": 7,
+            "leftPages": 6,
+            "rightPages": 6
+          },
+          "occurrenceCount": 7,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "SERVICE COPY",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "SERVICE COPY",
+                  "rawRange": [
+                    233,
+                    245
+                  ],
+                  "bounds": [
+                    72,
+                    774.464,
+                    130.301,
+                    783.777
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "SERVICE COPY",
+                  "rawRange": [
+                    233,
+                    245
+                  ],
+                  "bounds": [
+                    72,
+                    774.464,
+                    130.301,
+                    783.777
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Limit: USD 1,250,000.",
+          "newText": "Limit: USD 1,500,000.",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "literal-label-and-local-context",
+          "left": [
+            {
+              "side": "left",
+              "page": 2,
+              "text": "Limit: USD 1,250,000.",
+              "rawRange": [
+                106,
+                127
+              ],
+              "bounds": [
+                72,
+                270.254,
+                187.454,
+                282.476
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 2,
+              "text": "Limit: USD 1,500,000.",
+              "rawRange": [
+                106,
+                127
+              ],
+              "bounds": [
+                72,
+                270.254,
+                187.454,
+                282.476
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "Limit: USD 1,",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": "Limit: USD 1,",
+                  "rawRange": [
+                    106,
+                    119
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    187.454,
+                    282.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": "Limit: USD 1,",
+                  "rawRange": [
+                    106,
+                    119
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    187.454,
+                    282.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "delete",
+              "text": "25",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": "25",
+                  "rawRange": [
+                    119,
+                    121
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    187.454,
+                    282.476
+                  ]
+                }
+              ],
+              "right": []
+            },
+            {
+              "kind": "insert",
+              "text": "50",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": "50",
+                  "rawRange": [
+                    119,
+                    121
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    187.454,
+                    282.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "0,000.",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 2,
+                  "text": "0,000.",
+                  "rawRange": [
+                    121,
+                    127
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    187.454,
+                    282.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 2,
+                  "text": "0,000.",
+                  "rawRange": [
+                    121,
+                    127
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    187.454,
+                    282.476
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Operators must retain the signed inspection register.",
+          "newText": "Operators must retain the signed inspection register.",
+          "facts": [
+            "whitespace_only"
+          ],
+          "correspondence": "established",
+          "hasTextChange": false,
+          "method": "exact-source-text",
+          "left": [
+            {
+              "side": "left",
+              "page": 3,
+              "text": "Operators must retain the signed inspection register.",
+              "rawRange": [
+                200,
+                253
+              ],
+              "bounds": [
+                72,
+                390.254,
+                352.044,
+                402.476
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 3,
+              "text": "Operators must retain",
+              "rawRange": [
+                204,
+                225
+              ],
+              "bounds": [
+                72,
+                390.254,
+                188.515,
+                402.476
+              ]
+            },
+            {
+              "side": "right",
+              "page": 3,
+              "text": "the signed inspection register.",
+              "rawRange": [
+                225,
+                256
+              ],
+              "bounds": [
+                72,
+                404.254,
+                232.192,
+                416.476
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "Operators must retain the signed inspection register.",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 3,
+                  "text": "Operators must retain the signed inspection register.",
+                  "rawRange": [
+                    200,
+                    253
+                  ],
+                  "bounds": [
+                    72,
+                    390.254,
+                    352.044,
+                    402.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 3,
+                  "text": "Operators must retain",
+                  "rawRange": [
+                    204,
+                    225
+                  ],
+                  "bounds": [
+                    72,
+                    390.254,
+                    188.515,
+                    402.476
+                  ]
+                },
+                {
+                  "side": "right",
+                  "page": 3,
+                  "text": "the signed inspection register.",
+                  "rawRange": [
+                    225,
+                    256
+                  ],
+                  "bounds": [
+                    72,
+                    404.254,
+                    232.192,
+                    416.476
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "Cover is provided for equipment stored outdoors.",
+          "newText": "Cover is not provided for equipment stored outdoors.",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "neighboring-source-anchors",
+          "left": [
+            {
+              "side": "left",
+              "page": 3,
+              "text": "Cover is provided for equipment stored outdoors.",
+              "rawRange": [
+                109,
+                157
+              ],
+              "bounds": [
+                72,
+                270.254,
+                332.034,
+                282.476
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 3,
+              "text": "Cover is not provided for equipment stored outdoors.",
+              "rawRange": [
+                109,
+                161
+              ],
+              "bounds": [
+                72,
+                270.254,
+                352.567,
+                282.476
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "Cover is ",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 3,
+                  "text": "Cover is ",
+                  "rawRange": [
+                    109,
+                    118
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    332.034,
+                    282.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 3,
+                  "text": "Cover is ",
+                  "rawRange": [
+                    109,
+                    118
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    352.567,
+                    282.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "insert",
+              "text": "not ",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 3,
+                  "text": "not ",
+                  "rawRange": [
+                    118,
+                    122
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    352.567,
+                    282.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "provided for equipment stored outdoors.",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 3,
+                  "text": "provided for equipment stored outdoors.",
+                  "rawRange": [
+                    118,
+                    157
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    332.034,
+                    282.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 3,
+                  "text": "provided for equipment stored outdoors.",
+                  "rawRange": [
+                    122,
+                    161
+                  ],
+                  "bounds": [
+                    72,
+                    270.254,
+                    352.567,
+                    282.476
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Added",
+          "oldText": "",
+          "newText": "A written incident report must be submitted within 14 days.",
+          "facts": [],
+          "correspondence": "unmatched",
+          "hasTextChange": true,
+          "method": "unmatched",
+          "left": [],
+          "right": [
+            {
+              "side": "right",
+              "page": 4,
+              "text": "A written incident report must be submitted within 14 days.",
+              "rawRange": [
+                162,
+                221
+              ],
+              "bounds": [
+                72,
+                330.254,
+                387.072,
+                342.476
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "insert",
+              "text": "A written incident report must be submitted within 14 days.",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 4,
+                  "text": "A written incident report must be submitted within 14 days.",
+                  "rawRange": [
+                    162,
+                    221
+                  ],
+                  "bounds": [
+                    72,
+                    330.254,
+                    387.072,
+                    342.476
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Removed",
+          "oldText": "A duplicate paper log must be retained at the depot.",
+          "newText": "",
+          "facts": [],
+          "correspondence": "unmatched",
+          "hasTextChange": true,
+          "method": "unmatched",
+          "left": [
+            {
+              "side": "left",
+              "page": 5,
+              "text": "A duplicate paper log must be retained at the depot.",
+              "rawRange": [
+                157,
+                209
+              ],
+              "bounds": [
+                72,
+                330.254,
+                349.445,
+                342.476
+              ]
+            }
+          ],
+          "right": [],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "delete",
+              "text": "A duplicate paper log must be retained at the depot.",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 5,
+                  "text": "A duplicate paper log must be retained at the depot.",
+                  "rawRange": [
+                    157,
+                    209
+                  ],
+                  "bounds": [
+                    72,
+                    330.254,
+                    349.445,
+                    342.476
+                  ]
+                }
+              ],
+              "right": []
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "USD 250,000",
+          "newText": "USD 500,000",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "source-column-text",
+          "left": [
+            {
+              "side": "left",
+              "page": 6,
+              "text": "USD 250,000",
+              "rawRange": [
+                136,
+                147
+              ],
+              "bounds": [
+                365,
+                315.254,
+                434.193,
+                327.476
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 6,
+              "text": "USD 500,000",
+              "rawRange": [
+                136,
+                147
+              ],
+              "bounds": [
+                365,
+                315.254,
+                434.193,
+                327.476
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "USD ",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 6,
+                  "text": "USD ",
+                  "rawRange": [
+                    136,
+                    140
+                  ],
+                  "bounds": [
+                    365,
+                    315.254,
+                    434.193,
+                    327.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 6,
+                  "text": "USD ",
+                  "rawRange": [
+                    136,
+                    140
+                  ],
+                  "bounds": [
+                    365,
+                    315.254,
+                    434.193,
+                    327.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "delete",
+              "text": "25",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 6,
+                  "text": "25",
+                  "rawRange": [
+                    140,
+                    142
+                  ],
+                  "bounds": [
+                    365,
+                    315.254,
+                    434.193,
+                    327.476
+                  ]
+                }
+              ],
+              "right": []
+            },
+            {
+              "kind": "insert",
+              "text": "50",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 6,
+                  "text": "50",
+                  "rawRange": [
+                    140,
+                    142
+                  ],
+                  "bounds": [
+                    365,
+                    315.254,
+                    434.193,
+                    327.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "0,000",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 6,
+                  "text": "0,000",
+                  "rawRange": [
+                    142,
+                    147
+                  ],
+                  "bounds": [
+                    365,
+                    315.254,
+                    434.193,
+                    327.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 6,
+                  "text": "0,000",
+                  "rawRange": [
+                    142,
+                    147
+                  ],
+                  "bounds": [
+                    365,
+                    315.254,
+                    434.193,
+                    327.476
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Replaced",
+          "oldText": "USD 500,000",
+          "newText": "USD 250,000",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "source-column-text",
+          "left": [
+            {
+              "side": "left",
+              "page": 6,
+              "text": "USD 500,000",
+              "rawRange": [
+                159,
+                170
+              ],
+              "bounds": [
+                365,
+                355.254,
+                434.193,
+                367.476
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 6,
+              "text": "USD 250,000",
+              "rawRange": [
+                159,
+                170
+              ],
+              "bounds": [
+                365,
+                355.254,
+                434.193,
+                367.476
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "USD ",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 6,
+                  "text": "USD ",
+                  "rawRange": [
+                    159,
+                    163
+                  ],
+                  "bounds": [
+                    365,
+                    355.254,
+                    434.193,
+                    367.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 6,
+                  "text": "USD ",
+                  "rawRange": [
+                    159,
+                    163
+                  ],
+                  "bounds": [
+                    365,
+                    355.254,
+                    434.193,
+                    367.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "delete",
+              "text": "50",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 6,
+                  "text": "50",
+                  "rawRange": [
+                    163,
+                    165
+                  ],
+                  "bounds": [
+                    365,
+                    355.254,
+                    434.193,
+                    367.476
+                  ]
+                }
+              ],
+              "right": []
+            },
+            {
+              "kind": "insert",
+              "text": "25",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 6,
+                  "text": "25",
+                  "rawRange": [
+                    163,
+                    165
+                  ],
+                  "bounds": [
+                    365,
+                    355.254,
+                    434.193,
+                    367.476
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "equal",
+              "text": "0,000",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 6,
+                  "text": "0,000",
+                  "rawRange": [
+                    165,
+                    170
+                  ],
+                  "bounds": [
+                    365,
+                    355.254,
+                    434.193,
+                    367.476
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 6,
+                  "text": "0,000",
+                  "rawRange": [
+                    165,
+                    170
+                  ],
+                  "bounds": [
+                    365,
+                    355.254,
+                    434.193,
+                    367.476
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "unresolved": [],
+      "coverage": [
+        {
+          "side": "left",
+          "page": 1,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "left",
+          "page": 2,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "left",
+          "page": 3,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "left",
+          "page": 4,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "left",
+          "page": 5,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "left",
+          "page": 6,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "right",
+          "page": 1,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "right",
+          "page": 2,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "right",
+          "page": 3,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "right",
+          "page": 4,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "right",
+          "page": 5,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        },
+        {
+          "side": "right",
+          "page": 6,
+          "reason": "unverified_image_text_region",
+          "region": [
+            438,
+            44,
+            486,
+            68
+          ]
+        }
+      ],
+      "alignment": [
+        {
+          "leftPage": 0,
+          "leftY": 40,
+          "rightPage": 0,
+          "rightY": 40
+        },
+        {
+          "leftPage": 0,
+          "leftY": 81,
+          "rightPage": 0,
+          "rightY": 81
+        },
+        {
+          "leftPage": 0,
+          "leftY": 123,
+          "rightPage": 0,
+          "rightY": 123
+        },
+        {
+          "leftPage": 0,
+          "leftY": 123,
+          "rightPage": 0,
+          "rightY": 123
+        },
+        {
+          "leftPage": 0,
+          "leftY": 175,
+          "rightPage": 0,
+          "rightY": 175
+        },
+        {
+          "leftPage": 0,
+          "leftY": 235,
+          "rightPage": 0,
+          "rightY": 235
+        },
+        {
+          "leftPage": 0,
+          "leftY": 385,
+          "rightPage": 0,
+          "rightY": 385
+        },
+        {
+          "leftPage": 0,
+          "leftY": 781.89,
+          "rightPage": 0,
+          "rightY": 781.89
+        },
+        {
+          "leftPage": 0,
+          "leftY": 804.89,
+          "rightPage": 0,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 1,
+          "leftY": 40,
+          "rightPage": 1,
+          "rightY": 40
+        },
+        {
+          "leftPage": 1,
+          "leftY": 81,
+          "rightPage": 1,
+          "rightY": 81
+        },
+        {
+          "leftPage": 1,
+          "leftY": 123,
+          "rightPage": 1,
+          "rightY": 123
+        },
+        {
+          "leftPage": 1,
+          "leftY": 123,
+          "rightPage": 1,
+          "rightY": 123
+        },
+        {
+          "leftPage": 1,
+          "leftY": 175,
+          "rightPage": 1,
+          "rightY": 175
+        },
+        {
+          "leftPage": 1,
+          "leftY": 235,
+          "rightPage": 1,
+          "rightY": 235
+        },
+        {
+          "leftPage": 1,
+          "leftY": 385,
+          "rightPage": 1,
+          "rightY": 385
+        },
+        {
+          "leftPage": 1,
+          "leftY": 781.89,
+          "rightPage": 1,
+          "rightY": 781.89
+        },
+        {
+          "leftPage": 1,
+          "leftY": 804.89,
+          "rightPage": 1,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 2,
+          "leftY": 40,
+          "rightPage": 2,
+          "rightY": 40
+        },
+        {
+          "leftPage": 2,
+          "leftY": 81,
+          "rightPage": 2,
+          "rightY": 81
+        },
+        {
+          "leftPage": 2,
+          "leftY": 123,
+          "rightPage": 2,
+          "rightY": 123
+        },
+        {
+          "leftPage": 2,
+          "leftY": 123,
+          "rightPage": 2,
+          "rightY": 123
+        },
+        {
+          "leftPage": 2,
+          "leftY": 175,
+          "rightPage": 2,
+          "rightY": 175
+        },
+        {
+          "leftPage": 2,
+          "leftY": 235,
+          "rightPage": 2,
+          "rightY": 235
+        },
+        {
+          "leftPage": 2,
+          "leftY": 340,
+          "rightPage": 2,
+          "rightY": 340
+        },
+        {
+          "leftPage": 2,
+          "leftY": 400,
+          "rightPage": 2,
+          "rightY": 400
+        },
+        {
+          "leftPage": 2,
+          "leftY": 781.89,
+          "rightPage": 2,
+          "rightY": 781.89
+        },
+        {
+          "leftPage": 2,
+          "leftY": 804.89,
+          "rightPage": 2,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 3,
+          "leftY": 40,
+          "rightPage": 3,
+          "rightY": 40
+        },
+        {
+          "leftPage": 3,
+          "leftY": 81,
+          "rightPage": 3,
+          "rightY": 81
+        },
+        {
+          "leftPage": 3,
+          "leftY": 123,
+          "rightPage": 3,
+          "rightY": 123
+        },
+        {
+          "leftPage": 3,
+          "leftY": 123,
+          "rightPage": 3,
+          "rightY": 123
+        },
+        {
+          "leftPage": 3,
+          "leftY": 175,
+          "rightPage": 3,
+          "rightY": 175
+        },
+        {
+          "leftPage": 3,
+          "leftY": 235,
+          "rightPage": 3,
+          "rightY": 235
+        },
+        {
+          "leftPage": 3,
+          "leftY": 280,
+          "rightPage": 3,
+          "rightY": 280
+        },
+        {
+          "leftPage": 3,
+          "leftY": 400,
+          "rightPage": 3,
+          "rightY": 400
+        },
+        {
+          "leftPage": 3,
+          "leftY": 781.89,
+          "rightPage": 3,
+          "rightY": 465
+        },
+        {
+          "leftPage": 3,
+          "leftY": 804.89,
+          "rightPage": 3,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 4,
+          "leftY": 40,
+          "rightPage": 4,
+          "rightY": 40
+        },
+        {
+          "leftPage": 4,
+          "leftY": 81,
+          "rightPage": 4,
+          "rightY": 81
+        },
+        {
+          "leftPage": 4,
+          "leftY": 123,
+          "rightPage": 4,
+          "rightY": 123
+        },
+        {
+          "leftPage": 4,
+          "leftY": 123,
+          "rightPage": 4,
+          "rightY": 123
+        },
+        {
+          "leftPage": 4,
+          "leftY": 175,
+          "rightPage": 4,
+          "rightY": 175
+        },
+        {
+          "leftPage": 4,
+          "leftY": 235,
+          "rightPage": 4,
+          "rightY": 235
+        },
+        {
+          "leftPage": 4,
+          "leftY": 280,
+          "rightPage": 4,
+          "rightY": 280
+        },
+        {
+          "leftPage": 4,
+          "leftY": 400,
+          "rightPage": 4,
+          "rightY": 400
+        },
+        {
+          "leftPage": 4,
+          "leftY": 450,
+          "rightPage": 4,
+          "rightY": 450
+        },
+        {
+          "leftPage": 4,
+          "leftY": 781.89,
+          "rightPage": 4,
+          "rightY": 781.89
+        },
+        {
+          "leftPage": 4,
+          "leftY": 804.89,
+          "rightPage": 4,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 5,
+          "leftY": 40,
+          "rightPage": 5,
+          "rightY": 40
+        },
+        {
+          "leftPage": 5,
+          "leftY": 81,
+          "rightPage": 5,
+          "rightY": 81
+        },
+        {
+          "leftPage": 5,
+          "leftY": 123,
+          "rightPage": 5,
+          "rightY": 123
+        },
+        {
+          "leftPage": 5,
+          "leftY": 123,
+          "rightPage": 5,
+          "rightY": 123
+        },
+        {
+          "leftPage": 5,
+          "leftY": 175,
+          "rightPage": 5,
+          "rightY": 175
+        },
+        {
+          "leftPage": 5,
+          "leftY": 235,
+          "rightPage": 5,
+          "rightY": 235
+        },
+        {
+          "leftPage": 5,
+          "leftY": 285,
+          "rightPage": 5,
+          "rightY": 285
+        },
+        {
+          "leftPage": 5,
+          "leftY": 425,
+          "rightPage": 5,
+          "rightY": 425
+        },
+        {
+          "leftPage": 5,
+          "leftY": 781.89,
+          "rightPage": 5,
+          "rightY": 781.89
+        },
+        {
+          "leftPage": 5,
+          "leftY": 804.89,
+          "rightPage": 5,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 0,
+          "leftY": 280,
+          "rightPage": 0,
+          "rightY": 280
+        },
+        {
+          "leftPage": 1,
+          "leftY": 280,
+          "rightPage": 1,
+          "rightY": 280
+        },
+        {
+          "leftPage": 5,
+          "leftY": 325,
+          "rightPage": 5,
+          "rightY": 325
+        },
+        {
+          "leftPage": 5,
+          "leftY": 365,
+          "rightPage": 5,
+          "rightY": 365
+        },
+        {
+          "leftPage": 0,
+          "leftY": 325,
+          "rightPage": 0,
+          "rightY": 325
+        },
+        {
+          "leftPage": 1,
+          "leftY": 325,
+          "rightPage": 1,
+          "rightY": 325
+        },
+        {
+          "leftPage": 2,
+          "leftY": 280,
+          "rightPage": 2,
+          "rightY": 280
+        }
+      ]
+    },
+    {
+      "caseId": "e-header-digit",
+      "mode": "baseline-vs-revised",
+      "selfChecks": null,
+      "uiReviewItemCount": "NOT_EVALUATED",
+      "inputs": [
+        {
+          "side": "baseline",
+          "extractionMs": 7.776582999999846,
+          "file": "e-header-digit/baseline.pdf",
+          "sha256": "9af0f0a7c6cf60571db97bf14f351a0674c92695d6b5991aa87be59014d1896f",
+          "pages": 1,
+          "rawScalarCount": 168,
+          "extractor": {
+            "name": "PDF.js",
+            "version": "pdfjs/6.4.299+strict-streams.1",
+            "adapterVersion": "pdfjs-adapter/3",
+            "options": {
+              "disableNormalization": true,
+              "includeMarkedContent": false,
+              "geometry": "engine_run; browser text_layer_range",
+              "stopAtErrors": true,
+              "streamFailurePolicy": "throw-invalid-stream/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [
+            {
+              "page": 1,
+              "lineId": "p0:l4",
+              "text": " ",
+              "baseline": [
+                134.45,
+                123
+              ],
+              "chars": [
+                {
+                  "id": "9af0f0a7c6cf60571db97bf14f351a0674c92695d6b5991aa87be59014d1896f:p0:i7:s0",
+                  "text": " ",
+                  "rawRange": [
+                    68,
+                    69
+                  ],
+                  "origin": [
+                    134.45,
+                    123
+                  ],
+                  "quad": [
+                    134.45,
+                    114.646,
+                    505,
+                    114.646,
+                    134.45,
+                    125.123,
+                    505,
+                    125.123
+                  ],
+                  "size": 9,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "9af0f0a7c6cf60571db97bf14f351a0674c92695d6b5991aa87be59014d1896f:p0:i7",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "9af0f0a7c6cf60571db97bf14f351a0674c92695d6b5991aa87be59014d1896f:p0:i7",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "boundaryWhitespaceSources": []
+        },
+        {
+          "side": "revised",
+          "extractionMs": 7.525000000000091,
+          "file": "e-header-digit/revised.pdf",
+          "sha256": "3fd2a12d837bc2b7112eeea12b53376484ab18d2712b7e66c9bf3b790eb7edfc",
+          "pages": 1,
+          "rawScalarCount": 168,
+          "extractor": {
+            "name": "PDF.js",
+            "version": "pdfjs/6.4.299+strict-streams.1",
+            "adapterVersion": "pdfjs-adapter/3",
+            "options": {
+              "disableNormalization": true,
+              "includeMarkedContent": false,
+              "geometry": "engine_run; browser text_layer_range",
+              "stopAtErrors": true,
+              "streamFailurePolicy": "throw-invalid-stream/1"
+            }
+          },
+          "whitespaceOnlyExtractedLines": [
+            {
+              "page": 1,
+              "lineId": "p0:l4",
+              "text": " ",
+              "baseline": [
+                134.45,
+                123
+              ],
+              "chars": [
+                {
+                  "id": "3fd2a12d837bc2b7112eeea12b53376484ab18d2712b7e66c9bf3b790eb7edfc:p0:i7:s0",
+                  "text": " ",
+                  "rawRange": [
+                    68,
+                    69
+                  ],
+                  "origin": [
+                    134.45,
+                    123
+                  ],
+                  "quad": [
+                    134.45,
+                    114.646,
+                    505,
+                    114.646,
+                    134.45,
+                    125.123,
+                    505,
+                    125.123
+                  ],
+                  "size": 9,
+                  "style": "[\"sans-serif\",0.92822265625,-0.23583984375]",
+                  "provenance": "inferred",
+                  "precision": "run",
+                  "sharedGeometry": "3fd2a12d837bc2b7112eeea12b53376484ab18d2712b7e66c9bf3b790eb7edfc:p0:i7",
+                  "geometryMethod": "engine_run",
+                  "sourceRef": {
+                    "itemId": "3fd2a12d837bc2b7112eeea12b53376484ab18d2712b7e66c9bf3b790eb7edfc:p0:i7",
+                    "scalarRange": [
+                      0,
+                      1
+                    ],
+                    "utf16Range": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "boundaryWhitespaceSources": []
+        }
+      ],
+      "coreVersion": "policy-compare-rust/0.2.1+english-generic.1",
+      "configDigest": "c945bccb69368545947971a7b95513ba4d2965b314fe4e35943b0ce1e3a4ecd5",
+      "documentHashes": [
+        "9af0f0a7c6cf60571db97bf14f351a0674c92695d6b5991aa87be59014d1896f",
+        "3fd2a12d837bc2b7112eeea12b53376484ab18d2712b7e66c9bf3b790eb7edfc"
+      ],
+      "extractionSnapshotHashes": [
+        "59e943a3d9d96dda6036a7fbe7cd8e99b320f3650e5361efdff951f8a144fc51",
+        "493d36ec86a74691fe087064864c48db3e6822852f7d6a8eaee084258110ffc5"
+      ],
+      "status": "complete_for_scope",
+      "stats": {
+        "leftScalars": 168,
+        "rightScalars": 168,
+        "candidates": 2,
+        "tokenProducts": 10,
+        "differenceCount": 1,
+        "occurrenceCount": 1
+      },
+      "compareMs": 11.80904200000009,
+      "totalMs": 27.61087499999985,
+      "sourceChecks": {
+        "status": "PASS",
+        "verifiedSourceLocations": 6,
+        "scope": "References resolve to extracted characters; this does not establish correct correspondence."
+      },
+      "repairAcceptance": "NOT_EVALUATED",
+      "semanticsSHA256": "2649dc6f2fdf992c9740ff2b36fc666bdf2265e66adfe85fbb155465ff23a830",
+      "differences": [
+        {
+          "kind": "Replaced",
+          "oldText": "DOC-0042",
+          "newText": "DOC-0043",
+          "facts": [],
+          "correspondence": "established",
+          "hasTextChange": true,
+          "method": "local-source-token-correspondence",
+          "left": [
+            {
+              "side": "left",
+              "page": 1,
+              "text": "DOC-0042",
+              "rawRange": [
+                60,
+                68
+              ],
+              "bounds": [
+                88,
+                114.646,
+                134.45,
+                125.123
+              ]
+            }
+          ],
+          "right": [
+            {
+              "side": "right",
+              "page": 1,
+              "text": "DOC-0043",
+              "rawRange": [
+                60,
+                68
+              ],
+              "bounds": [
+                88,
+                114.646,
+                134.45,
+                125.123
+              ]
+            }
+          ],
+          "repeat": null,
+          "occurrenceCount": 0,
+          "textOps": [
+            {
+              "kind": "equal",
+              "text": "DOC-004",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "DOC-004",
+                  "rawRange": [
+                    60,
+                    67
+                  ],
+                  "bounds": [
+                    88,
+                    114.646,
+                    134.45,
+                    125.123
+                  ]
+                }
+              ],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "DOC-004",
+                  "rawRange": [
+                    60,
+                    67
+                  ],
+                  "bounds": [
+                    88,
+                    114.646,
+                    134.45,
+                    125.123
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "delete",
+              "text": "2",
+              "left": [
+                {
+                  "side": "left",
+                  "page": 1,
+                  "text": "2",
+                  "rawRange": [
+                    67,
+                    68
+                  ],
+                  "bounds": [
+                    88,
+                    114.646,
+                    134.45,
+                    125.123
+                  ]
+                }
+              ],
+              "right": []
+            },
+            {
+              "kind": "insert",
+              "text": "3",
+              "left": [],
+              "right": [
+                {
+                  "side": "right",
+                  "page": 1,
+                  "text": "3",
+                  "rawRange": [
+                    67,
+                    68
+                  ],
+                  "bounds": [
+                    88,
+                    114.646,
+                    134.45,
+                    125.123
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "unresolved": [],
+      "coverage": [],
+      "alignment": [
+        {
+          "leftPage": 0,
+          "leftY": 40,
+          "rightPage": 0,
+          "rightY": 40
+        },
+        {
+          "leftPage": 0,
+          "leftY": 81,
+          "rightPage": 0,
+          "rightY": 81
+        },
+        {
+          "leftPage": 0,
+          "leftY": 175,
+          "rightPage": 0,
+          "rightY": 175
+        },
+        {
+          "leftPage": 0,
+          "leftY": 235,
+          "rightPage": 0,
+          "rightY": 235
+        },
+        {
+          "leftPage": 0,
+          "leftY": 280,
+          "rightPage": 0,
+          "rightY": 280
+        },
+        {
+          "leftPage": 0,
+          "leftY": 804.89,
+          "rightPage": 0,
+          "rightY": 804.89
+        },
+        {
+          "leftPage": 0,
+          "leftY": 123,
+          "rightPage": 0,
+          "rightY": 123
+        },
+        {
+          "leftPage": 0,
+          "leftY": 123,
+          "rightPage": 0,
+          "rightY": 123
+        }
+      ]
+    }
+  ]
+}

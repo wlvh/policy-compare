@@ -68,6 +68,7 @@ pub struct Character {
 #[serde(rename_all = "camelCase")]
 pub struct Line {
     pub id: String,
+    pub block_id: Option<String>,
     pub char_ids: Vec<String>,
     pub direction: [f64; 2],
     pub writing_mode: String,

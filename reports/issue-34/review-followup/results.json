@@ -1,0 +1,1053 @@
+{
+  "schema": 1,
+  "cores": {
+    "issue34Base": "fa9efe62ac64c3e2ccb16bfebe9098ad1808efcb032f796048e9d5b79afd8ea7",
+    "reviewed": "66a6ebb0b88064b156d44abf30ed2125206c31601c229938d654e2d08bb72c97",
+    "fixed": "ccc9722d24318969f413b648cc0d1bf5006db721215a3a7f254aeb60a959471d"
+  },
+  "reflow": [
+    {
+      "engine": "mupdf",
+      "build": "issue34Base",
+      "pdfHashes": [
+        "2bc8d3b5bff49f10b244387aaac830f3278eb1465f2469a81f28afb3f5aeed2c",
+        "c7198c1c612b05a88f8066c4c4baa09e025a176fbe86fe78cf681ff126c72725"
+      ],
+      "sourceReferences": 8,
+      "verifiedSourceReferences": 8,
+      "namePairs": [],
+      "candidateGroups": [],
+      "alignment": [
+        {
+          "leftPage": 0,
+          "leftY": 140,
+          "rightPage": 0,
+          "rightY": 140
+        },
+        {
+          "leftPage": 0,
+          "leftY": 370,
+          "rightPage": 0,
+          "rightY": 370
+        }
+      ]
+    },
+    {
+      "engine": "mupdf",
+      "build": "reviewed",
+      "pdfHashes": [
+        "2bc8d3b5bff49f10b244387aaac830f3278eb1465f2469a81f28afb3f5aeed2c",
+        "c7198c1c612b05a88f8066c4c4baa09e025a176fbe86fe78cf681ff126c72725"
+      ],
+      "sourceReferences": 20,
+      "verifiedSourceReferences": 20,
+      "namePairs": [
+        {
+          "correspondence": "established",
+          "leftTop": 129.25,
+          "rightTop": 129.25
+        },
+        {
+          "correspondence": "established",
+          "leftTop": 359.25,
+          "rightTop": 359.25
+        }
+      ],
+      "candidateGroups": [],
+      "alignment": [
+        {
+          "leftPage": 0,
+          "leftY": 140,
+          "rightPage": 0,
+          "rightY": 140
+        },
+        {
+          "leftPage": 0,
+          "leftY": 370,
+          "rightPage": 0,
+          "rightY": 370
+        }
+      ]
+    },
+    {
+      "engine": "mupdf",
+      "build": "fixed",
+      "pdfHashes": [
+        "2bc8d3b5bff49f10b244387aaac830f3278eb1465f2469a81f28afb3f5aeed2c",
+        "c7198c1c612b05a88f8066c4c4baa09e025a176fbe86fe78cf681ff126c72725"
+      ],
+      "sourceReferences": 10,
+      "verifiedSourceReferences": 10,
+      "namePairs": [],
+      "candidateGroups": [
+        {
+          "reason": "ambiguous_match",
+          "left": [
+            "Harbor Example Insurance Ltd",
+            "Harbor Example Insurance Ltd"
+          ],
+          "right": [
+            "Harbor Example",
+            "Insurance Ltd",
+            "Harbor Example",
+            "Insurance Ltd"
+          ]
+        }
+      ],
+      "alignment": [
+        {
+          "leftPage": 0,
+          "leftY": 90,
+          "rightPage": 0,
+          "rightY": 320
+        }
+      ]
+    },
+    {
+      "engine": "pdfjs",
+      "build": "issue34Base",
+      "pdfHashes": [
+        "2bc8d3b5bff49f10b244387aaac830f3278eb1465f2469a81f28afb3f5aeed2c",
+        "c7198c1c612b05a88f8066c4c4baa09e025a176fbe86fe78cf681ff126c72725"
+      ],
+      "sourceReferences": 8,
+      "verifiedSourceReferences": 8,
+      "namePairs": [],
+      "candidateGroups": [],
+      "alignment": [
+        {
+          "leftPage": 0,
+          "leftY": 140,
+          "rightPage": 0,
+          "rightY": 140
+        },
+        {
+          "leftPage": 0,
+          "leftY": 370,
+          "rightPage": 0,
+          "rightY": 370
+        }
+      ]
+    },
+    {
+      "engine": "pdfjs",
+      "build": "reviewed",
+      "pdfHashes": [
+        "2bc8d3b5bff49f10b244387aaac830f3278eb1465f2469a81f28afb3f5aeed2c",
+        "c7198c1c612b05a88f8066c4c4baa09e025a176fbe86fe78cf681ff126c72725"
+      ],
+      "sourceReferences": 20,
+      "verifiedSourceReferences": 20,
+      "namePairs": [
+        {
+          "correspondence": "established",
+          "leftTop": 130.947,
+          "rightTop": 130.947
+        },
+        {
+          "correspondence": "established",
+          "leftTop": 360.947,
+          "rightTop": 360.947
+        }
+      ],
+      "candidateGroups": [],
+      "alignment": [
+        {
+          "leftPage": 0,
+          "leftY": 140,
+          "rightPage": 0,
+          "rightY": 140
+        },
+        {
+          "leftPage": 0,
+          "leftY": 370,
+          "rightPage": 0,
+          "rightY": 370
+        }
+      ]
+    },
+    {
+      "engine": "pdfjs",
+      "build": "fixed",
+      "pdfHashes": [
+        "2bc8d3b5bff49f10b244387aaac830f3278eb1465f2469a81f28afb3f5aeed2c",
+        "c7198c1c612b05a88f8066c4c4baa09e025a176fbe86fe78cf681ff126c72725"
+      ],
+      "sourceReferences": 10,
+      "verifiedSourceReferences": 10,
+      "namePairs": [],
+      "candidateGroups": [
+        {
+          "reason": "ambiguous_match",
+          "left": [
+            "Harbor Example Insurance Ltd",
+            "Harbor Example Insurance Ltd"
+          ],
+          "right": [
+            "Harbor Example",
+            "Insurance Ltd",
+            "Harbor Example",
+            "Insurance Ltd"
+          ]
+        }
+      ],
+      "alignment": [
+        {
+          "leftPage": 0,
+          "leftY": 90,
+          "rightPage": 0,
+          "rightY": 320
+        }
+      ]
+    }
+  ],
+  "budget": [
+    {
+      "build": "issue34Base",
+      "limits": {
+        "candidates": 20000,
+        "tokenProducts": 100
+      },
+      "candidates": 2,
+      "tokenProducts": 97,
+      "completedLocal": 0,
+      "unfinished": [
+        {
+          "left": [
+            "Harbor Example Insurance Ltd",
+            "South contract lists former rules about every local worker",
+            "Harbor Example Insurance Ltd"
+          ],
+          "right": [
+            "Harbor Example Insurance Ltd",
+            "South contract lists modern rules about every local worker",
+            "Harbor Example Insurance Ltd"
+          ]
+        }
+      ]
+    },
+    {
+      "build": "issue34Base",
+      "limits": {
+        "candidates": 1,
+        "tokenProducts": 10000
+      },
+      "candidates": 1,
+      "tokenProducts": 81,
+      "completedLocal": 0,
+      "unfinished": [
+        {
+          "left": [
+            "Harbor Example Insurance Ltd",
+            "South contract lists former rules about every local worker",
+            "Harbor Example Insurance Ltd"
+          ],
+          "right": [
+            "Harbor Example Insurance Ltd",
+            "South contract lists modern rules about every local worker",
+            "Harbor Example Insurance Ltd"
+          ]
+        }
+      ]
+    },
+    {
+      "build": "issue34Base",
+      "limits": {
+        "candidates": 20000,
+        "tokenProducts": 100000000
+      },
+      "candidates": 6,
+      "tokenProducts": 226,
+      "completedLocal": 0,
+      "unfinished": []
+    },
+    {
+      "build": "reviewed",
+      "limits": {
+        "candidates": 20000,
+        "tokenProducts": 100
+      },
+      "candidates": 4,
+      "tokenProducts": 64,
+      "completedLocal": 2,
+      "unfinished": []
+    },
+    {
+      "build": "reviewed",
+      "limits": {
+        "candidates": 1,
+        "tokenProducts": 10000
+      },
+      "candidates": 1,
+      "tokenProducts": 16,
+      "completedLocal": 2,
+      "unfinished": [
+        {
+          "left": [
+            "Harbor Example Insurance Ltd",
+            "Harbor Example Insurance Ltd"
+          ],
+          "right": [
+            "Harbor Example Insurance Ltd",
+            "Harbor Example Insurance Ltd"
+          ]
+        }
+      ]
+    },
+    {
+      "build": "reviewed",
+      "limits": {
+        "candidates": 20000,
+        "tokenProducts": 100000000
+      },
+      "candidates": 4,
+      "tokenProducts": 64,
+      "completedLocal": 2,
+      "unfinished": []
+    },
+    {
+      "build": "fixed",
+      "limits": {
+        "candidates": 20000,
+        "tokenProducts": 100
+      },
+      "candidates": 2,
+      "tokenProducts": 97,
+      "completedLocal": 1,
+      "unfinished": [
+        {
+          "left": [
+            "Harbor Example Insurance Ltd",
+            "South contract lists former rules about every local worker",
+            "Harbor Example Insurance Ltd"
+          ],
+          "right": [
+            "Harbor Example Insurance Ltd",
+            "South contract lists modern rules about every local worker",
+            "Harbor Example Insurance Ltd"
+          ]
+        }
+      ]
+    },
+    {
+      "build": "fixed",
+      "limits": {
+        "candidates": 1,
+        "tokenProducts": 10000
+      },
+      "candidates": 1,
+      "tokenProducts": 81,
+      "completedLocal": 1,
+      "unfinished": [
+        {
+          "left": [
+            "Harbor Example Insurance Ltd",
+            "South contract lists former rules about every local worker",
+            "Harbor Example Insurance Ltd"
+          ],
+          "right": [
+            "Harbor Example Insurance Ltd",
+            "South contract lists modern rules about every local worker",
+            "Harbor Example Insurance Ltd"
+          ]
+        }
+      ]
+    },
+    {
+      "build": "fixed",
+      "limits": {
+        "candidates": 20000,
+        "tokenProducts": 100000000
+      },
+      "candidates": 6,
+      "tokenProducts": 226,
+      "completedLocal": 2,
+      "unfinished": []
+    }
+  ],
+  "coarseWhitespace": {
+    "inputType": "synthetic extracted text, actual core and React component",
+    "oldScalars": 14020,
+    "newScalars": 14022,
+    "coreReason": [
+      "word_diff_budget"
+    ],
+    "bothFullTexts": true,
+    "unicodeEscapeForBody": false,
+    "summary": "Word-level detail incomplete. Both full texts are retained; highlighting is coarse. Check the complete passages.",
+    "rendered": {
+      "reviewed": {
+        "summaryLength": 148095,
+        "normalTextEncoded": true,
+        "bothFullTexts": false,
+        "coarse": false
+      },
+      "fixed": {
+        "summaryLength": 112,
+        "normalTextEncoded": false,
+        "bothFullTexts": true,
+        "coarse": true
+      }
+    }
+  },
+  "editSources": [
+    {
+      "engine": "mupdf",
+      "borrowedFromPage2": false,
+      "sourceReferences": 75,
+      "verifiedSourceReferences": 75,
+      "textReconstruction": true,
+      "failed": [],
+      "notEvaluated": []
+    },
+    {
+      "engine": "mupdf",
+      "borrowedFromPage2": true,
+      "sourceReferences": 75,
+      "verifiedSourceReferences": 75,
+      "textReconstruction": true,
+      "failed": [
+        "edit highlights belong to their own source characters",
+        "D-E07"
+      ],
+      "notEvaluated": []
+    },
+    {
+      "engine": "pdfjs",
+      "borrowedFromPage2": false,
+      "sourceReferences": 70,
+      "verifiedSourceReferences": 70,
+      "textReconstruction": true,
+      "failed": [],
+      "notEvaluated": [
+        "D-C03"
+      ]
+    },
+    {
+      "engine": "pdfjs",
+      "borrowedFromPage2": true,
+      "sourceReferences": 70,
+      "verifiedSourceReferences": 70,
+      "textReconstruction": true,
+      "failed": [
+        "edit highlights belong to their own source characters",
+        "D-E07"
+      ],
+      "notEvaluated": [
+        "D-C03"
+      ]
+    }
+  ],
+  "sourceRevisions": {
+    "issue34Base": "7b207bbef821ab8474ebc5b0288388d7c60739f0",
+    "reviewed": "83f8e3a3e8edf1bba2edc9ebc4cee57b7d3d43db",
+    "fixed": "dbc5a373a3c9b7e9e8271b05cfa2b6ac6392670f"
+  },
+  "fixture": {
+    "source": "Independent fictional PDFs constructed locally from the described placement reorder and line breaks.",
+    "directory": "tests/fixtures/reflow-scope",
+    "pdfSha256": {
+      "baseline.pdf": "2bc8d3b5bff49f10b244387aaac830f3278eb1465f2469a81f28afb3f5aeed2c",
+      "revised.pdf": "c7198c1c612b05a88f8066c4c4baa09e025a176fbe86fe78cf681ff126c72725"
+    }
+  },
+  "regressions": {
+    "unitAndContract": {
+      "passed": 509,
+      "files": 32
+    },
+    "nativeRustTests": 2,
+    "coreMinimumInputs": 7,
+    "coreCheckerFaultTests": 10,
+    "frozenSourceCases": 64,
+    "rootTypeScriptCheck": "PASS",
+    "engines": {
+      "mupdf": {
+        "pdfMechanisms": 13,
+        "pdfChecks": [
+          {
+            "case": "a-whitespace",
+            "comparisonFieldsSha256": "5cc9f8a16e3fc0de989e40c767b6e1bdf761457ba547a757e1ecd883754e2cc4",
+            "sameAsReviewed": true,
+            "pass": 9,
+            "notEvaluated": []
+          },
+          {
+            "case": "b-duplicate-context",
+            "comparisonFieldsSha256": "c19c59775fe9b99ce283fe697531c03e62695abbb99f9f1859be718c6d70f9f2",
+            "sameAsReviewed": true,
+            "pass": 7,
+            "notEvaluated": []
+          },
+          {
+            "case": "c-address-reflow",
+            "comparisonFieldsSha256": "2d3d78f54378832686023bf29721f7e68a07355c6c89e9f801dd5bbc08009a4b",
+            "sameAsReviewed": true,
+            "pass": 7,
+            "notEvaluated": []
+          },
+          {
+            "case": "d-review-mixed",
+            "comparisonFieldsSha256": "bdb528b4869f8e222fa99f52bd6c83ba1d78b0df05b4c3c5ea84bfb85280ffa8",
+            "sameAsReviewed": true,
+            "pass": 17,
+            "notEvaluated": []
+          },
+          {
+            "case": "e-header-digit",
+            "comparisonFieldsSha256": "9f76287015296d3a9a5e98c1890e8ade7dd4a604d4120a31da2c288ce7431aa2",
+            "sameAsReviewed": true,
+            "pass": 6,
+            "notEvaluated": []
+          }
+        ],
+        "selfComparisons": 2,
+        "strictRulePairs": 32,
+        "reviewRegressions": 10,
+        "browser": {
+          "expected": 68,
+          "skipped": 3,
+          "unexpected": 0,
+          "flaky": 0
+        },
+        "returnWorkflow": [
+          {
+            "viewport": "1280x720",
+            "state": {
+              "width": 1280,
+              "height": 720,
+              "id": "d-9cdadd0edd3da033c958",
+              "filter": "Replaced",
+              "scrollTop": 18,
+              "returnedScrollTop": 18,
+              "initialLayout": {
+                "height": [
+                  435.609375,
+                  493.609375,
+                  493.609375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "candidateLayout": {
+                "height": [
+                  334.609375,
+                  361.109375,
+                  361.109375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "coverageLayout": {
+                "height": [
+                  334.609375,
+                  361.109375,
+                  361.109375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "tableLayout": {
+                "height": [
+                  334.609375,
+                  361.109375,
+                  361.109375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "repeatLayout": {
+                "height": [
+                  334.609375,
+                  361.109375,
+                  361.109375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "restoredLayout": {
+                "height": [
+                  435.609375,
+                  493.609375,
+                  493.609375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              }
+            },
+            "screenshots": {
+              "01-default.png": {
+                "path": "screenshots/mupdf/1280x720/01-default.png",
+                "sha256": "43965aa4703775cd66e5079a974570bc699a3fd2a09172cdeb122d8358720e05"
+              },
+              "02-candidate.png": {
+                "path": "screenshots/mupdf/1280x720/02-candidate.png",
+                "sha256": "21cfd5a615a58b036f084c2dbe90b5ab61ca3f2afce1e127d7f1a885c31e6f5e"
+              },
+              "03-count.png": {
+                "path": "screenshots/mupdf/1280x720/03-count.png",
+                "sha256": "21d6652f2706df482e841a11f50dc814a5bd1448e11c3adb93e633e9bb6e33c2"
+              },
+              "04-return.png": {
+                "path": "screenshots/mupdf/1280x720/04-return.png",
+                "sha256": "5ec02ec2c96df5e30a6e2e9f007ec236ee228f95899795f314180989d77ff4b2"
+              }
+            }
+          },
+          {
+            "viewport": "1366x768",
+            "state": {
+              "width": 1366,
+              "height": 768,
+              "id": "d-9cdadd0edd3da033c958",
+              "filter": "Replaced",
+              "scrollTop": 18,
+              "returnedScrollTop": 18,
+              "initialLayout": {
+                "height": [
+                  483.609375,
+                  541.609375,
+                  541.609375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "candidateLayout": {
+                "height": [
+                  382.609375,
+                  409.109375,
+                  409.109375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "coverageLayout": {
+                "height": [
+                  382.609375,
+                  409.109375,
+                  409.109375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "tableLayout": {
+                "height": [
+                  382.609375,
+                  409.109375,
+                  409.109375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "repeatLayout": {
+                "height": [
+                  382.609375,
+                  409.109375,
+                  409.109375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "restoredLayout": {
+                "height": [
+                  483.609375,
+                  541.609375,
+                  541.609375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              }
+            },
+            "screenshots": {
+              "01-default.png": {
+                "path": "screenshots/mupdf/1366x768/01-default.png",
+                "sha256": "da746f9d06b32634a9b22d5cb084873083708ed28ca8010dce42751bdffb1d47"
+              },
+              "02-candidate.png": {
+                "path": "screenshots/mupdf/1366x768/02-candidate.png",
+                "sha256": "a41c9544230c858f4f3ebaf53fc2d0855073e67aae6c360c1da80d31d7d24dfe"
+              },
+              "03-count.png": {
+                "path": "screenshots/mupdf/1366x768/03-count.png",
+                "sha256": "d15ceb4a162fab30ff1206ebfe3f1c2d6a710a0af2eaeef82c4212a2b5070d0f"
+              },
+              "04-return.png": {
+                "path": "screenshots/mupdf/1366x768/04-return.png",
+                "sha256": "287218be98bde077bcf179e7a13514143606318026c0e054b8ca118fd6aaf190"
+              }
+            }
+          }
+        ],
+        "linuxContainer": {
+          "status": "PASS",
+          "platform": "linux/arm64",
+          "revision": "dbc5a373a3c9b7e9e8271b05cfa2b6ac6392670f",
+          "imageId": "sha256:31562d55ae7a524da4e89580bf3513aaa960b2bfdee50cac9d91671e5b1f65d1",
+          "manifestSha256": "737e59814403753083ec0520ac1c7fa26939779014186b57fc481677fb3bd047",
+          "browser": {
+            "expected": 51,
+            "skipped": 4,
+            "unexpected": 0,
+            "flaky": 0
+          }
+        }
+      },
+      "pdfjs": {
+        "pdfMechanisms": 11,
+        "pdfChecks": [
+          {
+            "case": "a-whitespace",
+            "comparisonFieldsSha256": "8be3fc8b9dea586b6a4011f0a3b9d2567373e633742d6683efbfa5905ee95283",
+            "sameAsReviewed": true,
+            "pass": 7,
+            "notEvaluated": [
+              "A-F01",
+              "A-F02"
+            ]
+          },
+          {
+            "case": "b-duplicate-context",
+            "comparisonFieldsSha256": "cf6c4082e48cbb3320ebb7f8798b8f7615868046093ed69de66284a715ca6035",
+            "sameAsReviewed": true,
+            "pass": 7,
+            "notEvaluated": []
+          },
+          {
+            "case": "c-address-reflow",
+            "comparisonFieldsSha256": "fddd111b6fe074f06884a8a518a543b3e45533b4e5ade293797709b79ca0550b",
+            "sameAsReviewed": true,
+            "pass": 7,
+            "notEvaluated": []
+          },
+          {
+            "case": "d-review-mixed",
+            "comparisonFieldsSha256": "8c08fe8fef95cb7a08bb909221f2c15889aedd106c7dbd45784b3d6114539c93",
+            "sameAsReviewed": true,
+            "pass": 16,
+            "notEvaluated": [
+              "D-C03"
+            ]
+          },
+          {
+            "case": "e-header-digit",
+            "comparisonFieldsSha256": "2649dc6f2fdf992c9740ff2b36fc666bdf2265e66adfe85fbb155465ff23a830",
+            "sameAsReviewed": true,
+            "pass": 6,
+            "notEvaluated": []
+          }
+        ],
+        "selfComparisons": 2,
+        "strictRulePairs": 32,
+        "reviewRegressions": 10,
+        "browser": {
+          "expected": 67,
+          "skipped": 4,
+          "unexpected": 0,
+          "flaky": 0
+        },
+        "returnWorkflow": [
+          {
+            "viewport": "1280x720",
+            "state": {
+              "width": 1280,
+              "height": 720,
+              "id": "d-418e71584aadc02a5fcf",
+              "filter": "Replaced",
+              "scrollTop": 18,
+              "returnedScrollTop": 18,
+              "initialLayout": {
+                "height": [
+                  435.609375,
+                  493.609375,
+                  493.609375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "candidateLayout": {
+                "height": [
+                  334.609375,
+                  361.109375,
+                  361.109375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "coverageLayout": {
+                "height": [
+                  334.609375,
+                  361.109375,
+                  361.109375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "tableLayout": {
+                "height": [
+                  334.609375,
+                  361.109375,
+                  361.109375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "repeatLayout": {
+                "height": [
+                  334.609375,
+                  361.109375,
+                  361.109375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "restoredLayout": {
+                "height": [
+                  435.609375,
+                  493.609375,
+                  493.609375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              }
+            },
+            "screenshots": {
+              "01-default.png": {
+                "path": "screenshots/pdfjs/1280x720/01-default.png",
+                "sha256": "5df740cfc691130e34baa2f00eba6abb7efa629aaa2ebc036982abd669b8d483"
+              },
+              "02-candidate.png": {
+                "path": "review-followup/screenshots/pdfjs/1280x720/02-candidate.png",
+                "sha256": "c9c508fb3f833f47e02520de19c24e3c8e0c93e4570db26efcb0925371484483"
+              },
+              "03-count.png": {
+                "path": "review-followup/screenshots/pdfjs/1280x720/03-count.png",
+                "sha256": "bc2eca2eaec1e681ddc7f58d1e94be33e4b03d606caf2dcf7df68957f036a994"
+              },
+              "04-return.png": {
+                "path": "screenshots/pdfjs/1280x720/04-return.png",
+                "sha256": "a020536c7e1bf5d36f9a7a95a34a557b92ad3374b1530167020e1e98f5f806a9"
+              }
+            }
+          },
+          {
+            "viewport": "1366x768",
+            "state": {
+              "width": 1366,
+              "height": 768,
+              "id": "d-418e71584aadc02a5fcf",
+              "filter": "Replaced",
+              "scrollTop": 18,
+              "returnedScrollTop": 18,
+              "initialLayout": {
+                "height": [
+                  483.609375,
+                  541.609375,
+                  541.609375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "candidateLayout": {
+                "height": [
+                  382.609375,
+                  409.109375,
+                  409.109375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "coverageLayout": {
+                "height": [
+                  382.609375,
+                  409.109375,
+                  409.109375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "tableLayout": {
+                "height": [
+                  382.609375,
+                  409.109375,
+                  409.109375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "repeatLayout": {
+                "height": [
+                  382.609375,
+                  409.109375,
+                  409.109375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              },
+              "restoredLayout": {
+                "height": [
+                  483.609375,
+                  541.609375,
+                  541.609375
+                ],
+                "zoom": 1,
+                "horizontalOverflow": 0
+              }
+            },
+            "screenshots": {
+              "01-default.png": {
+                "path": "screenshots/pdfjs/1366x768/01-default.png",
+                "sha256": "87deac53b835c0d9c9a1888131eaa23f219e105f925efb6bed9613c7f616a3fc"
+              },
+              "02-candidate.png": {
+                "path": "review-followup/screenshots/pdfjs/1366x768/02-candidate.png",
+                "sha256": "f907a5c34f831d0c05ccc1396ac92e2a0f6b1e7c87ed9c39b5bea02511f3821c"
+              },
+              "03-count.png": {
+                "path": "review-followup/screenshots/pdfjs/1366x768/03-count.png",
+                "sha256": "864f287a387111eb201ab8c3bc950c84b649118234c41a9224f9cbab827e5e00"
+              },
+              "04-return.png": {
+                "path": "screenshots/pdfjs/1366x768/04-return.png",
+                "sha256": "cfb5d118043afbab1d74f76044e745e27828363e7c1e1f25a45dc3c4aa2bdc42"
+              }
+            }
+          }
+        ],
+        "linuxContainer": {
+          "status": "PASS",
+          "platform": "linux/arm64",
+          "revision": "dbc5a373a3c9b7e9e8271b05cfa2b6ac6392670f",
+          "imageId": "sha256:9b6ebfa1c0e05d2ee3ff2675d26c9f9c0e5dfe33ca7719cdf5a435c2b8f9b4cb",
+          "manifestSha256": "e854e64cfe318d773be4d9ae532d627039b9493f70ff75f21bf9c6b7a8f69bfa",
+          "browser": {
+            "expected": 54,
+            "skipped": 1,
+            "unexpected": 0,
+            "flaky": 0
+          }
+        }
+      }
+    }
+  },
+  "timing": {
+    "comparisonFields": "differences, unresolved, coverage, alignment, status",
+    "workloads": [
+      {
+        "engine": "mupdf",
+        "input": "tests/fixtures/long-document/complex-30",
+        "files": [
+          "0273200d053c5a3c3cde8acbe8a2491b9794b953bfc5cb6d461ba7eebe333c74",
+          "2a0ff31a077775d1040008c1ce75de7699e45d829cabf1eac161625a2e43277c"
+        ],
+        "mediansMs": {
+          "baseline": {
+            "extractionMs": 186.826,
+            "matchAndDiffMs": 1084.322,
+            "totalMs": 1284.353
+          },
+          "revised": {
+            "extractionMs": 186.209,
+            "matchAndDiffMs": 999.959,
+            "totalMs": 1183.485
+          }
+        },
+        "parity": {
+          "engine": "mupdf",
+          "dir": "tests/fixtures/long-document/complex-30",
+          "before": {
+            "sha256": "a4eef98c2a9e41835801ac89780a29bb01940bb9e32527a1df37696fab49ff03",
+            "status": "partial",
+            "differences": 18,
+            "budgetStops": 0
+          },
+          "after": {
+            "sha256": "a4eef98c2a9e41835801ac89780a29bb01940bb9e32527a1df37696fab49ff03",
+            "status": "partial",
+            "differences": 18,
+            "budgetStops": 0
+          },
+          "equal": true
+        }
+      },
+      {
+        "engine": "mupdf",
+        "input": "tmp/renewal-capacity",
+        "files": [
+          "ef8cb4d96d5fae34207aca7910b0ec543f5f9b6b8a14e82d57b6f12852667662",
+          "5387e59590c4cfedb19651ce54ad5cda4078ed8cd947c286c8c63d5d0889db47"
+        ],
+        "mediansMs": {
+          "baseline": {
+            "extractionMs": 694.859,
+            "matchAndDiffMs": 6804.72,
+            "totalMs": 7499.579
+          },
+          "revised": {
+            "extractionMs": 697.621,
+            "matchAndDiffMs": 6732.73,
+            "totalMs": 7430.557
+          }
+        },
+        "parity": {
+          "engine": "mupdf",
+          "dir": "tmp/renewal-capacity",
+          "before": {
+            "sha256": "cdf5066f4cb6ac6d56bb7df1da6ce5be1709de932863688540e90ad94935eea7",
+            "status": "complete_for_scope",
+            "differences": 2,
+            "budgetStops": 0
+          },
+          "after": {
+            "sha256": "cdf5066f4cb6ac6d56bb7df1da6ce5be1709de932863688540e90ad94935eea7",
+            "status": "complete_for_scope",
+            "differences": 2,
+            "budgetStops": 0
+          },
+          "equal": true
+        }
+      },
+      {
+        "engine": "pdfjs",
+        "input": "tests/fixtures/long-document/complex-30",
+        "files": [
+          "0273200d053c5a3c3cde8acbe8a2491b9794b953bfc5cb6d461ba7eebe333c74",
+          "2a0ff31a077775d1040008c1ce75de7699e45d829cabf1eac161625a2e43277c"
+        ],
+        "mediansMs": {
+          "baseline": {
+            "extractionMs": 194.36,
+            "matchAndDiffMs": 1837,
+            "totalMs": 2038.175
+          },
+          "revised": {
+            "extractionMs": 199.099,
+            "matchAndDiffMs": 1821.74,
+            "totalMs": 2033.773
+          }
+        },
+        "parity": {
+          "engine": "pdfjs",
+          "dir": "tests/fixtures/long-document/complex-30",
+          "before": {
+            "sha256": "96b230323389c8bb73d68c3dae37e9b5ada92cd94129c9f7dd448bc62690e4f2",
+            "status": "partial",
+            "differences": 18,
+            "budgetStops": 0
+          },
+          "after": {
+            "sha256": "96b230323389c8bb73d68c3dae37e9b5ada92cd94129c9f7dd448bc62690e4f2",
+            "status": "partial",
+            "differences": 18,
+            "budgetStops": 0
+          },
+          "equal": true
+        }
+      }
+    ]
+  },
+  "boundaries": [
+    "PDF.js did not extract the authored boundary spaces for A-F01, A-F02 and D-C03.",
+    "Original business PDFs and field exports were unavailable for item-wise replay.",
+    "Performance samples cover Node extraction, core submission/comparison and readback on this machine; target-device browser latency was not evaluated."
+  ]
+}

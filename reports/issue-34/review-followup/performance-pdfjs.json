@@ -1,0 +1,240 @@
+{
+  "machine": {
+    "cpu": "Apple M4 Max",
+    "arch": "arm64",
+    "release": "27.2.0",
+    "node": "v24.22.3"
+  },
+  "engine": "pdfjs",
+  "budget": {
+    "candidates": 20000,
+    "tokenProducts": 100000000,
+    "diffProducts": 4000000
+  },
+  "artifacts": {
+    "baseline": "66a6ebb0b88064b156d44abf30ed2125206c31601c229938d654e2d08bb72c97",
+    "revised": "ccc9722d24318969f413b648cc0d1bf5006db721215a3a7f254aeb60a959471d"
+  },
+  "method": "One warm-up per version, then five serial trials each, alternating order. Matching includes WASM input submission and result decoding. Total excludes disk reads and rendering.",
+  "datasets": [
+    {
+      "input": "tests/fixtures/long-document/complex-30",
+      "sha256": [
+        "0273200d053c5a3c3cde8acbe8a2491b9794b953bfc5cb6d461ba7eebe333c74",
+        "2a0ff31a077775d1040008c1ce75de7699e45d829cabf1eac161625a2e43277c"
+      ],
+      "trials": [
+        {
+          "version": "baseline",
+          "result": {
+            "extractionMs": 201.18770799999947,
+            "matchAndDiffMs": 1837,
+            "totalMs": 2038.1877079999995,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 18,
+              "leftScalars": 41191,
+              "occurrenceCount": 18,
+              "rightScalars": 41191,
+              "tokenProducts": 0
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "revised",
+          "result": {
+            "extractionMs": 199.09862499999963,
+            "matchAndDiffMs": 1873.897500000001,
+            "totalMs": 2072.9961250000006,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 18,
+              "leftScalars": 41191,
+              "occurrenceCount": 18,
+              "rightScalars": 41191,
+              "tokenProducts": 0
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "revised",
+          "result": {
+            "extractionMs": 214.0525830000006,
+            "matchAndDiffMs": 1823.0910000000003,
+            "totalMs": 2037.143583000001,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 18,
+              "leftScalars": 41191,
+              "occurrenceCount": 18,
+              "rightScalars": 41191,
+              "tokenProducts": 0
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "baseline",
+          "result": {
+            "extractionMs": 194.36000000000058,
+            "matchAndDiffMs": 1853.3772909999989,
+            "totalMs": 2047.7372909999995,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 18,
+              "leftScalars": 41191,
+              "occurrenceCount": 18,
+              "rightScalars": 41191,
+              "tokenProducts": 0
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "baseline",
+          "result": {
+            "extractionMs": 199.46841700000004,
+            "matchAndDiffMs": 1838.7065000000002,
+            "totalMs": 2038.1749170000003,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 18,
+              "leftScalars": 41191,
+              "occurrenceCount": 18,
+              "rightScalars": 41191,
+              "tokenProducts": 0
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "revised",
+          "result": {
+            "extractionMs": 194.4524590000001,
+            "matchAndDiffMs": 1807.522500000001,
+            "totalMs": 2001.974959000001,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 18,
+              "leftScalars": 41191,
+              "occurrenceCount": 18,
+              "rightScalars": 41191,
+              "tokenProducts": 0
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "revised",
+          "result": {
+            "extractionMs": 186.8660830000008,
+            "matchAndDiffMs": 1743.1229999999996,
+            "totalMs": 1929.9890830000004,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 18,
+              "leftScalars": 41191,
+              "occurrenceCount": 18,
+              "rightScalars": 41191,
+              "tokenProducts": 0
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "baseline",
+          "result": {
+            "extractionMs": 192.505083,
+            "matchAndDiffMs": 1826.213334,
+            "totalMs": 2018.718417,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 18,
+              "leftScalars": 41191,
+              "occurrenceCount": 18,
+              "rightScalars": 41191,
+              "tokenProducts": 0
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "baseline",
+          "result": {
+            "extractionMs": 190.90516600000046,
+            "matchAndDiffMs": 1814.2543339999975,
+            "totalMs": 2005.159499999998,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 18,
+              "leftScalars": 41191,
+              "occurrenceCount": 18,
+              "rightScalars": 41191,
+              "tokenProducts": 0
+            },
+            "status": "partial"
+          }
+        },
+        {
+          "version": "revised",
+          "result": {
+            "extractionMs": 212.0328750000008,
+            "matchAndDiffMs": 1821.7404160000006,
+            "totalMs": 2033.7732910000013,
+            "pages": [
+              30,
+              30
+            ],
+            "stats": {
+              "candidates": 0,
+              "differenceCount": 18,
+              "leftScalars": 41191,
+              "occurrenceCount": 18,
+              "rightScalars": 41191,
+              "tokenProducts": 0
+            },
+            "status": "partial"
+          }
+        }
+      ]
+    }
+  ]
+}

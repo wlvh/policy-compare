@@ -20,24 +20,25 @@ for (const reverse of [false, true]) test('count-only ' + (reverse ? 'decreases'
   const row = summary.locator('.repeat-count-item').filter({hasText: text});
   await expect(page.locator('.cards .card').filter({hasText: text})).toHaveCount(0);
   await expect(summary).toBeVisible();
-  await expect(summary.locator('details').first()).toHaveAttribute('open');
+  await expect(summary).not.toHaveAttribute('open');
+  await summary.locator('> summary').click();
   await expect(row).toBeVisible();
   const mainCount = await page.locator('.cards .card').count();
-  await expect(page.locator('.list-head h2 span')).toHaveText(String(mainCount));
+  await expect(page.locator('.list-head h2 span')).toHaveText(String(mainCount + await summary.locator('.repeat-count-item').count()));
   const wording = page.locator('.card').filter({has: page.getByText('POLICY WORDING', {exact: true})});
   await wording.click();
-  await expect(page.locator(reverse ? 'polygon.highlight-old' : 'polygon.highlight-new').first()).toBeVisible();
+  await expect(page.locator('polygon.highlight-location').first()).toBeVisible();
   // Prefetching may make another page ready without navigating either pane.
   const currentPages = page.locator('.document-head nav > span');
   await expect(currentPages).toHaveCount(2);
   const pagesBefore = await currentPages.allTextContents();
   await expect(row).toContainText(reverse ? '3 occurrences → 2 occurrences' : '2 occurrences → 3 occurrences');
   await expect(row).toContainText(reverse ? '1 fewer occurrence' : '1 more occurrence');
-  await expect(summary).toContainText('The specific locations added or removed are unresolved');
+  await expect(summary).toContainText('Individual correspondence not established');
   // Reading the quantities, including clicking the unchanged text, does not locate it.
   await row.getByText(text, {exact: true}).click();
   expect(await currentPages.allTextContents()).toEqual(pagesBefore);
-  await expect(page.locator('polygon.highlight-location')).toHaveCount(0);
+  await expect(page.locator('.location-hint').filter({hasText:'Count summary source'})).toHaveCount(0);
   await expect(row.getByRole('button', {name: 'Baseline source 1', exact: true})).not.toBeVisible();
   await row.locator('.occurrence-details > summary').click();
   await expect(row.getByRole('button', {name: /^Baseline source /})).toHaveCount(reverse ? 3 : 2);
@@ -60,13 +61,13 @@ for (const reverse of [false, true]) test('count-only ' + (reverse ? 'decreases'
   // UI totals account for every original comparison record without relabelling the JSON.
   expect(mainCount + await summary.locator('.repeat-count-item').count()).toBe(result.differences.length);
   await wording.click();
-  await expect(page.locator(reverse ? 'polygon.highlight-old' : 'polygon.highlight-new').first()).toBeVisible();
-  await expect(page.locator('polygon.highlight-location')).toHaveCount(0);
-  await expect(page.locator('.location-hint')).not.toContainText('Count summary source');
+  await expect(page.locator('polygon.highlight-location').first()).toBeVisible();
+  await expect(page.locator('.location-hint').filter({hasText:'Count summary source'})).toHaveCount(0);
+  await expect(page.locator('.location-hint').filter({hasText:'Count summary source'})).toHaveCount(0);
   await expect(page.locator('.location-hint')).toContainText('no direct source');
   await page.getByLabel('Filter by change type').selectOption('Replaced');
   const filtered = await page.locator('.cards .card').count();
-  await expect(page.locator('aside > p.subtle')).toContainText(String(mainCount - filtered) + (mainCount - filtered === 1 ? ' item' : ' items'));
+  await expect(page.locator('aside > p.subtle')).toContainText(`${filtered} of ${mainCount} change groups`);
   await expect(page.locator('.cards .card').filter({hasText: text})).toHaveCount(0);
   await expect(summary).toBeVisible();
 });
@@ -81,7 +82,7 @@ test('a real page-number text change remains a main card and locates the edited 
   await card.click();
   await expect(page.locator('polygon.highlight-old').first()).toBeVisible();
   await expect(page.locator('polygon.highlight-new').first()).toBeVisible();
-  await expect(page.locator('polygon.highlight-location')).toHaveCount(0);
+  await expect(page.locator('.location-hint').filter({hasText:'Count summary source'})).toHaveCount(0);
   await expect(page.getByRole('region', {name: 'Repeated text counts'})).toHaveCount(0);
 });
 
@@ -90,6 +91,7 @@ test('optional quantity sources remain visible on a narrow window after explicit
   await load(page, 'R16_repagination');
   const summary = page.getByRole('region', {name: 'Repeated text counts'});
   const row = summary.locator('.repeat-count-item').filter({hasText: 'SYNTHETIC TEST - NOT A REAL POLICY'});
+  await summary.locator('> summary').click();
   await row.locator('.occurrence-details > summary').click();
   await row.getByRole('button', {name: 'Revised source 1', exact: true}).click();
   const target = page.locator('.document').nth(1);
@@ -122,5 +124,5 @@ test('changed repeated header remains a red-green main comparison with accessibl
   await expect(page.locator('[data-ready-page="1"]')).toHaveCount(2);
   await expect(page.locator('polygon.highlight-old').first()).toBeVisible();
   await expect(page.locator('polygon.highlight-new').first()).toBeVisible();
-  await expect(page.locator('polygon.highlight-location')).toHaveCount(0);
+  await expect(page.locator('.location-hint').filter({hasText:'Count summary source'})).toHaveCount(0);
 });

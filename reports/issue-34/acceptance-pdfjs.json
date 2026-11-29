@@ -1,0 +1,194 @@
+[
+  {
+    "caseId": "a-whitespace",
+    "checks": [
+      {
+        "id": "source references resolve",
+        "status": "PASS"
+      },
+      {
+        "id": "no blank comparison records",
+        "status": "PASS"
+      },
+      {
+        "id": "no matching budget stop",
+        "status": "PASS"
+      },
+      {
+        "id": "A-F01",
+        "status": "NOT_EVALUATED",
+        "detail": "The expected spaces are absent from the actual PDF.js extraction at this source."
+      },
+      {
+        "id": "A-F02",
+        "status": "NOT_EVALUATED",
+        "detail": "The expected spaces are absent from the actual PDF.js extraction at this source."
+      },
+      {
+        "id": "A-F03",
+        "status": "PASS"
+      },
+      {
+        "id": "A-C01 to A-C03",
+        "status": "PASS"
+      },
+      {
+        "id": "A-F04 and A-U01",
+        "status": "PASS"
+      }
+    ]
+  },
+  {
+    "caseId": "b-duplicate-context",
+    "checks": [
+      {
+        "id": "source references resolve",
+        "status": "PASS"
+      },
+      {
+        "id": "no blank comparison records",
+        "status": "PASS"
+      },
+      {
+        "id": "no matching budget stop",
+        "status": "PASS"
+      },
+      {
+        "id": "B-E01",
+        "status": "PASS"
+      },
+      {
+        "id": "B-E02",
+        "status": "PASS"
+      },
+      {
+        "id": "B-C01, B-C02 and B-U01",
+        "status": "PASS"
+      }
+    ]
+  },
+  {
+    "caseId": "c-address-reflow",
+    "checks": [
+      {
+        "id": "source references resolve",
+        "status": "PASS"
+      },
+      {
+        "id": "no blank comparison records",
+        "status": "PASS"
+      },
+      {
+        "id": "no matching budget stop",
+        "status": "PASS"
+      },
+      {
+        "id": "C-E01",
+        "status": "PASS"
+      },
+      {
+        "id": "C-E02",
+        "status": "PASS"
+      },
+      {
+        "id": "C-C03 and C-C04",
+        "status": "PASS"
+      }
+    ]
+  },
+  {
+    "caseId": "d-review-mixed",
+    "checks": [
+      {
+        "id": "source references resolve",
+        "status": "PASS"
+      },
+      {
+        "id": "no blank comparison records",
+        "status": "PASS"
+      },
+      {
+        "id": "no matching budget stop",
+        "status": "PASS"
+      },
+      {
+        "id": "D-E01",
+        "status": "PASS"
+      },
+      {
+        "id": "D-E02",
+        "status": "PASS"
+      },
+      {
+        "id": "D-E03",
+        "status": "PASS"
+      },
+      {
+        "id": "D-E07",
+        "status": "PASS"
+      },
+      {
+        "id": "D-E08",
+        "status": "PASS"
+      },
+      {
+        "id": "D-E04",
+        "status": "PASS"
+      },
+      {
+        "id": "D-E05",
+        "status": "PASS"
+      },
+      {
+        "id": "D-E06 and D-U02",
+        "status": "PASS"
+      },
+      {
+        "id": "D-C01 and D-C05",
+        "status": "PASS"
+      },
+      {
+        "id": "D-C02",
+        "status": "PASS"
+      },
+      {
+        "id": "D-C03",
+        "status": "NOT_EVALUATED",
+        "detail": "The expected spaces are absent from the actual PDF.js extraction at this source."
+      },
+      {
+        "id": "D-C04",
+        "status": "PASS"
+      },
+      {
+        "id": "D-C06",
+        "status": "PASS"
+      }
+    ]
+  },
+  {
+    "caseId": "e-header-digit",
+    "checks": [
+      {
+        "id": "source references resolve",
+        "status": "PASS"
+      },
+      {
+        "id": "no blank comparison records",
+        "status": "PASS"
+      },
+      {
+        "id": "no matching budget stop",
+        "status": "PASS"
+      },
+      {
+        "id": "E-E01",
+        "status": "PASS"
+      },
+      {
+        "id": "E unchanged number",
+        "status": "PASS"
+      }
+    ]
+  }
+]

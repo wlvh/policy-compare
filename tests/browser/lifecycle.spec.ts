@@ -80,6 +80,7 @@ test("a cancel click that lands after the task finished changes nothing", async 
   const status = page.locator("[data-status]");
   await page.getByRole("button", { name: "Compare", exact: true }).click();
   await expect(status).toHaveAttribute("data-status", "complete_for_scope");
+  await page.getByRole("button", { name: "Change files", exact: true }).click();
   // As when Playwright validated the button just before the task finished.
   await page.getByRole("button", { name: "Cancel", exact: true }).click({ force: true });
   await expect(status).toHaveAttribute("data-status", "complete_for_scope");

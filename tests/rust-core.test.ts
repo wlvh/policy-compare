@@ -103,7 +103,7 @@ it('retains a scored receipt as unresolved if a later page could also match it',
   expect(unfinished?.right.map(loc => loc.text)).toContain('Final cargo receipt');
 });
 
-it('lists both candidate occurrences for each repeated receipt in source order', () => {
+it('groups both candidate occurrences on each side in source order', () => {
   const doc = (status: string) => textDoc([17, 17, 42, 42].map(site => ({
     text: `Receipt ${site} ${status}`,
   })));
@@ -111,11 +111,12 @@ it('lists both candidate occurrences for each repeated receipt in source order',
   expect(result.stats.candidates).toBe(8);
   expect(result.differences).toHaveLength(8);
   const notices = result.unresolved.filter(issue => issue.reason === 'ambiguous_match');
-  expect(notices).toHaveLength(4);
+  expect(notices).toHaveLength(2);
   for (const [i, notice] of notices.entries()) {
-    const site = i < 2 ? 17 : 42;
-    expect(notice.left.map(loc => loc.text)).toEqual([`Receipt ${site} pending`]);
+    const site = i === 0 ? 17 : 42;
+    expect(notice.left.map(loc => loc.text)).toEqual(Array(2).fill(`Receipt ${site} pending`));
     expect(notice.right.map(loc => loc.text)).toEqual(Array(2).fill(`Receipt ${site} cleared`));
+    expect(notice.left[0].rawRange[0]).toBeLessThan(notice.left[1].rawRange[0]);
     expect(notice.right[0].rawRange[0]).toBeLessThan(notice.right[1].rawRange[0]);
   }
 });
@@ -173,7 +174,7 @@ it('retains ties and separate source texts in a completed group when unrelated s
   expect(result.differences.map(d => d.oldText || d.newText).sort()).toEqual([
     'Receipt 17 cleared', 'Receipt 17 cleared', 'Receipt 17 pending', 'Receipt 17 pending',
   ]);
-  expect(result.unresolved.filter(u => u.reason === 'ambiguous_match')).toHaveLength(2);
+  expect(result.unresolved.filter(u => u.reason === 'ambiguous_match')).toHaveLength(1);
   const unfinished = result.unresolved.find(u => u.reason === 'budget');
   expect(unfinished?.left.map(loc => loc.text)).toEqual(['Inspection record pending']);
   expect(unfinished?.right.map(loc => loc.text)).toEqual(['Inspection record cleared']);
