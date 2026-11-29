@@ -1,5 +1,5 @@
 use crate::{edits::*, model::*, structure::*, text::*};
-use crate::match_index::{label, reflow_boundaries, token_score, ReflowIndex, SourceIndex, TokenIndex, WindowText, MIN_SCORE};
+use crate::match_index::{label, reflow_boundaries, token_score, ReflowPlan, SourceIndex, TokenIndex, WindowText, MIN_SCORE};
 use serde_json::json;
 use std::{collections::BTreeSet, ops::Range};
 #[derive(Clone)]
@@ -351,15 +351,15 @@ fn bind_local_intervals(
 // established source correspondences on the same page. Work is bounded per
 // gap and does not search other records for a missing value.
 fn local_layouts(
-    a: &[Unit], b: &[Unit], l: &Doc, r: &Doc, pairs: &mut Vec<Pair>,
+    a: &[Unit], b: &[Unit], l: &Doc, r: &Doc, pairs: &[Pair],
     ul: &mut Set<usize>, ur: &mut Set<usize>, budget: &V,
     diffs: &mut Vec<V>, un: &mut Vec<V>,
-) {
+) -> Set<(usize, usize)> {
     const MAX_LOCAL_ROWS: usize = 8;
     let anchors = monotone(&(0..pairs.len()).collect::<Vec<_>>(),
         |i| pairs[*i].a.order as f64, |i| pairs[*i].b.order as f64,
         |i| pairs[*i].a.m.raw.len() as f64);
-    let mut wording = vec![];
+    let mut wording = Set::new();
     for window in anchors.windows(2) {
         crate::checkpoint();
         let (first, last) = (&pairs[window[0]], &pairs[window[1]]);
@@ -394,13 +394,10 @@ fn local_layouts(
                 && a[i].m.raw.len() <= 300 && b[j].m.raw.len() <= 300
                 && a[i].cells.len() == 1 && b[j].cells.len() == 1
             {
-                let (ta,tb) = (tokenize(&a[i].m.text), tokenize(&b[j].m.text));
-                if work_product(ta.len(), tb.len()) <= n(&budget["tokenProducts"]) as u64
-                    && token_score(lcs_length(&ta, &tb), ta.len(), tb.len()) >= 0.7
-                {
-                    wording.push((i,j));
-                    continue;
-                }
+                // This proposes a correspondence. The shared scoring pass charges
+                // its work and checks the threshold once, with all other candidates.
+                wording.insert((i, j));
+                continue;
             }
         }
         if ai.is_empty() || ai.len() > MAX_LOCAL_ROWS || !(2..=MAX_LOCAL_ROWS).contains(&bi.len())
@@ -445,9 +442,7 @@ fn local_layouts(
         ul.extend(ai);
         ur.extend(bi);
     }
-    for (i, j) in wording {
-        bind(pairs, ul, ur, a, b, i, j, "bounded-source-wording", None);
-    }
+    wording
 }
 
 // A distant sibling never becomes part of an edit or a changed unit's
@@ -622,6 +617,8 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     let mut candidates = 0u64;
     let mut products = 0u64;
     let mut exhausted = false;
+    let left = SourceIndex::new(&a);
+    let right = SourceIndex::new(&b);
     // Reflow: compare small consecutive groups before any occurrence is consumed.
     // This is exact text equivalence only, with raw whitespace retained in ops.
     {
@@ -629,31 +626,30 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         let right_text = WindowText::from_raw(b.iter().map(|u| u.m.raw.as_str()));
         let left_boundaries = reflow_boundaries(&a, l);
         let right_boundaries = reflow_boundaries(&b, r);
-        let mut windows = ReflowIndex::new(&a, &left_text, &b, &right_text, &right_boundaries);
-        for (i, unit) in a.iter().enumerate() {
-            crate::checkpoint();
-            if ul.contains(&i) || unit.cells.len() > 1 {
-                continue;
+        let plan = ReflowPlan::new([&left, &right], [&left_text, &right_text],
+            [&left_boundaries, &right_boundaries]);
+        // Reserve competing source spans together. Later one-row matching and
+        // scrolling must not turn their fragments back into established pairs.
+        for [old, new] in plan.uncertain {
+            let old_units: Vec<_> = old.iter().map(|span| joined(&a[span.clone()])).collect();
+            let new_units: Vec<_> = new.iter().map(|span| joined(&b[span.clone()])).collect();
+            un.push(issue("ambiguous_match", "Repeated or overlapping passages have multiple possible line-wrap correspondences. Both sets of source locations are retained.",
+                &old_units, &new_units, l, r));
+            ul.extend(old.into_iter().flatten());
+            ur.extend(new.into_iter().flatten());
+        }
+        for [old, new] in plan.confirmed {
+            if candidates >= candidate_limit {
+                exhausted = true;
+                break;
             }
-            if let Some((j, na, nb)) = windows.earliest(&a, &left_text, i, &left_boundaries, &ul, &ur) {
-                if candidates >= candidate_limit {
-                    exhausted = true;
-                    break;
-                }
-                candidates += 1;
-                ul.extend(i..i + na);
-                ur.extend(j..j + nb);
-                pairs.push(Pair {
-                    a: joined(&a[i..i + na]),
-                    b: joined(&b[j..j + nb]),
-                    method: "exact-text-reflow",
-                    score: None,
-                });
-            }
+            candidates += 1;
+            let method = if old.len() == 1 && new.len() == 1 { "exact-source-text" } else { "exact-text-reflow" };
+            pairs.push(Pair { a: joined(&a[old.clone()]), b: joined(&b[new.clone()]), method, score: None });
+            ul.extend(old);
+            ur.extend(new);
         }
     }
-    let left = SourceIndex::new(&a);
-    let right = SourceIndex::new(&b);
     // Exact rows may move as a whole; labels repeated under different local
     // blocks cannot exchange values by using global text equality.
     for i in 0..a.len() {
@@ -705,7 +701,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         }
     }
     let mut diffs = vec![];
-    local_layouts(&a, &b, l, r, &mut pairs, &mut ul, &mut ur, budget, &mut diffs, &mut un);
+    let local_wording = local_layouts(&a, &b, l, r, &pairs, &mut ul, &mut ur, budget, &mut diffs, &mut un);
     bind_stable_table_rows(&left, &right, &mut pairs, &mut ul, &mut ur);
     // Match tables using cell content and header text at the cells' columns.
     // Column names are source text; their spelling has no privileged meaning.
@@ -868,6 +864,16 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     } else {
         (0..scored.len()).collect()
     };
+    // Independent local bounds may distinguish an otherwise tied wording edit.
+    // Only use scores from completed groups, including when the budget stopped us.
+    if !local_wording.is_empty() {
+        for &edge in &score_order {
+            let (i, j, score) = scored[edge];
+            if score >= 0.7 && local_wording.contains(&(i, j)) {
+                bind(&mut pairs, &mut ul, &mut ur, &a, &b, i, j, "bounded-source-wording", None);
+            }
+        }
+    }
     score_order.sort_by(|&x, &y| {
         let (x, y) = (scored[x], scored[y]);
         y.2.total_cmp(&x.2).then(x.0.cmp(&y.0)).then(x.1.cmp(&y.1))

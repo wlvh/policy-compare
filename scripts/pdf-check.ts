@@ -124,6 +124,10 @@ if (engine === "mupdf") {
   }
 }
 const readability = "tests/fixtures/review-readability";
+await check("repeated wrapped names stay in their own placement or retain their candidate sources", async () => {
+  const {checkRepeatedReflow} = await import("../tests/reflow-scope");
+  await checkRepeatedReflow(extractPdf);
+});
 const observations = `reports/review-readability-${engine}.json`;
 const validateReadability = (extra: string[], out: string) =>
   execFileSync(process.execPath, ["--import", "tsx", `${readability}/replay-pdfs.ts`,

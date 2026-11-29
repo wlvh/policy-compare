@@ -414,12 +414,21 @@ test('real C exposes added address labels with their local source ranges',async(
 
 test('real D retains row amount edits, count sources and image coverage in review',async({page})=>{
   await loadReadabilityPdf(page,'d-review-mixed');
-  for (const [oldValue,newValue] of [['USD 250,000','USD 500,000'],['USD 500,000','USD 250,000']]) {
-    const card = page.locator('.card').filter({has:page.locator('.old',{hasText:oldValue})});
-    await expect(card.locator('.new')).toHaveText(newValue);
+  const truth = JSON.parse(readFileSync('tests/fixtures/review-readability/d-review-mixed/truth.json', 'utf8'));
+  for (const event of truth.events.filter((e: {category:string}) => e.category === 'row_value')) {
+    const card = page.locator('.card').filter({has:page.locator('.old',{hasText:event.baseline.text})});
+    await expect(card.locator('.new')).toHaveText(event.revised.text);
     await card.getByRole('button',{name:'View both sources'}).click();
-    for (const [side,highlight] of [[0,'highlight-old'],[1,'highlight-new']] as const) {
-      await expect(page.locator('.document').nth(side).locator(`polygon.${highlight}`).first()).toBeInViewport();
+    for (const [side,source] of [event.baseline, event.revised].entries()) {
+      const polygons = page.locator('.document').nth(side).locator(side ? 'polygon.highlight-new' : 'polygon.highlight-old');
+      await expect(polygons.first()).toBeInViewport();
+      await expect.poll(() => polygons.evaluateAll((els, expected: {page:number; region:number[]}) => {
+        const [x, y, x2, y2] = expected.region;
+        return els.length > 0 && els.every(el =>
+          el.closest('[data-page-index]')?.getAttribute('data-page-index') === String(expected.page - 1) &&
+          el.getAttribute('points')!.split(/[ ,]+/).map(Number).every((n, i) =>
+            i % 2 === 0 ? n >= x-3 && n <= x2+3 : n >= y-3 && n <= y2+3));
+      }, source)).toBe(true);
     }
   }
   await page.locator('.repeat-summary > summary').click();

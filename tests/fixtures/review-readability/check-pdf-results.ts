@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
-type Source = {page: number; text: string; bounds: number[]; rawRange: number[]};
+type Source = {side: string; page: number; text: string; bounds: number[]; rawRange: number[]};
 type Edit = {kind: string; text: string; left: Source[]; right: Source[]};
 type Difference = {oldText: string; newText: string; facts: string[]; correspondence?: string;
   repeat: {left: number; right: number} | null; occurrenceCount: number;
@@ -14,11 +14,55 @@ type Report = {caseId: string;
   sourceChecks:{status:string}; stats: {candidates:number}};
 type Expected = {page:number; text:string; top?:number; region?: number[]};
 
+// Resolve each edit against this card in scalar order. A valid character from
+// elsewhere (even the other copy of a digit in this row) is not its evidence.
+function ownsEditSources(d: Difference, side: 'left'|'right') {
+  const text = side === 'left' ? d.oldText : d.newText;
+  const sources = d[side];
+  const physical = sources.flatMap(loc => Array.from(loc.text, (char, i) => ({
+    char, page:loc.page, offset:loc.rawRange[0]+i,
+  })));
+  if (sources.some(loc => loc.side !== side || Array.from(loc.text).length !== loc.rawRange[1]-loc.rawRange[0])) return false;
+  let next = 0;
+  // Joining PDF fragments can introduce a separating space with no PDF glyph.
+  const raw = Array.from(text);
+  const mapped = raw.map(char => physical[next]?.char === char ? physical[next++] : undefined);
+  if (next !== physical.length || raw.some((char,i) => !mapped[i] && char !== ' ')) return false;
+
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const op of d.textOps) {
+    if (op.kind === (side === 'left' ? 'insert' : 'delete')) {
+      if (op[side].length) return false;
+      continue;
+    }
+    parts.push(op.text);
+    const end = cursor + Array.from(op.text).length;
+    if (op.kind !== 'equal') {
+      const expected = mapped.slice(cursor, end).filter(origin => origin !== undefined);
+      let i = 0;
+      for (const loc of op[side]) {
+        if (loc.side !== side || Array.from(loc.text).length !== loc.rawRange[1]-loc.rawRange[0]) return false;
+        let offset = loc.rawRange[0];
+        for (const char of loc.text) {
+          const origin = expected[i++];
+          if (!origin || origin.char !== char || origin.page !== loc.page || origin.offset !== offset) return false;
+          offset++;
+        }
+      }
+      if (i !== expected.length) return false;
+    }
+    cursor = end;
+  }
+  return parts.join('') === text;
+}
+
 // Expectations come from each authored PDF's text and physical coordinates.
 // A source's claimed match method, category and result ID are never the oracle.
 export function gradePdf(report: Report, truth: any, engine: string) {
   const checks: {id:string; status:'PASS'|'FAIL'|'NOT_EVALUATED'; detail?:string}[] = [];
   const {differences, unresolved, coverage} = report;
+  const owned = new Set(differences.filter(d => ownsEditSources(d, 'left') && ownsEditSources(d, 'right')));
   const events = truth.events;
   const check = (id: string, actual: boolean, gap?: string) =>
     checks.push({id, status:actual ? 'PASS' : gap ? 'NOT_EVALUATED' : 'FAIL', detail:actual ? undefined : gap});
@@ -33,7 +77,9 @@ export function gradePdf(report: Report, truth: any, engine: string) {
   const inEvent = (locations: Source[], source: Expected) =>
     locations.length > 0 && locations.every(loc => located(loc, source));
   const pair = (e: {baseline: Expected; revised: Expected}) => differences.find(d =>
-    d.oldText === e.baseline.text && d.newText === e.revised.text
+    owned.has(d) && d.oldText === e.baseline.text && d.newText === e.revised.text
+    && d.textOps.every(op => op.kind === 'equal' || (op.kind === 'delete'
+      ? op.left.every(loc => located(loc,e.baseline)) : op.right.every(loc => located(loc,e.revised))))
     && inEvent(d.left,e.baseline) && inEvent(d.right,e.revised));
   const changed = (d: Difference) => d.textOps.filter(op=>op.kind !== 'equal');
   const extractionGap = (event: Expected) => {
@@ -46,6 +92,7 @@ export function gradePdf(report: Report, truth: any, engine: string) {
   };
 
   check('source references resolve', report.sourceChecks.status === 'PASS');
+  check('edit highlights belong to their own source characters', owned.size === differences.length);
   check('no blank comparison records', differences.every(d=>d.oldText.trim() || d.newText.trim()));
   check('no matching budget stop', unresolved.every(u=>u.reason !== 'budget'));
   if (report.caseId === 'a-whitespace') {
