@@ -6,9 +6,13 @@ import { pathToFileURL } from 'node:url';
 import { hashBytes, ResultSchemaV2 } from '../../packages/contracts/index';
 import { assertFixtureResult, type FixtureTruth } from '../long-document/assert-result';
 import { assertFixtureLocations, readFixtureSources } from '../long-document/mupdf-sources';
+import { comparisonResultWaitMs, pdfPreloadWaitMs } from '../../scripts/browser-outcome-waits';
 
 const override = process.env.POLICY_LONG_DOCUMENT_FIXTURE;
 const fixtures = override ? [override] : ['admission', 'complex-30'].map(name => path.join('tests/fixtures/long-document', name));
+// This upload flow can start while the page is still preparing its PDF engine.
+const coldComparisonWaitMs = pdfPreloadWaitMs + comparisonResultWaitMs;
+test.describe.configure({timeout: coldComparisonWaitMs + 25_000});
 
 async function comparisonExport(page: Page, dir: string) {
   await page.goto('./');
@@ -16,7 +20,7 @@ async function comparisonExport(page: Page, dir: string) {
   await page.getByLabel('Revised PDF', { exact: true }).setInputFiles(path.join(dir, 'revised.pdf'));
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
   const status = page.locator('[role="status"][data-status]');
-  await expect(status).toHaveAttribute('data-status', /^(complete_for_scope|partial|failed)$/, { timeout: 185_000 });
+  await expect(status).toHaveAttribute('data-status', /^(complete_for_scope|partial|failed)$/, { timeout: coldComparisonWaitMs });
   expect(await status.getAttribute('data-status'), await status.innerText()).not.toBe('failed');
 
   const download = page.waitForEvent('download');
@@ -28,7 +32,6 @@ async function comparisonExport(page: Page, dir: string) {
 
 for (const fixture of fixtures) test(`the uploaded ${path.basename(fixture)} PDFs retain their changes and source locations in the export`, async ({ page }) => {
   test.skip(process.env.POLICY_ENGINE === 'pdfjs', 'This fixture is calibrated against MuPDF source rows.');
-  test.setTimeout(210_000);
   const dir = path.resolve(fixture);
   const truth: FixtureTruth = JSON.parse(await readFile(path.join(dir, 'truth.json'), 'utf8'));
   const result = await comparisonExport(page, dir);

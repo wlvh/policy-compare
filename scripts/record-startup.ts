@@ -1,5 +1,6 @@
 import { chromium } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
+import { comparisonResultWaitMs, pdfPreloadWaitMs } from './browser-outcome-waits.ts';
 
 const [url, output, visitsText = '1'] = process.argv.slice(2);
 if (!url || !output) throw new Error('Usage: record-startup.ts <release-url> <report.json> [visits]');
@@ -53,7 +54,7 @@ for (let visit = 0; visit < Number(visitsText); visit++) {
   const report: Record<string, unknown> = { downloadBytesPerSecond: Number(process.env.POLICY_RECORD_BYTES_PER_SECOND) || null, visit: visit + 1, cache: visit === 0 ? 'new-browser-context' : 'same-browser-context', browser: browser.version(), url };
   try {
     await page.goto(url);
-    await page.waitForFunction(() => document.querySelector('main')?.getAttribute('data-engine-ready') === 'true' || document.querySelector('[role="alert"]'), undefined, { timeout: 70_000 });
+    await page.waitForFunction(() => document.querySelector('main')?.getAttribute('data-engine-ready') === 'true' || document.querySelector('[role="alert"]'), undefined, { timeout: pdfPreloadWaitMs });
     report.pdfReady = await page.locator('main').getAttribute('data-engine-ready') === 'true';
     report.pdfWaitEndedMs = elapsed();
     if (report.pdfReady) report.pdfReadyMs = elapsed();
@@ -62,7 +63,7 @@ for (let visit = 0; visit < Number(visitsText); visit++) {
       const compared = performance.now();
       const comparisonTimer = setTimeout(() => { report.comparisonAt15Seconds = { atMs: elapsed(), requests: structuredClone([...requests.values()]) }; }, 15_000);
       await page.getByRole('button', { name: /^(?:P02 Amount change|P02 金额变化)$/, exact: true }).click();
-      await page.waitForFunction(() => ['complete_for_scope', 'partial', 'failed'].includes(document.querySelector('[data-status]')?.getAttribute('data-status') || ''), undefined, { timeout: 190_000 });
+      await page.waitForFunction(() => ['complete_for_scope', 'partial', 'failed'].includes(document.querySelector('[data-status]')?.getAttribute('data-status') || ''), undefined, { timeout: comparisonResultWaitMs });
       clearTimeout(comparisonTimer);
       report.firstComparisonMs = Math.round(performance.now() - compared);
       report.resultStatus = await page.locator('[data-status]').getAttribute('data-status');

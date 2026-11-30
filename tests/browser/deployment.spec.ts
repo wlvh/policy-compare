@@ -1,14 +1,15 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { comparisonResultWaitMs, pdfPreloadWaitMs } from '../../scripts/browser-outcome-waits';
 
 async function expectComparison(page: Page, expected: string | RegExp) {
   const status = page.locator('[data-status]');
-  await expect(status).toHaveAttribute('data-status', /complete_for_scope|partial|failed/, { timeout: 185_000 });
+  await expect(status).toHaveAttribute('data-status', /complete_for_scope|partial|failed/, { timeout: comparisonResultWaitMs });
   await expect(status).toHaveAttribute('data-status', expected);
 }
 
 test('three allowlisted samples, source highlight, search, export and private diagnostic',async({page,baseURL})=>{
-  test.setTimeout(630_000);
+  test.setTimeout(pdfPreloadWaitMs + 3 * comparisonResultWaitMs + 30_000);
   const outgoing:string[]=[];
   const origin = new URL(baseURL!).origin;
   await page.context().route('**/*',route=>{
@@ -18,7 +19,7 @@ test('three allowlisted samples, source highlight, search, export and private di
   });
   await page.goto('./');
   expect(await page.evaluate(()=>crossOriginIsolated)).toBe(true);
-  await expect(page.locator('main')).toHaveAttribute('data-engine-ready','true',{timeout:65_000});
+  await expect(page.locator('main')).toHaveAttribute('data-engine-ready','true',{timeout:pdfPreloadWaitMs});
   await page.getByRole('button',{name:'P02 Amount change',exact:true}).click();
   await expectComparison(page, /complete_for_scope|partial/);
   await expect(page.locator('.cards')).toContainText('USD 2000');
@@ -67,23 +68,23 @@ test('missing isolation is actionable and comparison cannot start',async({page})
 });
 
 test('engine bundle download failure leaves a reload screen',async({page})=>{
-  test.setTimeout(90_000);
+  test.setTimeout(pdfPreloadWaitMs + 30_000);
   await page.route('**/assets/main-*.js',route=>route.abort());
   await page.goto('./');
   await expect(page.getByText('Application resources could not be loaded.',{exact:false})).toBeVisible();
   await expect(page.getByRole('button',{name:'Reload',exact:true})).toBeVisible();
   await page.unroute('**/assets/main-*.js');
   await page.getByRole('button',{name:'Reload',exact:true}).click();
-  await expect(page.locator('main')).toHaveAttribute('data-engine-ready','true',{timeout:65_000});
+  await expect(page.locator('main')).toHaveAttribute('data-engine-ready','true',{timeout:pdfPreloadWaitMs});
 });
 
 test('failed engine worker initialization can be retried',async({page})=>{
-  test.setTimeout(140_000);
+  test.setTimeout(2 * pdfPreloadWaitMs + 20_000);
   await page.route('**/assets/pdf.worker-*',route=>route.abort());
   await page.goto('./');
-  await expect(page.getByRole('alert')).toBeVisible({timeout:65_000});
+  await expect(page.getByRole('alert')).toBeVisible({timeout:pdfPreloadWaitMs});
   await page.unroute('**/assets/pdf.worker-*');
   await page.getByRole('button',{name:'Retry startup',exact:true}).click();
-  await expect(page.locator('main')).toHaveAttribute('data-engine-ready','true',{timeout:65_000});
+  await expect(page.locator('main')).toHaveAttribute('data-engine-ready','true',{timeout:pdfPreloadWaitMs});
   await expect(page.getByRole('alert')).toHaveCount(0);
 });

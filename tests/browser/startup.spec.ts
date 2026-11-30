@@ -1,17 +1,28 @@
 import { test, expect } from '@playwright/test';
 
-test('PDF and Rust downloads can each exceed the former 15 second deadline', async ({ page }) => {
-  test.setTimeout(100_000);
+test('PDF and Rust downloads can each finish after the former 60 second deadline', async ({ page }) => {
+  await page.clock.install();
+  let releasePdf!: () => void;
+  let releaseCore!: () => void;
+  const pdfDownload = new Promise<void>(resolve => { releasePdf = resolve; });
+  const coreDownload = new Promise<void>(resolve => { releaseCore = resolve; });
   await page.route('**/assets/{pdf.worker-*,core-*.wasm}', async route => {
-    await new Promise(resolve => setTimeout(resolve, 20_000));
+    await (route.request().url().includes('/pdf.worker-') ? pdfDownload : coreDownload);
     await route.continue();
   });
   await page.goto('./');
-  await expect(page.getByText('Downloading and initializing the PDF engine. The first visit may take up to 200 seconds…')).toBeVisible();
-  await expect(page.locator('main')).toHaveAttribute('data-engine-ready', 'true', { timeout: 55_000 });
+  const loading = page.getByText('Downloading and initializing the PDF engine. The first visit may take up to 200 seconds…');
+  await expect(loading).toBeVisible();
+  await page.clock.fastForward(150_000);
+  await expect(loading).toBeVisible();
+  releasePdf();
+  await expect(page.locator('main')).toHaveAttribute('data-engine-ready', 'true');
   await page.getByRole('button', { name: 'P02 Amount change', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Downloading and initializing the comparison engine');
-  await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'complete_for_scope', { timeout: 55_000 });
+  await page.clock.fastForward(150_000);
+  await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'running');
+  releaseCore();
+  await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'complete_for_scope');
   await expect(page.locator('.cards')).toContainText('USD 2000');
 });
 

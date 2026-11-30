@@ -1,6 +1,7 @@
 import { chromium, expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
+import { comparisonResultWaitMs, pdfPreloadWaitMs } from './browser-outcome-waits.ts';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -49,18 +50,19 @@ try {
       const evidence = join(reportDir, artifact.engine);
       mkdirSync(evidence, { recursive: true });
       const browserLog = execFileSync('pnpm', ['verify:deployment', 'tests/browser/deployment.spec.ts'], {
-        stdio: 'pipe', timeout: 700_000,
+        // The deployment suite runs three comparisons and four engine preparations across its cases.
+        stdio: 'pipe', timeout: 3 * comparisonResultWaitMs + 4 * pdfPreloadWaitMs + 180_000,
         env: { ...process.env, POLICY_BASE_URL: origin + info.base, POLICY_RELEASE_ID: artifact.releaseId, POLICY_ENGINE: artifact.engine, POLICY_MANIFEST_SHA256: artifact.manifestSha256, POLICY_REPORT_DIR: evidence },
       });
       writeFileSync(join(evidence, 'browser.log'), browserLog);
       browser = await chromium.launch({ channel: process.env.POLICY_BROWSER_CHANNEL === 'bundled' ? undefined : 'chrome', headless: true });
       const page = await browser.newPage();
       await page.goto(origin);
-      await expect(page.locator('main')).toHaveAttribute('data-engine-ready', 'true', { timeout: 65_000 });
+      await expect(page.locator('main')).toHaveAttribute('data-engine-ready', 'true', { timeout: pdfPreloadWaitMs });
       await page.getByLabel('Baseline PDF', { exact: true }).setInputFiles(join(folder, 'samples/before.pdf'));
       await page.getByLabel('Revised PDF', { exact: true }).setInputFiles(join(folder, 'samples/after.pdf'));
       await page.getByRole('button', { name: 'Compare', exact: true }).click();
-      await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'complete_for_scope', { timeout: 185_000 });
+      await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'complete_for_scope', { timeout: comparisonResultWaitMs });
       await expect(page.locator('.cards')).toContainText('USD 2,500,000');
       await expect(page.locator('.cards')).toContainText('31 March 2026');
       await expect(page.locator('polygon').first()).toBeVisible();
