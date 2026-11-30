@@ -7,7 +7,7 @@ test('PDF and Rust downloads can each exceed the former 15 second deadline', asy
     await route.continue();
   });
   await page.goto('./');
-  await expect(page.getByText('Downloading and initializing the PDF engine. The first visit may take up to 60 seconds…')).toBeVisible();
+  await expect(page.getByText('Downloading and initializing the PDF engine. The first visit may take up to 200 seconds…')).toBeVisible();
   await expect(page.locator('main')).toHaveAttribute('data-engine-ready', 'true', { timeout: 55_000 });
   await page.getByRole('button', { name: 'P02 Amount change', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Downloading and initializing the comparison engine');
@@ -21,9 +21,12 @@ test('a stalled PDF startup ends and retry recovers', async ({ page }) => {
   const held = new Promise<void>(resolve => { releaseDownload = resolve; });
   await page.route('**/assets/pdf.worker-*', () => held);
   await page.goto('./');
-  await expect(page.locator('main')).toBeAttached();
-  await page.clock.fastForward(60_001);
-  await expect(page.getByRole('alert')).toContainText('exceeded 60 seconds');
+  const loading = page.getByText('Downloading and initializing the PDF engine. The first visit may take up to 200 seconds…');
+  await expect(loading).toBeVisible();
+  await page.clock.fastForward(195_000);
+  await expect(loading).toBeVisible();
+  await page.clock.fastForward(5_001);
+  await expect(page.getByRole('alert')).toContainText('exceeded 200 seconds');
   await expect.poll(() => page.workers().length).toBe(0);
   releaseDownload();
   await page.unroute('**/assets/pdf.worker-*');
@@ -41,10 +44,12 @@ test('a stalled Rust startup ends and a new comparison recovers', async ({ page 
   const held = new Promise<void>(resolve => { releaseDownload = resolve; });
   await page.route('**/assets/core-*.wasm', () => held);
   await page.getByRole('button', { name: 'P02 Amount change', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Downloading and initializing the comparison engine');
-  await page.clock.fastForward(60_001);
+  await expect(page.getByRole('status')).toContainText('Downloading and initializing the comparison engine (up to 200 seconds)');
+  await page.clock.fastForward(195_000);
+  await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'running');
+  await page.clock.fastForward(5_001);
   await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'failed');
-  await expect(page.getByRole('status')).toContainText('exceeded 60 seconds');
+  await expect(page.getByRole('status')).toContainText('exceeded 200 seconds');
   await expect.poll(() => page.workers().length).toBe(0);
   releaseDownload();
   await page.unroute('**/assets/core-*.wasm');
@@ -70,7 +75,7 @@ test('cancelling a warming PDF worker releases it and permits another task', asy
   await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'complete_for_scope');
 });
 
-test('document processing still terminates after its own 120 second deadline', async ({ page }) => {
+test('document processing terminates after its own 600 second deadline', async ({ page }) => {
   await page.route('**/assets/core.worker-*.js', async route => route.fulfill({
     response: await route.fetch(),
     body: `onmessage = ({data}) => {
@@ -82,8 +87,10 @@ test('document processing still terminates after its own 120 second deadline', a
   await page.clock.install();
   await page.getByRole('button', { name: 'P02 Amount change', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Text extraction complete');
-  await page.clock.fastForward(120_001);
+  await page.clock.fastForward(595_000);
+  await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'running');
+  await page.clock.fastForward(5_001);
   await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'failed');
-  await expect(page.getByRole('status')).toContainText('Computation exceeded the 120-second limit');
+  await expect(page.getByRole('status')).toContainText('Computation exceeded the 600-second limit');
   await expect.poll(() => page.workers().length).toBe(0);
 });

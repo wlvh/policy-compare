@@ -66,9 +66,9 @@ for (const mode of ['cancel', 'failure', 'timeout'] as const) test(`WASM initial
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'cancelled');
   } else {
-    if (mode === 'timeout') await page.clock.fastForward(60_001);
+    if (mode === 'timeout') await page.clock.fastForward(200_001);
     await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'failed');
-    if (mode === 'timeout') await expect(page.getByRole('status')).toContainText('exceeded 60 seconds');
+    if (mode === 'timeout') await expect(page.getByRole('status')).toContainText('exceeded 200 seconds');
   }
   await expect.poll(() => page.workers().length).toBe(0);
   releaseDownload();

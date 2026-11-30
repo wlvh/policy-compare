@@ -16,6 +16,11 @@ import { createPdfClient, ENGINE_NAME } from "@policy/pdf-client";
 import { PdfViewport, type PdfViewportHandle } from "./PdfViewport";
 import type { PdfClient } from "../../packages/pdf-adapter/api";
 import { buildInfo } from './build-info';
+
+const PDF_PRELOAD_TIMEOUT_SECONDS = 200;
+const ENGINE_STARTUP_TIMEOUT_SECONDS = 200;
+const COMPARISON_TIMEOUT_SECONDS = 600;
+
 declare global {
   interface Window {
     __policyMetrics: Record<string, unknown>;
@@ -225,7 +230,10 @@ function App() {
       const client = createPdfClient();
       let cancel = () => {};
       const ready = new Promise<void>((resolve, reject) => {
-        const timeout = window.setTimeout(() => reject(new Error('PDF engine download and initialization exceeded 60 seconds. Check your connection and try again.')), 60_000);
+        const timeout = window.setTimeout(
+          () => reject(new Error(`PDF engine download and initialization exceeded ${PDF_PRELOAD_TIMEOUT_SECONDS} seconds. Check your connection and try again.`)),
+          PDF_PRELOAD_TIMEOUT_SECONDS * 1000,
+        );
         cancel = () => {
           clearTimeout(timeout);
           client.onmessage = null;
@@ -307,7 +315,7 @@ function App() {
       if (token !== generation.current) return;
       metrics.current.read = performance.now() - start.current;
       if (warm) {
-        setMessage("Downloading and initializing the PDF engine (up to 60 seconds)…");
+        setMessage(`Downloading and initializing the PDF engine (up to ${PDF_PRELOAD_TIMEOUT_SECONDS} seconds)…`);
         await warm.ready;
       }
       if (token !== generation.current) {
@@ -341,7 +349,7 @@ function App() {
           : /invalid|corrupt|format|pars(?:e|ing)|损坏|解析/i.test(text) ? 'The PDF could not be read completely. It may be damaged or use an unsupported format. Check it in your usual PDF reader or obtain a new copy.' : text);
         setResult(null);
       }
-      setMessage("Downloading and initializing the comparison engine (up to 60 seconds)…");
+      setMessage(`Downloading and initializing the comparison engine (up to ${ENGINE_STARTUP_TIMEOUT_SECONDS} seconds)…`);
       let timeout: number | undefined;
       let pdfReady=Boolean(warm),coreReady=false,opened=false;
       const openOnce=()=>{
@@ -349,15 +357,18 @@ function App() {
         opened=true;
         clearTimeout(initializationTimeout);
         taskTimers.current.delete(initializationTimeout);
-        timeout = window.setTimeout(() => failure("Computation exceeded the 120-second limit. The task was stopped."), 120_000);
+        timeout = window.setTimeout(
+          () => failure(`Computation exceeded the ${COMPARISON_TIMEOUT_SECONDS}-second limit. The task was stopped.`),
+          COMPARISON_TIMEOUT_SECONDS * 1000,
+        );
         taskTimers.current.add(timeout);
         setMessage("Reading PDFs and extracting text…");
         metrics.current.workerInitialization=performance.now()-start.current-Number(metrics.current.read);
         pdf.postMessage({type:'open',taskId:token,generation:token,bytes,passwords:selectedPasswords,port:channel.port2},[...bytes,channel.port2]);
       };
       const initializationTimeout = window.setTimeout(
-        () => failure('PDF or comparison engine download and initialization exceeded 60 seconds. The task was stopped. Please try again.'),
-        60_000,
+        () => failure(`PDF or comparison engine download and initialization exceeded ${ENGINE_STARTUP_TIMEOUT_SECONDS} seconds. The task was stopped. Please try again.`),
+        ENGINE_STARTUP_TIMEOUT_SECONDS * 1000,
       );
       taskTimers.current.add(initializationTimeout);
       const receive = (e: MessageEvent, source:'pdf'|'core') => {
@@ -678,7 +689,7 @@ function App() {
         </div>
         <p className="subtle">P02: locate an amount change. P01: identical files with no content changes. E03: scanned text must be marked as not compared.</p>
         {startupError ? <div role="alert"><p>{startupError}</p><p>Retrying reloads the application. You will need to select your files again.</p><button onClick={()=>location.reload()}>Retry startup</button></div>
-          : preparingPdf && state === 'idle' && <p>Downloading and initializing the PDF engine. The first visit may take up to 60 seconds…</p>}
+          : preparingPdf && state === 'idle' && <p>Downloading and initializing the PDF engine. The first visit may take up to {PDF_PRELOAD_TIMEOUT_SECONDS} seconds…</p>}
       </section>
       <section className="input-panel" aria-label="Document selection" hidden={!!result && !showInputs}>
         {[0, 1].map((side) => (
