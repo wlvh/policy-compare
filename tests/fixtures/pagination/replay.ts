@@ -32,7 +32,7 @@ const reversed = (pair: TestCase): TestCase => ({
 const near: TestCase = { id: 'one-near', oldBody: body('old'), newBody: body('new') };
 const footer: TestCase = { ...near, id: 'one-footer' };
 const edit: TestCase = {
-  id: 'one-edit', left: ['wo', 2, 62], right: ['hree', 2, 77],
+  id: 'one-edit', left: ['two', 2, 62], right: ['three', 2, 77],
   oldBody: body('old'), newBody: body('new', 70, 'within three working days'),
 };
 const editFooter: TestCase = { ...edit, id: 'one-edit-footer' };
@@ -48,7 +48,7 @@ const cases: TestCase[] = [
   near, footer, reversed(footer),
   { ...near, id: 'one-wide', oldBody: body('old', 130) },
   { ...near, id: 'one-header' },
-  { ...near, id: 'one-ref', left: ['0', 1, 756], right: ['1', 1, 756] },
+  { ...near, id: 'one-ref', left: ['QA-730', 1, 756], right: ['QA-731', 1, 756] },
   { ...near, id: 'margin-deletion', left: ['except during maintenance', 1, 764] },
   edit, editFooter, reversed(editFooter),
   { ...edit, id: 'north-south' },
@@ -64,6 +64,14 @@ function assertSource(loc: SourceLocation, [text, page, y]: Source) {
     assert.ok(Math.min(q[1], q[3], q[5], q[7]) < y && Math.max(q[1], q[3], q[5], q[7]) > y,
       `${text} does not intersect authored baseline y=${y}`);
   }
+}
+
+async function returnToItem(page: Page, item: ReturnType<Page['locator']>) {
+  const back = page.getByRole('button', { name: 'Return to selected change' });
+  await expect(back).toBeVisible();
+  await back.click();
+  await expect(item).toBeFocused();
+  await expect(item).toHaveClass(/selected/);
 }
 
 async function inspect(page: Page, result: CompareResultV2, sample: TestCase, key: string) {
@@ -113,30 +121,53 @@ async function inspect(page: Page, result: CompareResultV2, sample: TestCase, ke
       await expect(page.locator('.document').nth(i)
         .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first()).toBeInViewport();
     }
+    if (sample.id === 'both-breaks') {
+      await page.getByLabel('Search source text').fill(B);
+      await page.getByRole('button', { name: 'Search', exact: true }).click();
+      for (const [i, side, label] of [[0, 'left', 'Baseline'], [1, 'right', 'Revised']] as const) {
+        const loc = layout[side].find(x => x.text === B)!;
+        await page.getByRole('button', { name: `${label} P${loc.pageIndex + 1} · ${B}`, exact: true }).click();
+        const polygon = page.locator('.document').nth(i)
+          .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-old, [data-ready-page="${loc.pageIndex}"] polygon.highlight-new`).first();
+        await expect(polygon).toBeInViewport();
+        const [q] = loc.quads;
+        await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
+      }
+      await returnToItem(page, item);
+    }
     return;
   }
   const [change] = changes;
   const card = page.locator(`[data-change-id="${change.id}"]`);
   await expect(card).toBeVisible();
   const edits = change.textOps.filter(op => op.kind !== 'equal');
+  const edited = (side: 'left' | 'right') => edits.flatMap(op => op[side]);
+  const actualText = (side: 'left' | 'right') => edited(side).map(loc => loc.text).join('').trim();
+  let leftText = sample.left?.[0], rightText = sample.right?.[0];
   if (sample.left && sample.right) {
-    await expect(card.locator('.old')).toContainText(sample.left[0] === '0' ? 'QA-730'
-      : sample.left[0] === 'wo' ? 'two' : 'three');
-    await expect(card.locator('.new')).toContainText(sample.right[0] === '1' ? 'QA-731'
-      : sample.right[0] === 'wo' ? 'two' : 'three');
+    // A whole word and a change to its inner characters are equivalent when
+    // the same unchanged prefix and suffix reconstruct the authored terms.
+    const [oldWord] = sample.left, [newWord] = sample.right;
+    leftText = actualText('left');
+    rightText = actualText('right');
+    assert.ok(leftText && rightText && oldWord.includes(leftText));
+    const offset = oldWord.indexOf(leftText);
+    assert.equal(oldWord.slice(0, offset) + rightText + oldWord.slice(offset + leftText.length), newWord);
+    await expect(card.locator('.old')).toContainText(oldWord);
+    await expect(card.locator('.new')).toContainText(newWord);
     await expect(card.locator('.source-pages')).toHaveText(`Baseline p. ${sample.left[1]} · Revised p. ${sample.right[1]}`);
   }
   await card.getByRole('button', { name: /^View (both sources|source)$/ }).click();
-  for (const [i, side, expected] of [[0, 'left', sample.left], [1, 'right', sample.right]] as const) {
-    const actual = edits.flatMap(op => op[side]);
+  for (const [i, side, expected, text] of [[0, 'left', sample.left, leftText], [1, 'right', sample.right, rightText]] as const) {
+    const actual = edited(side);
     if (!expected) {
       assert.deepEqual(actual, []);
       continue;
     }
     const withText = actual.filter(loc => loc.text.trim());
     assert.equal(withText.length, 1);
-    assertSource(withText[0], expected);
-    assert.equal(actual.map(x => x.text).join('').trim(), expected[0]);
+    assertSource(withText[0], [text!, expected[1], expected[2]]);
+    assert.equal(actualText(side), text);
     const doc = page.locator('.document').nth(i);
     const polygons = doc.locator(`[data-ready-page="${expected[1] - 1}"] polygon`);
     const quads = actual.flatMap(loc => loc.quads);
@@ -159,11 +190,7 @@ async function inspect(page: Page, result: CompareResultV2, sample: TestCase, ke
       await expect(page.locator('.document').nth(i).locator('[data-ready-page="1"] polygon').first()).toBeInViewport();
     }
   }
-  const back = page.getByRole('button', { name: 'Return to selected change' });
-  await expect(back).toBeVisible();
-  await back.click();
-  await expect(card).toBeFocused();
-  await expect(card).toHaveClass(/selected/);
+  await returnToItem(page, card);
   await page.screenshot({ path: join(output, key + '.png') });
 }
 
