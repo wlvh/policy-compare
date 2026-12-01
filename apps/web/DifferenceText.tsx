@@ -30,7 +30,7 @@ export function DifferenceText({difference:d,coarse,onLocate}: {
     const whitespace = (text: string) => Array.from(text).map(c => c === ' ' ? '␣' : c === '\t' ? '⇥' : c === '\n' ? '↵' : `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`).join('');
     return <div className="spacing-text">
       <div className="same-text">{d.oldText.trim()}</div>
-      <small>{edits.length ? edits.map(o => `${o.kind === 'insert' ? 'Added' : 'Removed'} ${whitespace(o.text)}`).join(' · ') : 'Line wrapping changed'}</small>
+      {edits.length > 0 && <small>{edits.map(o => `${o.kind === 'insert' ? 'Added' : 'Removed'} ${whitespace(o.text)}`).join(' · ')}</small>}
       <button className="source-action" onClick={e=>{e.stopPropagation();onLocate(edits);}}>{label}</button>
     </div>;
   }

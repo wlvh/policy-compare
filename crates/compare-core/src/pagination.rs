@@ -111,6 +111,17 @@ fn scope_passages(
     }).map(|i| vec![i]));
 }
 
+// Once two outside clauses bound the passage, require intact wording on
+// both sides of the edit. This is eligibility, never a similarity ranking.
+fn single_word_replacement(old: &str, new: &str) -> bool {
+    let a: Vec<_> = old.split(' ').collect();
+    let b: Vec<_> = new.split(' ').collect();
+    let prefix = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let suffix = a[prefix..].iter().rev().zip(b[prefix..].iter().rev())
+        .take_while(|(x, y)| x == y).count();
+    prefix >= 3 && suffix >= 3 && a.len() == prefix + suffix + 1 && a.len() == b.len()
+}
+
 pub fn plan(
     sources: [&SourceIndex; 2],
     docs: [&Doc; 2],
@@ -130,7 +141,7 @@ pub fn plan(
             scope_passages(sources[side], docs[side], scope[side], &mut spans[side]);
         }
         let texts = [0, 1].map(|side| spans[side].iter().map(|span| {
-            words(&passage(sources[side].units, span).m.raw)
+            span.iter().map(|&i| words(&sources[side].units[i].m.raw)).collect::<Vec<_>>().join(" ")
         }).collect::<Vec<_>>());
         let mut matches = [Set::new(), Set::new()];
         let mut count = 0;
@@ -142,7 +153,9 @@ pub fn plan(
                 crate::checkpoint();
                 if *candidates >= limit { return None; }
                 *candidates += 1;
-                if texts[0][i] == texts[1][j] {
+                if texts[0][i] == texts[1][j]
+                    || single_word_replacement(&texts[0][i], &texts[1][j])
+                {
                     matches[0].insert(i);
                     matches[1].insert(j);
                     count += 1;
@@ -202,13 +215,14 @@ pub fn plan(
                 crate::checkpoint();
                 if *candidates >= limit { return None; }
                 *candidates += 1;
+                if origin != position { continue; }
                 let a = &sources[0].units[i];
                 let b = &sources[1].units[j];
                 let same_label = label(a).is_some_and(|key| label(b) == Some(key)
                     && rows.iter().enumerate().all(|(side, row)| {
                         row.clone().filter(|&k| label(&sources[side].units[k]) == Some(key)).take(2).count() == 1
                     }));
-                if origin == position && (a.m.raw == b.m.raw || same_label) {
+                if a.m.raw == b.m.raw || same_label {
                     result.page_rows.push([i, j]);
                 }
             }
