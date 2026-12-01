@@ -278,3 +278,39 @@ it.each([
     expect(budget.right.some(loc => loc.text === added)).toBe(true);
   }
 });
+
+it('combines proven page fragments without changing the count of repeated passages', () => {
+  const a = 'The operator must report every observed defect';
+  const b = 'within two working days to the designated supervisor.';
+  const north = {text: 'North inspection.', y: 155};
+  const tail = {text: 'Retain inspection records.', y: 310, page: 1};
+  const south = [
+    {text: 'South inspection.', y: 450, page: 1},
+    {text: `${a} ${b}`, y: 475, page: 1},
+  ];
+  const left = textDoc([north, {text: a, y: 700}, {text: b, page: 1, y: 60}, tail, ...south]);
+  const right = textDoc([north, {text: `${a} ${b}`, page: 1, y: 60}, tail, ...south]);
+  const result = compare(left, right);
+  expect(result.unresolved).toEqual([]);
+  expect(result.differences.every(d => !d.hasTextChange && d.repeat === null)).toBe(true);
+  const passage = result.differences.find(d => d.oldText === `${a} ${b}`);
+  expect(passage?.left.map(loc => [loc.text, loc.pageIndex])).toEqual([[a, 0], [b, 1]]);
+  expect(passage?.right.map(loc => [loc.text, loc.pageIndex])).toEqual([[`${a} ${b}`, 1]]);
+});
+
+it('keeps a cross-page pair unresolved when the candidate budget does not cover its rivals', () => {
+  const a = 'The operator must report every observed defect';
+  const b = 'within two working days to the designated supervisor.';
+  const before = {text: 'Inspection procedure.', y: 155};
+  const after = {text: 'Retain inspection records.', y: 310, page: 1};
+  const left = textDoc([before, {text: a, y: 700}, {text: b, page: 1, y: 60}, after]);
+  const whole = `${a} ${b}`;
+  const right = textDoc([before, {text: whole, page: 1, y: 60}, {text: whole, page: 1, y: 135}, after]);
+  const result = compare(left, right, aviationProfile, {...aviationProfile.budget, candidates: 1});
+  expect(result.stats.candidates).toBe(1);
+  expect(result.status).toBe('partial');
+  expect(result.differences).toEqual([]);
+  const incomplete = result.unresolved.find(u => u.reason === 'budget');
+  expect(incomplete?.left.map(loc => loc.text)).toEqual([a, b]);
+  expect(incomplete?.right.map(loc => loc.text)).toEqual([whole, whole]);
+});

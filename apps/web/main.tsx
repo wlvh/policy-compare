@@ -49,7 +49,10 @@ const countDelta = (d: Difference) => {
   const delta = d.repeat!.right - d.repeat!.left;
   return `${Math.abs(delta)} ${delta > 0 ? "more" : "fewer"} occurrence${Math.abs(delta) === 1 ? "" : "s"}`;
 };
+const paginationMatch = "cross-page-text-and-clause-bounds";
+const pageBreakChanged = (d: Difference) => !d.hasTextChange && d.matchEvidence.method === paginationMatch;
 const change = (d: Difference) =>
+  pageBreakChanged(d) ? "Page break changed" :
   d.facts.includes("whitespace_only")
     ? "Only whitespace changed"
     : d.kind === "Added" || d.kind === "Removed"
@@ -64,6 +67,8 @@ const change = (d: Difference) =>
 const bases: Record<string, string> = {
   "exact-source-text": "Identical source text",
   "exact-text-reflow": "Same text across different blocks",
+  [paginationMatch]: "Matching wording and surrounding clauses",
+  "same-source-slot-on-witnessed-pages": "Same position on corresponding pages",
   "literal-label-and-local-context": "Same label and nearby text",
   "source-cells-and-column-text": "Matching cell text and columns",
   "source-column-text": "Corresponding source columns",
@@ -144,14 +149,22 @@ function RepeatCountSummary({ differences, onLocate }: {
     </details>;
 }
 
+function sourcePages(d: Difference) {
+  const edits = d.textOps.filter(op => op.kind !== 'equal');
+  return (['left', 'right'] as const).map(side => {
+    const selection = edits.flatMap(op => op[side]);
+    const pages = [...new Set((selection.length ? selection : d[side]).map(loc => loc.pageIndex + 1))];
+    const label = side === 'left' ? 'Baseline' : 'Revised';
+    return pages.length ? `${label} ${pages.length === 1 ? 'p.' : 'pp.'} ${pages.join(', ')}` : '';
+  }).filter(Boolean).join(' · ');
+}
 function reviewSelection(d: Difference, operations: Difference['textOps'], coarse: boolean): ReviewAnchor {
   const references = [...d.left, ...d.right];
   const edits = operations.flatMap(o => [...o.left, ...o.right]);
   const spacing = d.facts.includes('whitespace_only');
   const neutral = coarse || spacing || !d.hasTextChange || !d.left.length || !d.right.length || !edits.length;
-  const hint = spacing ? (d.hasTextChange
-    ? 'Only whitespace changed. The nearby text is marked in both PDFs.'
-    : 'The matching passage is marked in both PDFs.')
+  const hint = pageBreakChanged(d) ? 'The matching passage is marked in both PDFs.'
+    : spacing ? 'Only whitespace changed. The nearby text is marked in both PDFs.'
     : coarse ? 'Word-level detail incomplete. This is the complete source range; highlighting is coarse.'
     : !edits.length && d.left.length && d.right.length && d.hasTextChange ? 'Full source range. Exact edit positions are unavailable.' : '';
   return {id:d.id, references, neutral, hint, sources:neutral ? references : edits};
@@ -882,13 +895,7 @@ function App() {
                     ? "No text or position changes found. Repeated text count changes are listed in the count summary."
                     : "No differences found in extractable text."}
             </div>}
-            {visible.map((d) => {
-              const pagesFor = (side: 'left' | 'right', label: string) => {
-                const edits = d.textOps.filter(op => op.kind !== 'equal').flatMap(op => op[side]);
-                const pages = [...new Set((edits.length ? edits : d[side]).map(loc => loc.pageIndex + 1))];
-                return pages.length ? `${label} ${pages.length === 1 ? 'p.' : 'pp.'} ${pages.join(', ')}` : '';
-              };
-              return (
+            {visible.map((d) => (
               <div role="button" tabIndex={0} onKeyDown={e=>{if(e.target===e.currentTarget&&['Enter',' '].includes(e.key)){e.preventDefault();e.currentTarget.click();}}}
                 className={"card " + (selectedId === d.id ? "selected" : "")}
                 data-change-id={d.id}
@@ -924,7 +931,7 @@ function App() {
                 </h3>}
                 <DifferenceText difference={d} coarse={relatedWordDetail(d,result?.unresolved ?? []).length>0}
                   onLocate={operations=>selectDifference(d,operations)} />
-                <small className="source-pages">{[pagesFor('left', 'Baseline'), pagesFor('right', 'Revised')].filter(Boolean).join(' · ')}</small>
+                <small className="source-pages">{sourcePages(d)}</small>
                 {countOnly(d) && <small>Occurrences: {d.repeat!.left} → {d.repeat!.right}; match unresolved. Please check attribution.</small>}
                 {d.reviewReasons.length > 0 && (
                   <small>{d.reviewReasons.join("; ")}</small>
@@ -942,8 +949,7 @@ function App() {
                   }} />
                 )}
               </div>
-              );
-            })}
+            ))}
           </div>
         </aside>
         <section className="documents">

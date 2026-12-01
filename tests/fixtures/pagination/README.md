@@ -1,0 +1,35 @@
+# Issue #36 pagination replay
+
+`generate.py` retains the eight pairs from [Issue #36](https://github.com/wlvh/policy-compare/issues/36) and adds four pairs. The generator defines the source text and printer coordinates. In `replay.ts`, the expectations name the intended edit, the source PDF page (one-based), and the line baseline in top-left PDF points. The checker compares those expectations with the exported text and sources and with the SVG highlights in the actual review workspace.
+
+| Control | Authored text and location |
+| --- | --- |
+| `margin-deletion` | Only the old PDF has `except during maintenance`, on page 1 at x=108, y=764 under Inspection procedure. The adjacent paragraph's wording is unchanged. |
+| `both-delete` | Inspection procedure loses `within two working days` from old page 2, x=108, y=62. Keep A and C on both sides. Swapping inputs makes that same source an insertion in the revised PDF. |
+| `north-south` | Under North inspection, old page 2 y=62 has `within two working days` and new page 2 y=77 has `within three working days`. The identical wording under South inspection is at page 2 y=397 in both PDFs. The existing one-page North/South fixture also runs in the core regressions. |
+| `ambiguous` | New page 2 repeats the whole paragraph twice, starting at y=62 and y=132, between the same surrounding clauses. Both occurrences remain selectable as candidates for the old paragraph. |
+
+Install the project's Node 24, Rust and MuPDF dependencies and have Chrome installed. Generate the PDFs with Python and ReportLab 4.4.9.
+
+```sh
+run_dir=$(mktemp -d)
+python3 tests/fixtures/pagination/generate.py "$run_dir/inputs"
+pnpm build:mupdf
+```
+
+Serve the candidate in a separate terminal.
+
+```sh
+STATIC_ROOT=dist/mupdf HOST=127.0.0.1 PORT=8182 node deploy/server.mjs
+```
+
+```sh
+POLICY_EXPECT_REVISION="$(git rev-parse HEAD)" pnpm exec tsx tests/fixtures/pagination/replay.ts \
+  http://127.0.0.1:8182/ "$run_dir/inputs" "$run_dir/candidate"
+pnpm verify:core
+POLICY_REPORT_DIR="$run_dir/browser-suite" pnpm test:browser:mupdf
+```
+
+The replay saves the browser downloads, screenshots of reviewed edit items, and `summary.json` outside the repository. It checks the SHA-256 of the browser's WASM response against the served build manifest. For the combined candidate, run from a committed checkout so the manifest records the intended source revision.
+
+To reproduce the baseline on `c4a2dbd`, serve `STATIC_ROOT=prebuilt/mupdf` on port 8181. Run the same replay with the URL ending in `:8181/`, an output directory such as `"$run_dir/baseline"`, and `baseline` as the final argument. Baseline mode records check failures and keeps all exports.

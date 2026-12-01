@@ -631,6 +631,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     let mut exhausted = false;
     let left = SourceIndex::new(&a);
     let right = SourceIndex::new(&b);
+    let mut paginated = [Set::new(), Set::new()];
     if let Some(plan) = pagination::plan([&left, &right], [l, r], &mut candidates, candidate_limit) {
         for [old, new] in plan.uncertain {
             let aa: Vec<_> = old.iter().map(|span| pagination::passage(&a, span)).collect();
@@ -641,6 +642,8 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         }
         for [old, new] in plan.confirmed {
             pairs.push(Pair { a: pagination::passage(&a, &old), b: pagination::passage(&b, &new), method: PAGINATION, score: None });
+            paginated[0].extend(old.iter().copied());
+            paginated[1].extend(new.iter().copied());
             ul.extend(old);
             ur.extend(new);
         }
@@ -1136,6 +1139,14 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             continue;
         };
         if aa.len() == bb.len() || aa.len().max(bb.len()) < 2 {
+            continue;
+        }
+        // Layout changes alter the count of physical comparison units.
+        // Confirmed fragments already belong to a passage; keep any remaining
+        // occurrences as individual results instead of folding these counts.
+        if aa.iter().any(|u| paginated[0].contains(&u.order))
+            || bb.iter().any(|u| paginated[1].contains(&u.order))
+        {
             continue;
         }
         if pairs
