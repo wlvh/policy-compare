@@ -1,0 +1,67 @@
+from pathlib import Path
+import sys
+from reportlab.pdfgen import canvas
+
+out = Path(sys.argv[1])
+out.mkdir(parents=True, exist_ok=False)
+a = "The operator must log each inspection and report any observed defects"
+b = "within two working days"
+c = "to the designated supervisor."
+
+# name, near/far distance from page 1 bottom, marginal text, revised break, revised edit
+cases = [
+    ("one-near", 70, "", "whole", False),
+    ("one-footer", 70, "page", "whole", False),
+    ("one-header", 70, "header", "whole", False),
+    ("one-wide", 130, "", "whole", False),
+    ("one-ref", 70, "ref", "whole", False),
+    ("both-breaks", 70, "", "split", False),
+    ("one-edit", 70, "", "whole", True),
+    ("one-edit-footer", 70, "page", "whole", True),
+    ("margin-deletion", 70, "", "whole", False),
+    ("both-delete", 70, "", "split", False),
+    ("north-south", 70, "", "whole", True),
+    ("ambiguous", 70, "", "whole", False),
+]
+
+for name, margin, band, new_break, edit in cases:
+    folder = out / name
+    folder.mkdir()
+    for side in ("old", "new"):
+        old = side == "old"
+        middle = b if old or not edit else b.replace("two", "three")
+        if old:
+            pages = ([a], [middle, c])
+        elif new_break == "split":
+            pages = ([a] if name == "both-delete" else [a, middle], [c])
+        else:
+            pages = ([], [a, middle, c])
+        pdf = canvas.Canvas(str(folder / (side + ".pdf")), pagesize=(612, 792), invariant=1)
+        for page, lines in enumerate(pages, 1):
+            pdf.setFont("Helvetica", 11)
+            if page == 1:
+                pdf.drawString(108, 610, "North inspection." if name == "north-south" else "Inspection procedure.")
+            else:
+                pdf.drawString(108, 540, "Record retention.")
+            start = margin + 15 * (len(lines) - 1) if page == 1 else 730
+            for index, line in enumerate(lines):
+                pdf.drawString(108, start - 15 * index, line)
+            if name == "margin-deletion" and old and page == 1:
+                pdf.drawString(108, 28, "except during maintenance")
+            if name == "north-south" and page == 2:
+                pdf.drawString(108, 435, "South inspection.")
+                for index, line in enumerate((a, b, c)):
+                    pdf.drawString(108, 410 - 15 * index, line)
+            if name == "ambiguous" and not old and page == 2:
+                for index, line in enumerate((a, b, c)):
+                    pdf.drawString(108, 660 - 15 * index, line)
+            pdf.setFont("Helvetica", 9)
+            if band in ("page", "ref"):
+                pdf.drawCentredString(306, 18, f"Page {page}")
+            if band == "header":
+                pdf.drawString(45, 770, "Workshop handbook")
+            if band == "ref":
+                ref = "QA-731" if not old and page == 1 else "QA-730"
+                pdf.drawString(45, 36, "Form ref: " + ref)
+            pdf.showPage()
+        pdf.save()

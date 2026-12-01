@@ -854,7 +854,7 @@ function App() {
           {hits.length > 0 && (
             <div className="hits">
               {hits.map((h, i) => (
-                <button key={i} onClick={() => locate(h)}>
+                <button key={i} onClick={() => {rememberChange();setSelectedId('');locate(h);}}>
                   {h[0]?.side === "left" ? "Baseline" : "Revised"} P
                   {(h[0]?.pageIndex ?? 0) + 1} · {h.map((x) => x.text).join("")}
                 </button>

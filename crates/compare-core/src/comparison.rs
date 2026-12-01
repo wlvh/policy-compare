@@ -1,4 +1,4 @@
-use crate::{edits::*, model::*, structure::*, text::*};
+use crate::{edits::*, model::*, pagination, structure::*, text::*};
 use crate::match_index::{label, reflow_boundaries, token_score, ReflowPlan, SourceIndex, TokenIndex, WindowText, MIN_SCORE};
 use serde_json::json;
 use std::{collections::BTreeSet, ops::Range};
@@ -9,6 +9,9 @@ struct Pair {
     method: &'static str,
     score: Option<f64>,
 }
+const PAGE_ROW: &str = "same-source-slot-on-witnessed-pages";
+const PAGINATION: &str = "cross-page-text-and-clause-bounds";
+
 fn issue(reason: &str, message: &str, a: &[Unit], b: &[Unit], l: &Doc, r: &Doc) -> V {
     json!({"reason":reason,"message":message,"left":a.iter().flat_map(|u|u.loc(l,"left")).collect::<Vec<_>>(),"right":b.iter().flat_map(|u|u.loc(r,"right")).collect::<Vec<_>>(),"defaultVisible":true})
 }
@@ -240,7 +243,16 @@ fn emit(
         let last = u.m.refs.iter().flatten().last().unwrap();
         (first.p, first.l) != (last.p, last.l)
     };
-    let rewrapped = old == now && matches!((a, b), (Some(a), Some(b))
+    let breaks = |u: &Unit| {
+        let mut previous = u.page();
+        u.m.refs.iter().enumerate().filter_map(|(i, r)| {
+            let page = r.as_ref()?.p;
+            (std::mem::replace(&mut previous, page) != page).then_some(i)
+        }).collect::<Vec<_>>()
+    };
+    let repaginated = method == PAGINATION && old == now
+        && matches!((a, b), (Some(a), Some(b)) if breaks(a) != breaks(b));
+    let rewrapped = repaginated || old == now && matches!((a, b), (Some(a), Some(b))
         if a.cells.len() == 1 && b.cells.len() == 1 && (spans_lines(a) || spans_lines(b))
             && line_count(a, l) != line_count(b, r));
     if old == now && !moved && !rewrapped {
@@ -278,7 +290,7 @@ fn emit(
     } else {
         vec![]
     };
-    diffs.push(json!({"id":id,"kind":kind,"structurePath":a.or(b).unwrap().path,"left":left,"right":right,"oldText":old,"newText":now,"textOps":ops,"hasTextChange":old!=now,"facts":facts,"repeat":null,"defaultVisible":true,"matchEvidence":{"method":method,"score":score,"details":["Engineering correspondence from source text and local context; no business identity or probability is asserted",method]},"reviewReasons":if rewrapped {vec!["Same text, different line wrapping."]} else {vec![]},"occurrences":[],"correspondence":if a.is_none() || b.is_none() {"unmatched"} else {"established"}}));
+    diffs.push(json!({"id":id,"kind":kind,"structurePath":a.or(b).unwrap().path,"left":left,"right":right,"oldText":old,"newText":now,"textOps":ops,"hasTextChange":old!=now,"facts":facts,"repeat":null,"defaultVisible":true,"matchEvidence":{"method":method,"score":score,"details":["Engineering correspondence from source text and local context; no business identity or probability is asserted",method]},"reviewReasons":if repaginated {vec!["Same text, different page breaks."]} else if rewrapped {vec!["Same text, different line wrapping."]} else {vec![]},"occurrences":[],"correspondence":if a.is_none() || b.is_none() {"unmatched"} else {"established"}}));
 }
 fn bind_local_intervals(
     left: &SourceIndex,
@@ -290,7 +302,7 @@ fn bind_local_intervals(
 ) {
     let (a, b) = (left.units, right.units);
     let anchors = monotone(
-        &(0..pairs.len()).collect::<Vec<_>>(),
+        &(0..pairs.len()).filter(|&i| pairs[i].method != PAGE_ROW).collect::<Vec<_>>(),
         |i| pairs[*i].a.order as f64,
         |i| pairs[*i].b.order as f64,
         |i| pairs[*i].a.m.raw.len() as f64,
@@ -619,7 +631,28 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     let mut exhausted = false;
     let left = SourceIndex::new(&a);
     let right = SourceIndex::new(&b);
-    // Reflow: compare small consecutive groups before any occurrence is consumed.
+    if let Some(plan) = pagination::plan([&left, &right], [l, r], &mut candidates, candidate_limit) {
+        for [old, new] in plan.uncertain {
+            let aa: Vec<_> = old.iter().map(|span| pagination::passage(&a, span)).collect();
+            let bb: Vec<_> = new.iter().map(|span| pagination::passage(&b, span)).collect();
+            un.push(issue("ambiguous_match", "The same nearby clauses support competing cross-page passages. Candidate source locations are retained.", &aa, &bb, l, r));
+            ul.extend(old.into_iter().flatten());
+            ur.extend(new.into_iter().flatten());
+        }
+        for [old, new] in plan.confirmed {
+            pairs.push(Pair { a: pagination::passage(&a, &old), b: pagination::passage(&b, &new), method: PAGINATION, score: None });
+            ul.extend(old);
+            ur.extend(new);
+        }
+        for [i, j] in plan.page_rows {
+            if !ul.contains(&i) && !ur.contains(&j) {
+                bind(&mut pairs, &mut ul, &mut ur, &a, &b, i, j, PAGE_ROW, None);
+            }
+        }
+    } else {
+        exhausted = true;
+    }
+    // Reflow: compare small consecutive groups from the remaining source.
     // This is exact text equivalence only, with raw whitespace retained in ops.
     {
         let left_text = WindowText::from_raw(a.iter().map(|u| u.m.raw.as_str()));
@@ -627,7 +660,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         let left_boundaries = reflow_boundaries(&a, l);
         let right_boundaries = reflow_boundaries(&b, r);
         let plan = ReflowPlan::new([&left, &right], [&left_text, &right_text],
-            [&left_boundaries, &right_boundaries]);
+            [&left_boundaries, &right_boundaries], [&ul, &ur]);
         // Reserve competing source spans together. Later one-row matching and
         // scrolling must not turn their fragments back into established pairs.
         for [old, new] in plan.uncertain {
@@ -956,7 +989,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     }
     crate::notify(3);
     let stable: Set<_> = monotone(
-        &(0..pairs.len()).collect::<Vec<_>>(),
+        &(0..pairs.len()).filter(|&i| pairs[i].method != PAGE_ROW).collect::<Vec<_>>(),
         |i| pairs[*i].a.order as f64,
         |i| pairs[*i].b.order as f64,
         |i| pairs[*i].a.m.raw.len() as f64,
@@ -1038,7 +1071,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             Some(&pair.b),
             pair.method,
             pair.score,
-            !stable.contains(&i),
+            !stable.contains(&i) && pair.method != PAGE_ROW,
             l,
             r,
             budget,

@@ -1,0 +1,219 @@
+//! Comparison candidates across a single physical page break.
+//! Source slots between fragments stay available to the normal matcher.
+use crate::{
+    match_index::{label, SourceIndex},
+    model::{Doc, Map, Set},
+    structure::{joined, Unit},
+    text::{trim, words},
+};
+use std::ops::Range;
+
+const EDGE_SLOTS: usize = 4;
+const MAX_SCOPE_SLOTS: usize = 16;
+
+type Span = Vec<usize>;
+type Scope = [[usize; 2]; 2];
+
+pub struct PaginationPlan {
+    pub confirmed: Vec<[Span; 2]>,
+    pub uncertain: Vec<[Vec<Span>; 2]>,
+    pub page_rows: Vec<[usize; 2]>,
+}
+
+pub fn passage(units: &[Unit], span: &[usize]) -> Unit {
+    joined(&span.iter().map(|&i| units[i].clone()).collect::<Vec<_>>())
+}
+
+fn page_range(units: &[Unit], page: usize) -> Range<usize> {
+    units.partition_point(|u| u.page() < page)..units.partition_point(|u| u.page() <= page)
+}
+
+fn prose(unit: &Unit, doc: &Doc) -> bool {
+    unit.cells.len() == 1 && unit.split_row_text.is_none()
+        && unit.m.refs.iter().flatten().all(|r| r.line(doc).direction[0] > 0.98)
+}
+
+fn size(unit: &Unit, doc: &Doc) -> f64 {
+    unit.m.refs.iter().flatten().next().unwrap().ch(doc).size
+}
+
+fn same_column(a: &Unit, b: &Unit, doc: &Doc) -> bool {
+    prose(a, doc) && prose(b, doc)
+        && (a.spans[0][0] - b.spans[0][0]).abs() <= size(a, doc).max(size(b, doc))
+}
+
+fn completes_sentence(unit: &Unit) -> bool {
+    unit.m.raw.trim_end().ends_with(['.', '!', '?', ':', ';'])
+}
+
+fn peer_anchor(unit: &Unit, source: &SourceIndex, peer: &SourceIndex) -> Option<usize> {
+    if source.count(&unit.m.text) != 1 || !unit.m.raw.chars().any(char::is_alphabetic) {
+        return None;
+    }
+    let &[j] = peer.by_text.get(trim(&unit.m.text))?.as_slice() else { return None };
+    (unit.m.raw == peer.units[j].m.raw).then_some(j)
+}
+
+fn collect_crossings(
+    scopes: &mut Map<Scope, [Vec<Span>; 2]>,
+    sources: [&SourceIndex; 2],
+    doc: &Doc,
+    side: usize,
+) {
+    let source = sources[side];
+    let peer = sources[1 - side];
+    let units = source.units;
+    for page in 1..doc.pages.len() {
+        crate::checkpoint();
+        let first = page_range(units, page - 1);
+        let second = page_range(units, page);
+        for i in first.start.max(first.end.saturating_sub(EDGE_SLOTS))..first.end {
+            if completes_sentence(&units[i]) || label(&units[i]).is_some() {
+                continue;
+            }
+            let Some(before) = (i.saturating_sub(MAX_SCOPE_SLOTS).max(first.start)..i)
+                .rev().find(|&k| same_column(&units[k], &units[i], doc))
+            else { continue };
+            let Some(peer_before) = peer_anchor(&units[before], source, peer) else { continue };
+            for j in second.clone().take(EDGE_SLOTS) {
+                crate::checkpoint();
+                if !same_column(&units[i], &units[j], doc) || label(&units[j]).is_some() {
+                    continue;
+                }
+                let Some(after) = (j + 1..second.end.min(j + MAX_SCOPE_SLOTS))
+                    .find(|&k| same_column(&units[j], &units[k], doc))
+                else { continue };
+                let Some(peer_after) = peer_anchor(&units[after], source, peer) else { continue };
+                if after - before > MAX_SCOPE_SLOTS
+                    || !(2..=MAX_SCOPE_SLOTS).contains(&peer_after.saturating_sub(peer_before))
+                {
+                    continue;
+                }
+                let mut scope = [[before, after], [peer_before, peer_after]];
+                if side == 1 { scope.swap(0, 1); }
+                scopes.entry(scope).or_default()[side].push(vec![i, j]);
+            }
+        }
+    }
+}
+
+fn scope_passages(
+    source: &SourceIndex, doc: &Doc, [before, after]: [usize; 2], spans: &mut Vec<Span>,
+) {
+    let units = source.units;
+    if units[after].page() > units[before].page() + 1 {
+        return;
+    }
+    spans.extend((before + 1..after).filter(|&i| {
+        label(&units[i]).is_none()
+            && same_column(&units[before], &units[i], doc)
+            && same_column(&units[after], &units[i], doc)
+    }).map(|i| vec![i]));
+}
+
+pub fn plan(
+    sources: [&SourceIndex; 2],
+    docs: [&Doc; 2],
+    candidates: &mut u64,
+    limit: u64,
+) -> Option<PaginationPlan> {
+    let mut scopes = Map::new();
+    for (side, doc) in docs.into_iter().enumerate() {
+        collect_crossings(&mut scopes, sources, doc, side);
+    }
+    let mut scopes: Vec<_> = scopes.into_iter().collect();
+    scopes.sort_unstable_by_key(|(scope, _)| *scope);
+    let mut hits = Vec::new();
+    let mut claims = [Map::<usize, usize>::new(), Map::new()];
+    for (scope, mut spans) in scopes {
+        for side in 0..2 {
+            scope_passages(sources[side], docs[side], scope[side], &mut spans[side]);
+        }
+        let texts = [0, 1].map(|side| spans[side].iter().map(|span| {
+            words(&passage(sources[side].units, span).m.raw)
+        }).collect::<Vec<_>>());
+        let mut matches = [Set::new(), Set::new()];
+        let mut count = 0;
+        for (i, old) in spans[0].iter().enumerate() {
+            for (j, new) in spans[1].iter().enumerate() {
+                if (old.len() == 1) == (new.len() == 1) {
+                    continue;
+                }
+                crate::checkpoint();
+                if *candidates >= limit { return None; }
+                *candidates += 1;
+                if texts[0][i] == texts[1][j] {
+                    matches[0].insert(i);
+                    matches[1].insert(j);
+                    count += 1;
+                }
+            }
+        }
+        if count == 0 { continue; }
+        let supported = [0, 1].map(|side| spans[side].iter().enumerate()
+            .filter(|(i, _)| matches[side].contains(i))
+            .map(|(_, span)| {
+                for &i in span { *claims[side].entry(i).or_default() += 1; }
+                span.clone()
+            })
+            .collect::<Vec<_>>());
+        hits.push((scope, supported, count));
+    }
+    let mut result = PaginationPlan { confirmed: vec![], uncertain: vec![], page_rows: vec![] };
+    let mut forward = Map::<usize, Set<usize>>::new();
+    let mut backward = Map::<usize, Set<usize>>::new();
+    for (scope, spans, count) in hits {
+        if count != 1 || (0..2).any(|s| spans[s][0].iter().any(|i| claims[s][i] > 1))
+            || (0..2).any(|s| scope[s].iter().any(|i| claims[s].contains_key(i)))
+        {
+            result.uncertain.push(spans);
+            continue;
+        }
+        for anchor in 0..2 {
+            let old = sources[0].units[scope[0][anchor]].page();
+            let new = sources[1].units[scope[1][anchor]].page();
+            forward.entry(old).or_default().insert(new);
+            backward.entry(new).or_default().insert(old);
+        }
+        result.confirmed.push(spans.map(|mut spans| spans.pop().unwrap()));
+    }
+
+    // Same-slot page text can have its own edit. Only use a one-to-one page
+    // relation witnessed by the passages' independent, unchanged bounds.
+    for (old, peers) in forward {
+        if peers.len() != 1 { continue; }
+        let new = *peers.iter().next().unwrap();
+        if backward[&new].len() != 1 { continue; }
+        let pages = [&docs[0].pages[old], &docs[1].pages[new]];
+        if pages[0].width != pages[1].width || pages[0].height != pages[1].height { continue; }
+        let rows = [page_range(sources[0].units, old), page_range(sources[1].units, new)];
+        let at_edge = |side: usize, i: usize| {
+            let unit = &sources[side].units[i];
+            let doc = docs[side];
+            let ch = unit.m.refs.iter().flatten().next().unwrap().ch(doc);
+            let y = ch.origin[1];
+            (prose(unit, doc) && !claims[side].contains_key(&i)
+                && y.min(pages[side].height - y) <= 8. * ch.size).then_some(ch.origin)
+        };
+        let indexed: Vec<_> = rows[1].clone().filter_map(|j| at_edge(1, j).map(|p| (j, p))).collect();
+        for i in rows[0].clone() {
+            let Some(origin) = at_edge(0, i) else { continue };
+            for &(j, position) in &indexed {
+                crate::checkpoint();
+                if *candidates >= limit { return None; }
+                *candidates += 1;
+                let a = &sources[0].units[i];
+                let b = &sources[1].units[j];
+                let same_label = label(a).is_some_and(|key| label(b) == Some(key)
+                    && rows.iter().enumerate().all(|(side, row)| {
+                        row.clone().filter(|&k| label(&sources[side].units[k]) == Some(key)).take(2).count() == 1
+                    }));
+                if origin == position && (a.m.raw == b.m.raw || same_label) {
+                    result.page_rows.push([i, j]);
+                }
+            }
+        }
+    }
+    result.page_rows.sort_unstable();
+    Some(result)
+}
