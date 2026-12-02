@@ -342,23 +342,34 @@ pub fn plan(
                 let a = &sources[0].units[i];
                 let b = &sources[1].units[j];
                 let shared_label = label(a).filter(|key| label(b) == Some(*key));
-                if shared_label.is_some() {
-                    // A page slot can confirm a field only with matching local
-                    // text. Step past body fragments already paired as a
-                    // passage, since repagination can move them past a field.
-                    // Fields with conflicting or missing context stay eligible
-                    // for ordinary label/context matching.
-                    let [Some(left), Some(right)] = [0, 1].map(|side| {
-                        (rows[side].start..[i, j][side])
-                            .rev()
-                            .find(|k| !joined_rows[side].contains(k))
-                            .filter(|k| !claims[side].contains_key(k))
-                    }) else {
-                        continue;
-                    };
-                    if peer_anchor(&sources[0].units[left], sources[0], sources[1]) != Some(right) {
-                        continue;
-                    }
+                if a.m.raw != b.m.raw && shared_label.is_none() {
+                    continue;
+                }
+                // Matching text at the same page slot still needs independent
+                // local context. Step past fragments already paired as body
+                // text, since repagination can move them past this row.
+                let preceding = [0, 1].map(|side| {
+                    (rows[side].start..[i, j][side])
+                        .rev()
+                        .find(|k| !joined_rows[side].contains(k))
+                });
+                // Identical text at the start of both pages can use a shared
+                // following source. Existing preceding text takes priority.
+                let context = if preceding == [None, None] && shared_label.is_none() {
+                    [0, 1].map(|side| {
+                        ([i, j][side] + 1..rows[side].end).find(|k| !joined_rows[side].contains(k))
+                    })
+                } else {
+                    preceding
+                };
+                let [Some(left), Some(right)] = context else {
+                    continue;
+                };
+                if claims[0].contains_key(&left)
+                    || claims[1].contains_key(&right)
+                    || peer_anchor(&sources[0].units[left], sources[0], sources[1]) != Some(right)
+                {
+                    continue;
                 }
                 let unique_label = shared_label.is_some_and(|key| {
                     rows.iter().enumerate().all(|(side, row)| {

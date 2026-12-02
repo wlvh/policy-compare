@@ -33,6 +33,9 @@ cases = [
     ("offices-move-gap40", 70, "offices-gap40", "whole", False),
     ("offices-edit-gap40", 70, "offices-gap40", "whole", False),
     ("retained-plus-copy-before", 70, "", "retained-copy", False),
+    ("offices-move-no-colon-signed", 70, "offices-signed", "whole", False),
+    ("offices-edit-no-colon-signed", 70, "offices-signed", "whole", False),
+    ("offices-edit-no-colon-unsigned", 70, "offices-unsigned", "whole", False),
 ]
 
 for name, margin, band, new_break, edit in cases:
@@ -78,7 +81,12 @@ for name, margin, band, new_break, edit in cases:
                 office = "North office" if north else "South office"
                 pdf.drawString(45, 63 if band == "offices-gap40" else 48,
                                office + (":" if band == "offices-colon" else ""))
-                pdf.drawString(45, 23, f"Limit: USD {amount}")
+                if band in ("offices-signed", "offices-unsigned"):
+                    pdf.drawString(45, 23, f"Limit USD {amount}")
+                else:
+                    pdf.drawString(45, 23, f"Limit: USD {amount}")
+                if band == "offices-signed":
+                    pdf.drawString(45, 5, f"Approved by {office}.")
             if band in ("3", "4"):
                 pdf.setFont("Helvetica", 8)
                 for index in range(int(band)):

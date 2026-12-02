@@ -14,6 +14,8 @@ const A = 'The operator must log each inspection and report any observed defects
 const B = 'within two working days';
 const C = 'to the designated supervisor.';
 type Source = readonly [text: string, page: number, y: number];
+type OfficeSource = { amount: Source; title: Source; digits: string; signature?: Source };
+type OfficeRecord = { left: OfficeSource; right: OfficeSource };
 type TestCase = {
   id: string;
   reverse?: boolean;
@@ -22,8 +24,7 @@ type TestCase = {
   oldBody?: Source[];
   newBody?: Source[];
   ambiguous?: boolean;
-  offices?: 'move' | 'edit';
-  officeLayout?: { suffix: string; y: number };
+  offices?: OfficeRecord[];
   retainedCopy?: 'before' | 'after';
   footers?: number;
 };
@@ -33,6 +34,7 @@ const body = (side: 'old' | 'new', distance = 70, middle = B): Source[] => side 
 const reversed = (pair: TestCase): TestCase => ({
   ...pair, reverse: true, left: pair.right, right: pair.left,
   oldBody: pair.newBody, newBody: pair.oldBody,
+  offices: pair.offices?.map(({left, right}) => ({left: right, right: left})),
 });
 const near: TestCase = { id: 'one-near', oldBody: body('old'), newBody: body('new') };
 const footer: TestCase = { ...near, id: 'one-footer' };
@@ -49,14 +51,32 @@ const deletion: TestCase = {
   id: 'both-delete', left: [B, 2, 62], oldBody: body('old'),
   newBody: [[A, 1, 722], [C, 2, 62]],
 };
-const officesMove: TestCase = { ...near, id: 'offices-move', offices: 'move' };
-const officesEdit: TestCase = { ...near, id: 'offices-edit', offices: 'edit' };
+const amountsWithColon = ['Limit: USD 100', 'Limit: USD 200'] as const;
+const amountsWithoutColon = ['Limit USD 100', 'Limit USD 200'] as const;
+function officeCase(id: string, edited: boolean, amounts = amountsWithColon as readonly [string, string],
+  {suffix = '', y = 744, signed = false}: {suffix?: string; y?: number; signed?: boolean} = {}): TestCase {
+  const offices = ['North office', 'South office'].map((title, i) => {
+    const source = (page: number, value: number): OfficeSource => ({
+      amount: [amounts[value], page, 769],
+      title: [title + suffix, page, y],
+      digits: ['100', '200'][value],
+      signature: signed ? [`Approved by ${title}.`, page, 787] : undefined,
+    });
+    return {left: source(i + 1, i), right: source(2 - i, edited ? 1 - i : i)};
+  });
+  return {...near, id, offices};
+}
+const officesMove = officeCase('offices-move', false);
+const officesEdit = officeCase('offices-edit', true);
 const retainedCopy: TestCase = { id: 'retained-plus-copy', retainedCopy: 'after' };
 const leadingCopy: TestCase = { id: 'retained-plus-copy-before', retainedCopy: 'before' };
 const officeVariants = [
   ['colon', {suffix: ':', y: 744}],
   ['gap40', {suffix: '', y: 729}],
 ] as const;
+const signedMove = officeCase('offices-move-no-colon-signed', false, amountsWithoutColon, {signed: true});
+const signedEdit = officeCase('offices-edit-no-colon-signed', true, amountsWithoutColon, {signed: true});
+const unsignedDiagnostic = officeCase('offices-edit-no-colon-unsigned', true, amountsWithoutColon);
 const cases: TestCase[] = [
   near, footer, reversed(footer),
   { ...near, id: 'one-wide', oldBody: body('old', 130) },
@@ -75,11 +95,13 @@ const cases: TestCase[] = [
     ...near, id: 'sentence-end', left: ['supervisor', 2, 77], right: ['manager', 2, 92],
     newBody: [[A, 2, 62], [B, 2, 77], ['to the designated manager.', 2, 92]],
   },
-  ...officeVariants.flatMap(([variant, officeLayout]) => [officesMove, officesEdit].flatMap(base => {
-    const sample = { ...base, id: `${base.id}-${variant}`, officeLayout };
-    return [sample, reversed(sample)];
-  })),
+  ...officeVariants.flatMap(([variant, layout]) => {
+    const move = officeCase(`offices-move-${variant}`, false, amountsWithColon, layout);
+    const edit = officeCase(`offices-edit-${variant}`, true, amountsWithColon, layout);
+    return [move, reversed(move), edit, reversed(edit)];
+  }),
   leadingCopy, reversed(leadingCopy),
+  signedMove, reversed(signedMove), signedEdit, reversed(signedEdit),
 ];
 
 async function extractSources(paths: string[], sample: TestCase) {
@@ -87,6 +109,20 @@ async function extractSources(paths: string[], sample: TestCase) {
     extractPdf(readFileSync(paths[0])),
     extractPdf(readFileSync(paths[1])),
   ]);
+  if (sample.offices) {
+    for (const [index, side] of ['left', 'right'].entries()) {
+      for (const record of sample.offices) {
+        const { title, amount, signature } = record[side as 'left' | 'right'];
+        for (const [expected, pageNumber, y] of signature ? [title, amount, signature] : [title, amount]) {
+          const page = docs[index].pages[pageNumber - 1];
+          const chars = new Map(page.chars.map(ch => [ch.id, ch.text]));
+          const lines = page.lines.filter(line => line.baseline[0] === 45 && line.baseline[1] === y);
+          assert.deepEqual(lines.map(line => line.charIds.map(id => chars.get(id)).join('')), [expected],
+            `Authored source on ${side} p. ${pageNumber} at y=${y}`);
+        }
+      }
+    }
+  }
   if (!sample.footers) return docs;
   for (const doc of docs) {
     for (const [index, page] of doc.pages.entries()) {
@@ -128,11 +164,7 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
   for (const loc of exportedLocations) assert.ok(resolveLocation(loc, docs), `Unverified source ${loc.text}`);
   const changes = result.differences.filter(d => d.textOps.some(op => op.kind !== 'equal' && op.text.trim()));
   if (sample.retainedCopy) return inspectCopy(page, result, sample, key);
-  if (sample.offices) {
-    assert.ok(!result.unresolved.some(u => [...u.left, ...u.right].some(loc => loc.text.includes('Limit:'))),
-      'Amount correspondence remains unresolved');
-    await inspectOffices(page, changes, sample, key);
-  }
+  const officeEdits = sample.offices ? await inspectOffices(page, result, changes, sample.offices, key) : undefined;
   if (sample.ambiguous) {
     const group = result.unresolved.find(u => u.left.some(x => x.text === A) &&
       u.right.filter(x => x.text === A).length === 2);
@@ -152,7 +184,7 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
     }
     return;
   }
-  assert.equal(changes.length, sample.offices === 'edit' ? 2 : Number(!!(sample.left || sample.right)),
+  assert.equal(changes.length, officeEdits ?? Number(!!(sample.left || sample.right)),
     JSON.stringify(changes.map(d => [d.oldText, d.newText])));
   const bodyChange = result.differences.find(d => d.left.some(loc => loc.text === A) && d.right.some(loc => loc.text === A));
   const shape = (locs: SourceLocation[]) => locs.map(loc => [loc.text, loc.pageIndex + 1]);
@@ -224,7 +256,7 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
   await inspectEdit(page, changes[0], sample, key);
 }
 
-async function inspectEdit(page: Page, change: DifferenceV2, sample: TestCase, key: string, office?: { text: string; y: number }) {
+async function inspectEdit(page: Page, change: DifferenceV2, sample: Pick<TestCase, 'id' | 'left' | 'right'>, key: string, office?: { text: string; y: number }) {
   const card = page.locator(`[data-change-id="${change.id}"]`);
   await expect(card).toBeVisible();
   const edits = change.textOps.filter(op => op.kind !== 'equal');
@@ -272,7 +304,9 @@ async function inspectEdit(page: Page, change: DifferenceV2, sample: TestCase, k
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   if (office) {
     for (const [i, label, expected] of [[0, 'Baseline', sample.left!], [1, 'Revised', sample.right!]] as const) {
-      const hit = page.getByRole('button', {name: `${label} P${expected[1]} · ${office.text}`, exact: true});
+      // The same wording can also occur in a signature below the title.
+      // Verify the clicked occurrence against the authored title coordinates.
+      const hit = page.getByRole('button', {name: `${label} P${expected[1]} · ${office.text}`, exact: true}).first();
       await hit.click();
       const polygon = page.locator('.document').nth(i).locator(`[data-ready-page="${expected[1] - 1}"] polygon`).first();
       await expect(polygon).toBeInViewport();
@@ -294,24 +328,30 @@ async function inspectEdit(page: Page, change: DifferenceV2, sample: TestCase, k
   await page.screenshot({ path: join(output, key + '.png') });
 }
 
-async function inspectOffices(page: Page, changes: DifferenceV2[], sample: TestCase, key: string) {
-  const amounts = changes.filter(d => d.oldText.includes('Limit:') || d.newText.includes('Limit:'));
-  assert.equal(amounts.length, sample.offices === 'move' ? 0 : 2,
-    JSON.stringify(amounts.map(d => [d.oldText, d.newText])));
-  if (sample.offices === 'move') return;
-  for (const [office, oldValue, newValue, oldPage, newPage] of [
-    ['North office', '100', '200', 1, 2], ['South office', '200', '100', 2, 1],
-  ] as const) {
-    const left: Source = sample.reverse ? [newValue, newPage, 769] : [oldValue, oldPage, 769];
-    const right: Source = sample.reverse ? [oldValue, oldPage, 769] : [newValue, newPage, 769];
-    const change = amounts.find(d => d.oldText === 'Limit: USD ' + left[0] && d.newText === 'Limit: USD ' + right[0]);
-    assert.ok(change, `Missing ${office} amount edit`);
-    assertSource(change.left[0], ['Limit: USD ' + left[0], left[1], 769]);
-    assertSource(change.right[0], ['Limit: USD ' + right[0], right[1], 769]);
-    const { suffix, y } = sample.officeLayout ?? { suffix: '', y: 744 };
-    await inspectEdit(page, change, { ...sample, left, right }, key + '-' + office.split(' ')[0],
-      { text: office + suffix, y });
+async function inspectOffices(page: Page, result: CompareResultV2, changes: DifferenceV2[],
+  offices: OfficeRecord[], key: string) {
+  const amountTexts = new Set(offices.flatMap(({left, right}) => [left.amount[0], right.amount[0]]));
+  const refersToAmount = (text: string) => [...amountTexts].some(amount => text.includes(amount));
+  const expected = offices.filter(({left, right}) => left.amount[0] !== right.amount[0]);
+  const actual = changes.filter(d => refersToAmount(d.oldText) || refersToAmount(d.newText));
+  assert.equal(actual.length, expected.length, JSON.stringify(actual.map(d => [d.oldText, d.newText])));
+  assert.ok(!result.unresolved.some(u => [...u.left, ...u.right].some(loc => refersToAmount(loc.text))),
+    'Amount correspondence remains unresolved');
+  for (const {left, right} of expected) {
+    const title = left.title[0];
+    const change = actual.find(d => d.oldText === left.amount[0] && d.newText === right.amount[0]
+      && d.left.some(loc => loc.pageIndex + 1 === left.amount[1])
+      && d.right.some(loc => loc.pageIndex + 1 === right.amount[1]));
+    assert.ok(change, `Missing ${title} amount edit on the authored pages`);
+    assertSource(change.left[0], left.amount);
+    assertSource(change.right[0], right.amount);
+    await inspectEdit(page, change, {
+      id: key,
+      left: [left.digits, left.amount[1], left.amount[2]],
+      right: [right.digits, right.amount[1], right.amount[2]],
+    }, key + '-' + title.split(' ')[0], {text: title, y: left.title[2]});
   }
+  return expected.length;
 }
 
 async function inspectCopy(page: Page, result: CompareResultV2, sample: TestCase, key: string) {
@@ -379,7 +419,9 @@ async function inspectCopy(page: Page, result: CompareResultV2, sample: TestCase
 }
 
 const filter = new RegExp(process.env.POLICY_REPLAY_FILTER ?? '');
-const selectedCases = cases.filter(sample => filter.test(sample.id));
+const replayCases = process.env.POLICY_REPLAY_KNOWN_GAP === '1'
+  ? [unsignedDiagnostic, reversed(unsignedDiagnostic)] : cases;
+const selectedCases = replayCases.filter(sample => filter.test(sample.id));
 assert.ok(selectedCases.length, 'POLICY_REPLAY_FILTER did not select any cases');
 const browser = await chromium.launch({ channel: 'chrome' });
 const summary = [];
