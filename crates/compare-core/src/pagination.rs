@@ -80,13 +80,15 @@ fn collect_crossings(
             if completes_sentence(&units[i]) || label(&units[i]).is_some() {
                 continue;
             }
-            let Some(before) = (i.saturating_sub(MAX_SCOPE_SLOTS).max(first.start)..i)
+            // A nearby extra occurrence can sit between the shared clause
+            // and either fragment. Look for common bounds within the same
+            // page and slot limit in both directions.
+            let Some((before, peer_before)) = (i.saturating_sub(MAX_SCOPE_SLOTS).max(first.start)
+                ..i)
                 .rev()
-                .find(|&k| same_column(&units[k], &units[i], doc))
+                .filter(|&k| same_column(&units[k], &units[i], doc))
+                .find_map(|k| peer_anchor(&units[k], source, peer).map(|peer| (k, peer)))
             else {
-                continue;
-            };
-            let Some(peer_before) = peer_anchor(&units[before], source, peer) else {
                 continue;
             };
             for j in second.clone().take(MAX_SCOPE_SLOTS) {
@@ -170,20 +172,6 @@ fn bounded_edit(old: &str, new: &str, seams: [Option<usize>; 2]) -> bool {
             && old.chars().last() == new.chars().last();
         changed == [1, 1] && (suffix >= 3 || same_sentence_end)
     }
-}
-
-// A nearby line in the same column takes precedence over page placement.
-// Leave the field to the literal-label/context matcher when the slots have
-// different local owners, even if the values printed in them are identical.
-fn preceding_field_text<'a>(source: &SourceIndex<'a>, doc: &Doc, i: usize) -> Option<&'a str> {
-    let field = &source.units[i];
-    let prior = &source.units[i.checked_sub(1)?];
-    if prior.page() != field.page() || label(prior).is_some() || !same_column(prior, field, doc) {
-        return None;
-    }
-    let y = |unit: &Unit| unit.m.refs.iter().flatten().next().unwrap().ch(doc).origin[1];
-    let gap = y(field) - y(prior);
-    (gap > 0. && gap <= 4. * size(field, doc)).then_some(trim(&prior.m.text))
 }
 
 pub fn plan(
@@ -280,6 +268,7 @@ pub fn plan(
     };
     let mut forward = Map::<usize, Set<usize>>::new();
     let mut backward = Map::<usize, Set<usize>>::new();
+    let mut joined_rows = [Set::new(), Set::new()];
     for (scope, spans, count) in hits {
         if count != 1
             || (0..2).any(|s| {
@@ -298,9 +287,11 @@ pub fn plan(
             forward.entry(old).or_default().insert(new);
             backward.entry(new).or_default().insert(old);
         }
-        result
-            .confirmed
-            .push(spans.map(|mut spans| spans.pop().unwrap()));
+        let pair = spans.map(|mut spans| spans.pop().unwrap());
+        for side in 0..2 {
+            joined_rows[side].extend(pair[side].iter().copied());
+        }
+        result.confirmed.push(pair);
     }
 
     // Same-slot page text can have its own edit. Only use a one-to-one page
@@ -351,11 +342,23 @@ pub fn plan(
                 let a = &sources[0].units[i];
                 let b = &sources[1].units[j];
                 let shared_label = label(a).filter(|key| label(b) == Some(*key));
-                if shared_label.is_some()
-                    && preceding_field_text(sources[0], docs[0], i)
-                        != preceding_field_text(sources[1], docs[1], j)
-                {
-                    continue;
+                if shared_label.is_some() {
+                    // A page slot can confirm a field only with matching local
+                    // text. Step past body fragments already paired as a
+                    // passage, since repagination can move them past a field.
+                    // Fields with conflicting or missing context stay eligible
+                    // for ordinary label/context matching.
+                    let [Some(left), Some(right)] = [0, 1].map(|side| {
+                        (rows[side].start..[i, j][side])
+                            .rev()
+                            .find(|k| !joined_rows[side].contains(k))
+                            .filter(|k| !claims[side].contains_key(k))
+                    }) else {
+                        continue;
+                    };
+                    if peer_anchor(&sources[0].units[left], sources[0], sources[1]) != Some(right) {
+                        continue;
+                    }
                 }
                 let unique_label = shared_label.is_some_and(|key| {
                     rows.iter().enumerate().all(|(side, row)| {

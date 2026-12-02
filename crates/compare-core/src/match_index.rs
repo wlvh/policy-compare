@@ -10,6 +10,9 @@ use std::ops::Range;
 pub fn label(unit: &Unit) -> Option<&str> {
     unit.m.text
         .split_once(':')
+        // A line containing only a name and delimiter can remain a textual
+        // anchor. A field candidate must also carry a value on that line.
+        .filter(|(_, value)| !trim(value).is_empty())
         .map(|(prefix, _)| prefix)
         .filter(|prefix| !prefix.is_empty() && prefix.len() < 100)
 }

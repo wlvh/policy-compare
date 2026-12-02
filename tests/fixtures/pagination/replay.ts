@@ -23,7 +23,8 @@ type TestCase = {
   newBody?: Source[];
   ambiguous?: boolean;
   offices?: 'move' | 'edit';
-  retainedCopy?: boolean;
+  officeLayout?: { suffix: string; y: number };
+  retainedCopy?: 'before' | 'after';
   footers?: number;
 };
 const body = (side: 'old' | 'new', distance = 70, middle = B): Source[] => side === 'old'
@@ -50,7 +51,12 @@ const deletion: TestCase = {
 };
 const officesMove: TestCase = { ...near, id: 'offices-move', offices: 'move' };
 const officesEdit: TestCase = { ...near, id: 'offices-edit', offices: 'edit' };
-const retainedCopy: TestCase = { id: 'retained-plus-copy', retainedCopy: true };
+const retainedCopy: TestCase = { id: 'retained-plus-copy', retainedCopy: 'after' };
+const leadingCopy: TestCase = { id: 'retained-plus-copy-before', retainedCopy: 'before' };
+const officeVariants = [
+  ['colon', {suffix: ':', y: 744}],
+  ['gap40', {suffix: '', y: 729}],
+] as const;
 const cases: TestCase[] = [
   near, footer, reversed(footer),
   { ...near, id: 'one-wide', oldBody: body('old', 130) },
@@ -69,6 +75,11 @@ const cases: TestCase[] = [
     ...near, id: 'sentence-end', left: ['supervisor', 2, 77], right: ['manager', 2, 92],
     newBody: [[A, 2, 62], [B, 2, 77], ['to the designated manager.', 2, 92]],
   },
+  ...officeVariants.flatMap(([variant, officeLayout]) => [officesMove, officesEdit].flatMap(base => {
+    const sample = { ...base, id: `${base.id}-${variant}`, officeLayout };
+    return [sample, reversed(sample)];
+  })),
+  leadingCopy, reversed(leadingCopy),
 ];
 
 async function extractSources(paths: string[], sample: TestCase) {
@@ -116,7 +127,7 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
   ];
   for (const loc of exportedLocations) assert.ok(resolveLocation(loc, docs), `Unverified source ${loc.text}`);
   const changes = result.differences.filter(d => d.textOps.some(op => op.kind !== 'equal' && op.text.trim()));
-  if (sample.retainedCopy) return inspectCopy(page, result, sample);
+  if (sample.retainedCopy) return inspectCopy(page, result, sample, key);
   if (sample.offices) {
     assert.ok(!result.unresolved.some(u => [...u.left, ...u.right].some(loc => loc.text.includes('Limit:'))),
       'Amount correspondence remains unresolved');
@@ -213,7 +224,7 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
   await inspectEdit(page, changes[0], sample, key);
 }
 
-async function inspectEdit(page: Page, change: DifferenceV2, sample: TestCase, key: string, office?: string) {
+async function inspectEdit(page: Page, change: DifferenceV2, sample: TestCase, key: string, office?: { text: string; y: number }) {
   const card = page.locator(`[data-change-id="${change.id}"]`);
   await expect(card).toBeVisible();
   const edits = change.textOps.filter(op => op.kind !== 'equal');
@@ -256,19 +267,19 @@ async function inspectEdit(page: Page, change: DifferenceV2, sample: TestCase, k
   }
   // A source lookup actually leaves the review anchor. Verify that returning
   // restores both the selected card and its focus.
-  const otherSource = office ?? (sample.id === 'one-ref' ? 'QA-730' : 'Record retention.');
+  const otherSource = office?.text ?? (sample.id === 'one-ref' ? 'QA-730' : 'Record retention.');
   await page.getByLabel('Search source text').fill(otherSource);
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   if (office) {
     for (const [i, label, expected] of [[0, 'Baseline', sample.left!], [1, 'Revised', sample.right!]] as const) {
-      const hit = page.getByRole('button', {name: `${label} P${expected[1]} · ${office}`, exact: true});
+      const hit = page.getByRole('button', {name: `${label} P${expected[1]} · ${office.text}`, exact: true});
       await hit.click();
       const polygon = page.locator('.document').nth(i).locator(`[data-ready-page="${expected[1] - 1}"] polygon`).first();
       await expect(polygon).toBeInViewport();
       const points = (await polygon.getAttribute('points'))!.split(/[ ,]+/).map(Number);
       assert.equal(points[0], 45);
-      assert.ok(Math.min(points[1], points[3], points[5], points[7]) < 744
-        && Math.max(points[1], points[3], points[5], points[7]) > 744);
+      assert.ok(Math.min(points[1], points[3], points[5], points[7]) < office.y
+        && Math.max(points[1], points[3], points[5], points[7]) > office.y);
     }
   } else {
     await page.locator('.hits button').filter({ hasText: /Baseline P2/ }).click();
@@ -297,16 +308,24 @@ async function inspectOffices(page: Page, changes: DifferenceV2[], sample: TestC
     assert.ok(change, `Missing ${office} amount edit`);
     assertSource(change.left[0], ['Limit: USD ' + left[0], left[1], 769]);
     assertSource(change.right[0], ['Limit: USD ' + right[0], right[1], 769]);
-    await inspectEdit(page, change, { ...sample, left, right }, key + '-' + office.split(' ')[0], office);
+    const { suffix, y } = sample.officeLayout ?? { suffix: '', y: 744 };
+    await inspectEdit(page, change, { ...sample, left, right }, key + '-' + office.split(' ')[0],
+      { text: office + suffix, y });
   }
 }
 
-async function inspectCopy(page: Page, result: CompareResultV2, sample: TestCase) {
+async function inspectCopy(page: Page, result: CompareResultV2, sample: TestCase, key: string) {
   const original = body('old');
-  const copy: Source[] = [[A, 2, 132], [B, 2, 147], [C, 2, 162]];
+  const copy: Source[] = sample.retainedCopy === 'before'
+    ? [[A, 1, 340], [B, 1, 355], [C, 1, 370]]
+    : [[A, 2, 132], [B, 2, 147], [C, 2, 162]];
   const expected = sample.reverse ? [[...original, ...copy], original] : [original, [...original, ...copy]];
   const group = result.unresolved.find(u => [...u.left, ...u.right].some(loc => loc.text === A));
   if (group) {
+    const notice = page.locator('.match-notices');
+    await notice.locator('summary').click();
+    const reviewGroup = notice.locator(`#correspondence-${result.unresolved.indexOf(group)}`);
+    await expect(reviewGroup).toContainText(`baseline ${expected[0].length / 3}, revised ${expected[1].length / 3}`);
     for (const [i, side] of ['left', 'right'].entries()) {
       const locs = group[side as 'left' | 'right'];
       assert.equal(locs.length, expected[i].length);
@@ -318,16 +337,13 @@ async function inspectCopy(page: Page, result: CompareResultV2, sample: TestCase
         assertSource(match, source);
       }
       const pane = page.locator('.document').nth(i);
-      const notice = page.locator('.match-notices');
-      if (i === 0) {
-        await notice.locator('summary').click();
-        await expect(notice).toContainText(`baseline ${expected[0].length / 3}, revised ${expected[1].length / 3}`);
-      }
-      const buttons = notice.locator(`button[data-side="${side}"]`).filter({hasText: A});
-      await expect(buttons).toHaveCount(expected[i].length / 3);
+      const buttons = reviewGroup.locator(`button[data-side="${side}"]`);
+      const inPageOrder = [...locs].sort((a, b) => a.pageIndex - b.pageIndex);
+      await expect(buttons).toHaveCount(expected[i].length);
       for (const [j, button] of (await buttons.all()).entries()) {
         await button.click();
-        const loc = locs.filter(loc => loc.text === A)[j];
+        const loc = inPageOrder[j];
+        await expect(button).toContainText(loc.text);
         const polygon = pane.locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first();
         await expect(polygon).toBeInViewport();
         const [q] = loc.quads;
@@ -336,6 +352,7 @@ async function inspectCopy(page: Page, result: CompareResultV2, sample: TestCase
       }
     }
     assert.ok(result.differences.every(d => !d.hasTextChange), 'Candidate sources also reported as text edits');
+    await page.screenshot({ path: join(output, key + '.png') });
     return;
   }
   // Accept an established original and a single, source-located added copy.
@@ -354,7 +371,7 @@ async function inspectCopy(page: Page, result: CompareResultV2, sample: TestCase
   const card = page.locator(`[data-change-id="${change.id}"]`);
   await card.getByRole('button', { name: 'View source', exact: true }).click();
   await expect(page.locator('.document').nth(sample.reverse ? 0 : 1)
-    .locator('[data-ready-page="1"] polygon.highlight-location').first()).toBeInViewport();
+    .locator(`[data-ready-page="${copy[0][1] - 1}"] polygon.highlight-location`).first()).toBeInViewport();
   await page.getByLabel('Search source text').fill('Record retention.');
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   await page.getByRole('button', {name: 'Baseline P2 · Record retention.', exact: true}).click();

@@ -28,6 +28,11 @@ cases = [
     ("three-footers", 70, "3", "whole", False),
     ("four-footers", 70, "4", "whole", False),
     ("sentence-end", 70, "", "whole", False),
+    ("offices-move-colon", 70, "offices-colon", "whole", False),
+    ("offices-edit-colon", 70, "offices-colon", "whole", False),
+    ("offices-move-gap40", 70, "offices-gap40", "whole", False),
+    ("offices-edit-gap40", 70, "offices-gap40", "whole", False),
+    ("retained-plus-copy-before", 70, "", "retained-copy", False),
 ]
 
 for name, margin, band, new_break, edit in cases:
@@ -50,6 +55,9 @@ for name, margin, band, new_break, edit in cases:
                 pdf.drawString(108, 610, "North inspection." if name == "north-south" else "Inspection procedure.")
             else:
                 pdf.drawString(108, 540, "Record retention.")
+            if name == "retained-plus-copy-before" and not old and page == 1:
+                for index, line in enumerate((a, b, c)):
+                    pdf.drawString(108, 452 - 15 * index, line)
             start = margin + 15 * (len(lines) - 1) if page == 1 else 730
             for index, line in enumerate(lines):
                 pdf.drawString(108, start - 15 * index, line)
@@ -63,11 +71,13 @@ for name, margin, band, new_break, edit in cases:
                 for index, line in enumerate((a, b, c)):
                     pdf.drawString(108, 660 - 15 * index, line)
             pdf.setFont("Helvetica", 9)
-            if band == "offices":
+            if band.startswith("offices"):
                 north = (page == 1) == old
-                amount = ((100 if north else 200) if old or name == "offices-move"
+                amount = ((100 if north else 200) if old or name.startswith("offices-move")
                           else (200 if north else 100))
-                pdf.drawString(45, 48, "North office" if north else "South office")
+                office = "North office" if north else "South office"
+                pdf.drawString(45, 63 if band == "offices-gap40" else 48,
+                               office + (":" if band == "offices-colon" else ""))
                 pdf.drawString(45, 23, f"Limit: USD {amount}")
             if band in ("3", "4"):
                 pdf.setFont("Helvetica", 8)

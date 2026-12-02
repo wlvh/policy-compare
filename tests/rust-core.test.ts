@@ -321,3 +321,19 @@ it('keeps a cross-page pair unresolved when the candidate budget does not cover 
   expect(incomplete?.left.map(loc => loc.text)).toEqual([a, b]);
   expect(incomplete?.right.map(loc => loc.text)).toEqual([whole, whole]);
 });
+
+it('leaves a labelled page-edge row with no preceding source to the ordinary matcher', () => {
+  const head = {text: 'Inspection procedure.', y: 155};
+  const a = 'The operator must report every observed defect';
+  const b = 'within two working days to the designated supervisor.';
+  const tail = {text: 'Retain inspection records.', page: 1, y: 310};
+  const left = textDoc([{text: 'Reference: ID-004', x: 20, y: 25}, head,
+    {text: a, y: 700}, {text: b, page: 1, y: 60}, tail]);
+  const right = textDoc([{text: 'Reference: ID-005', x: 20, y: 25}, head,
+    {text: `${a} ${b}`, page: 1, y: 60}, tail]);
+  const result = compare(left, right);
+  expect(result.alignment.some(entry => entry.passage)).toBe(true);
+  const edit = result.differences.find(d => d.hasTextChange);
+  expect([edit?.oldText, edit?.newText]).toEqual(['Reference: ID-004', 'Reference: ID-005']);
+  expect(edit?.matchEvidence.method).toBe('literal-label-and-local-context');
+});
