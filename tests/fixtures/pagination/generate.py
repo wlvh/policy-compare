@@ -22,6 +22,12 @@ cases = [
     ("both-delete", 70, "", "split", False),
     ("north-south", 70, "", "whole", True),
     ("ambiguous", 70, "", "whole", False),
+    ("offices-move", 70, "offices", "whole", False),
+    ("offices-edit", 70, "offices", "whole", False),
+    ("retained-plus-copy", 70, "", "retained-copy", False),
+    ("three-footers", 70, "3", "whole", False),
+    ("four-footers", 70, "4", "whole", False),
+    ("sentence-end", 70, "", "whole", False),
 ]
 
 for name, margin, band, new_break, edit in cases:
@@ -30,12 +36,13 @@ for name, margin, band, new_break, edit in cases:
     for side in ("old", "new"):
         old = side == "old"
         middle = b if old or not edit else b.replace("two", "three")
-        if old:
-            pages = ([a], [middle, c])
+        ending = "to the designated manager." if not old and name == "sentence-end" else c
+        if old or new_break == "retained-copy":
+            pages = ([a], [middle, ending])
         elif new_break == "split":
             pages = ([a] if name == "both-delete" else [a, middle], [c])
         else:
-            pages = ([], [a, middle, c])
+            pages = ([], [a, middle, ending])
         pdf = canvas.Canvas(str(folder / (side + ".pdf")), pagesize=(612, 792), invariant=1)
         for page, lines in enumerate(pages, 1):
             pdf.setFont("Helvetica", 11)
@@ -52,10 +59,20 @@ for name, margin, band, new_break, edit in cases:
                 pdf.drawString(108, 435, "South inspection.")
                 for index, line in enumerate((a, b, c)):
                     pdf.drawString(108, 410 - 15 * index, line)
-            if name == "ambiguous" and not old and page == 2:
+            if name in ("ambiguous", "retained-plus-copy") and not old and page == 2:
                 for index, line in enumerate((a, b, c)):
                     pdf.drawString(108, 660 - 15 * index, line)
             pdf.setFont("Helvetica", 9)
+            if band == "offices":
+                north = (page == 1) == old
+                amount = ((100 if north else 200) if old or name == "offices-move"
+                          else (200 if north else 100))
+                pdf.drawString(45, 48, "North office" if north else "South office")
+                pdf.drawString(45, 23, f"Limit: USD {amount}")
+            if band in ("3", "4"):
+                pdf.setFont("Helvetica", 8)
+                for index in range(int(band)):
+                    pdf.drawString(45, 66 - 18 * index, f"Page {page} archive marker {index + 1}")
             if band in ("page", "ref"):
                 pdf.drawCentredString(306, 18, f"Page {page}")
             if band == "header":

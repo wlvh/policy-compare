@@ -636,7 +636,18 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         for [old, new] in plan.uncertain {
             let aa: Vec<_> = old.iter().map(|span| pagination::passage(&a, span)).collect();
             let bb: Vec<_> = new.iter().map(|span| pagination::passage(&b, span)).collect();
-            un.push(issue("ambiguous_match", "The same nearby clauses support competing cross-page passages. Candidate source locations are retained.", &aa, &bb, l, r));
+            let mut message = "The same nearby clauses support competing cross-page passages. Candidate source locations are retained.".to_owned();
+            let disjoint = |spans: &[Vec<usize>]| {
+                let mut units = Set::new();
+                spans.iter().flatten().all(|i| units.insert(*i))
+            };
+            let first = words(&aa[0].m.raw);
+            if aa.len() != bb.len() && disjoint(&old) && disjoint(&new)
+                && aa.iter().chain(&bb).all(|u| words(&u.m.raw) == first)
+            {
+                message.push_str(&format!(" Occurrences in these sources: baseline {}, revised {}.", aa.len(), bb.len()));
+            }
+            un.push(issue("ambiguous_match", &message, &aa, &bb, l, r));
             ul.extend(old.into_iter().flatten());
             ur.extend(new.into_iter().flatten());
         }
@@ -1007,7 +1018,13 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         if stable.contains(&i) {
             let aa = pair.a.m.refs.iter().flatten().next().unwrap();
             let bb = pair.b.m.refs.iter().flatten().next().unwrap();
-            alignment.push(json!({"leftPage":aa.p,"leftY":aa.ch(l).origin[1],"rightPage":bb.p,"rightY":bb.ch(r).origin[1]}));
+            let mut anchor = json!({"leftPage":aa.p,"leftY":aa.ch(l).origin[1],"rightPage":bb.p,"rightY":bb.ch(r).origin[1]});
+            // Record the adopted passage at final comparison emission. A
+            // scroll anchor alone only identifies its first glyph on each side.
+            if pair.method == PAGINATION && pair.a.m.raw == pair.b.m.raw {
+                anchor["passage"] = json!({"left":pair.a.loc(l, "left"),"right":pair.b.loc(r, "right")});
+            }
+            alignment.push(anchor);
         }
         if let (Some(ha), Some(hb)) = (
             left.headers[pair.a.order],

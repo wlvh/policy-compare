@@ -1,6 +1,6 @@
 # Issue #36 pagination replay
 
-`generate.py` retains the eight pairs from [Issue #36](https://github.com/wlvh/policy-compare/issues/36) and adds four pairs. The generator defines the source text and printer coordinates. In `replay.ts`, the expectations name the intended edit, the source PDF page (one-based), and the line baseline in top-left PDF points. The checker compares those expectations with the exported text and sources and with the SVG highlights in the actual review workspace.
+`generate.py` retains the eight pairs from [Issue #36](https://github.com/wlvh/policy-compare/issues/36) and adds ten pairs. The six pairs from the PR #39 follow-up have separately recorded [authored expectations](expectations.md). The generator defines the source text and printer coordinates. In `replay.ts`, the expectations name the intended edit, the source PDF page (one-based), and the line baseline in top-left PDF points. The checker compares those expectations with the exported text and sources and with the SVG highlights in the actual review workspace.
 
 | Control | Authored text and location |
 | --- | --- |
@@ -27,9 +27,12 @@ STATIC_ROOT=dist/mupdf HOST=127.0.0.1 PORT=8182 node deploy/server.mjs
 POLICY_EXPECT_REVISION="$(git rev-parse HEAD)" pnpm exec tsx tests/fixtures/pagination/replay.ts \
   http://127.0.0.1:8182/ "$run_dir/inputs" "$run_dir/candidate"
 pnpm verify:core
-POLICY_REPORT_DIR="$run_dir/browser-suite" pnpm test:browser:mupdf
+pnpm test:pdf
+POLICY_BROWSER_CHANNEL=bundled POLICY_REPORT_DIR="$run_dir/browser-suite" pnpm test:browser:mupdf
 ```
 
-The replay saves the browser downloads, screenshots of reviewed edit items, and `summary.json` outside the repository. It checks the SHA-256 of the browser's WASM response against the served build manifest. For the combined candidate, run from a committed checkout so the manifest records the intended source revision.
+The replay covers 25 comparisons, including nine follow-up cases. It saves the browser downloads, screenshots of reviewed edit items, and `summary.json` outside the repository. For an unchanged passage with zero cards, the checker requires both complete sources in the accepted `alignment[].passage` of the exported result. It resolves those exact text and coordinate ranges against matching MuPDF extraction snapshots. It checks the SHA-256 of the browser's WASM response against the served build manifest. For the combined candidate, run from a committed checkout so the manifest records the intended source revision.
 
 To reproduce the baseline on `c4a2dbd`, serve `STATIC_ROOT=prebuilt/mupdf` on port 8181. Run the same replay with the URL ending in `:8181/`, an output directory such as `"$run_dir/baseline"`, and `baseline` as the final argument. Baseline mode records check failures and keeps all exports.
+
+To reproduce the review findings against `525a8dc`, build and serve that commit with `pnpm build:mupdf` in a separate checkout. Run this checkout's replay against its URL with `POLICY_REPLAY_FILTER='offices|retained|footers|sentence-end'`, the same generated inputs, and `baseline` as the final argument.

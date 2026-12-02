@@ -8,7 +8,6 @@ use crate::{
 };
 use std::ops::Range;
 
-const EDGE_SLOTS: usize = 4;
 const MAX_SCOPE_SLOTS: usize = 16;
 
 type Span = Vec<usize>;
@@ -76,7 +75,8 @@ fn collect_crossings(
         crate::checkpoint();
         let first = page_range(units, page - 1);
         let second = page_range(units, page);
-        for i in first.start.max(first.end.saturating_sub(EDGE_SLOTS))..first.end {
+        for i in first.start.max(first.end.saturating_sub(MAX_SCOPE_SLOTS))..first.end {
+            crate::checkpoint();
             if completes_sentence(&units[i]) || label(&units[i]).is_some() {
                 continue;
             }
@@ -89,17 +89,18 @@ fn collect_crossings(
             let Some(peer_before) = peer_anchor(&units[before], source, peer) else {
                 continue;
             };
-            for j in second.clone().take(EDGE_SLOTS) {
+            for j in second.clone().take(MAX_SCOPE_SLOTS) {
                 crate::checkpoint();
                 if !same_column(&units[i], &units[j], doc) || label(&units[j]).is_some() {
                     continue;
                 }
-                let Some(after) = (j + 1..second.end.min(j + MAX_SCOPE_SLOTS))
-                    .find(|&k| same_column(&units[j], &units[k], doc))
+                // Intervening rows may themselves be candidates, such as
+                // a second copy before the unchanged closing clause.
+                let Some((after, peer_after)) = (j + 1
+                    ..second.end.min(before + MAX_SCOPE_SLOTS + 1))
+                    .filter(|&k| same_column(&units[j], &units[k], doc))
+                    .find_map(|k| peer_anchor(&units[k], source, peer).map(|peer| (k, peer)))
                 else {
-                    continue;
-                };
-                let Some(peer_after) = peer_anchor(&units[after], source, peer) else {
                     continue;
                 };
                 if after - before > MAX_SCOPE_SLOTS
@@ -138,8 +139,9 @@ fn scope_passages(
     );
 }
 
-// Once two outside clauses bound the passage, require intact wording on
-// both sides of the edit. This is eligibility, never a similarity ranking.
+// The outside clauses are already established. An interior edit requires
+// shared wording on both sides, while a replacement at the sentence end can
+// use the shared prefix and sentence punctuation.
 fn bounded_edit(old: &str, new: &str, both_cross: bool) -> bool {
     let a: Vec<_> = old.split(' ').collect();
     let b: Vec<_> = new.split(' ').collect();
@@ -150,17 +152,34 @@ fn bounded_edit(old: &str, new: &str, both_cross: bool) -> bool {
         .zip(b[prefix..].iter().rev())
         .take_while(|(x, y)| x == y)
         .count();
-    if prefix < 3 || suffix < 3 {
+    if prefix < 3 {
         return false;
     }
     let mut changed = [a.len() - prefix - suffix, b.len() - prefix - suffix];
     changed.sort_unstable();
     if both_cross {
         // A short contiguous addition or deletion between the same bounds.
-        changed[0] == 0 && (1..=4).contains(&changed[1])
+        suffix >= 3 && changed[0] == 0 && (1..=4).contains(&changed[1])
     } else {
-        changed == [1, 1]
+        let same_sentence_end = suffix == 0
+            && old.ends_with(['.', '!', '?'])
+            && old.chars().last() == new.chars().last();
+        changed == [1, 1] && (suffix >= 3 || same_sentence_end)
     }
+}
+
+// A nearby line in the same column takes precedence over page placement.
+// Leave the field to the literal-label/context matcher when the slots have
+// different local owners, even if the values printed in them are identical.
+fn preceding_field_text<'a>(source: &SourceIndex<'a>, doc: &Doc, i: usize) -> Option<&'a str> {
+    let field = &source.units[i];
+    let prior = &source.units[i.checked_sub(1)?];
+    if prior.page() != field.page() || label(prior).is_some() || !same_column(prior, field, doc) {
+        return None;
+    }
+    let y = |unit: &Unit| unit.m.refs.iter().flatten().next().unwrap().ch(doc).origin[1];
+    let gap = y(field) - y(prior);
+    (gap > 0. && gap <= 4. * size(field, doc)).then_some(trim(&prior.m.text))
 }
 
 pub fn plan(
@@ -194,6 +213,7 @@ pub fn plan(
                 .collect::<Vec<_>>()
         });
         let mut matches = [Set::new(), Set::new()];
+        let mut retained_splits = vec![];
         let mut count = 0;
         for (i, old) in spans[0].iter().enumerate() {
             for (j, new) in spans[1].iter().enumerate() {
@@ -207,16 +227,13 @@ pub fn plan(
                 *candidates += 1;
                 let both_cross = old.len() > 1 && new.len() > 1;
                 let same_text = texts[0][i] == texts[1][j];
-                let supported = if same_text {
-                    // An unchanged split is already handled by ordinary unit
-                    // matching. Do not manufacture a new passage at that seam.
-                    !both_cross
-                        || words(&sources[0].units[old[0]].m.raw)
-                            != words(&sources[1].units[new[0]].m.raw)
-                } else {
-                    bounded_edit(&texts[0][i], &texts[1][j], both_cross)
-                };
-                if supported {
+                if same_text
+                    && both_cross
+                    && words(&sources[0].units[old[0]].m.raw)
+                        == words(&sources[1].units[new[0]].m.raw)
+                {
+                    retained_splits.push((i, j));
+                } else if same_text || bounded_edit(&texts[0][i], &texts[1][j], both_cross) {
                     matches[0].insert(i);
                     matches[1].insert(j);
                     count += 1;
@@ -225,6 +242,17 @@ pub fn plan(
         }
         if count == 0 {
             continue;
+        }
+        // Ordinary matching handles a retained split in isolation. Include
+        // it here when one of its occurrences has another possible partner.
+        let competitors: Vec<_> = retained_splits
+            .into_iter()
+            .filter(|(i, j)| matches[0].contains(i) || matches[1].contains(j))
+            .collect();
+        count += competitors.len();
+        for (i, j) in competitors {
+            matches[0].insert(i);
+            matches[1].insert(j);
         }
         let supported = [0, 1].map(|side| {
             witnesses[side].extend(scope[side]);
@@ -319,17 +347,23 @@ pub fn plan(
                 }
                 let a = &sources[0].units[i];
                 let b = &sources[1].units[j];
-                let same_label = label(a).is_some_and(|key| {
-                    label(b) == Some(key)
-                        && rows.iter().enumerate().all(|(side, row)| {
-                            row.clone()
-                                .filter(|&k| label(&sources[side].units[k]) == Some(key))
-                                .take(2)
-                                .count()
-                                == 1
-                        })
+                let shared_label = label(a).filter(|key| label(b) == Some(*key));
+                if shared_label.is_some()
+                    && preceding_field_text(sources[0], docs[0], i)
+                        != preceding_field_text(sources[1], docs[1], j)
+                {
+                    continue;
+                }
+                let unique_label = shared_label.is_some_and(|key| {
+                    rows.iter().enumerate().all(|(side, row)| {
+                        row.clone()
+                            .filter(|&k| label(&sources[side].units[k]) == Some(key))
+                            .take(2)
+                            .count()
+                            == 1
+                    })
                 });
-                if a.m.raw == b.m.raw || same_label {
+                if a.m.raw == b.m.raw || unique_label {
                     result.page_rows.push([i, j]);
                 }
             }

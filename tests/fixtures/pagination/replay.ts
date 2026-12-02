@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium, expect, type Page } from '@playwright/test';
-import type { CompareResultV2, SourceLocation } from '../../../packages/contracts/index';
+import { resolveLocation, snapshotDigest, type CompareResultV2, type DifferenceV2, type DocInput, type SourceLocation } from '../../../packages/contracts/index';
+import { extractPdf } from '../../../engines/mupdf/adapter';
 
 const [url, input, output, mode = 'candidate'] = process.argv.slice(2);
 assert(url && input && output, 'Usage: tsx replay.ts URL INPUT_DIR OUTPUT_DIR [baseline]');
@@ -21,6 +22,9 @@ type TestCase = {
   oldBody?: Source[];
   newBody?: Source[];
   ambiguous?: boolean;
+  offices?: 'move' | 'edit';
+  retainedCopy?: boolean;
+  footers?: number;
 };
 const body = (side: 'old' | 'new', distance = 70, middle = B): Source[] => side === 'old'
   ? [[A, 1, 792 - distance], [middle, 2, 62], [C, 2, 77]]
@@ -44,6 +48,9 @@ const deletion: TestCase = {
   id: 'both-delete', left: [B, 2, 62], oldBody: body('old'),
   newBody: [[A, 1, 722], [C, 2, 62]],
 };
+const officesMove: TestCase = { ...near, id: 'offices-move', offices: 'move' };
+const officesEdit: TestCase = { ...near, id: 'offices-edit', offices: 'edit' };
+const retainedCopy: TestCase = { id: 'retained-plus-copy', retainedCopy: true };
 const cases: TestCase[] = [
   near, footer, reversed(footer),
   { ...near, id: 'one-wide', oldBody: body('old', 130) },
@@ -54,7 +61,33 @@ const cases: TestCase[] = [
   { ...edit, id: 'north-south' },
   both, reversed(both), deletion, reversed(deletion),
   { id: 'ambiguous', ambiguous: true },
+  officesMove, reversed(officesMove), officesEdit, reversed(officesEdit),
+  retainedCopy, reversed(retainedCopy),
+  { ...near, id: 'three-footers', footers: 3 },
+  { ...near, id: 'four-footers', footers: 4 },
+  {
+    ...near, id: 'sentence-end', left: ['supervisor', 2, 77], right: ['manager', 2, 92],
+    newBody: [[A, 2, 62], [B, 2, 77], ['to the designated manager.', 2, 92]],
+  },
 ];
+
+async function extractSources(paths: string[], sample: TestCase) {
+  const docs = await Promise.all([
+    extractPdf(readFileSync(paths[0])),
+    extractPdf(readFileSync(paths[1])),
+  ]);
+  if (!sample.footers) return docs;
+  for (const doc of docs) {
+    for (const [index, page] of doc.pages.entries()) {
+      const markers = page.lines.filter(line => line.baseline[0] === 45);
+      const chars = new Map(page.chars.map(ch => [ch.id, ch.text]));
+      assert.equal(markers.length, sample.footers, `Page ${index + 1}`);
+      assert.deepEqual(markers.map(line => [line.baseline[1], line.charIds.map(id => chars.get(id)).join('')]),
+        Array.from({length: sample.footers}, (_, i) => [726 + 18 * i, `Page ${index + 1} archive marker ${i + 1}`]));
+    }
+  }
+  return docs;
+}
 
 function assertSource(loc: SourceLocation, [text, page, y]: Source) {
   assert.equal(loc.text, text);
@@ -74,8 +107,21 @@ async function returnToItem(page: Page, item: ReturnType<Page['locator']>) {
   await expect(item).toHaveClass(/selected/);
 }
 
-async function inspect(page: Page, result: CompareResultV2, sample: TestCase, key: string) {
+async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, DocInput], sample: TestCase, key: string) {
+  assert.deepEqual(result.extractionSnapshotHashes, docs.map(doc => snapshotDigest(doc)));
+  const exportedLocations = [
+    ...result.differences.flatMap(d => [...d.left, ...d.right, ...d.textOps.flatMap(op => [...op.left, ...op.right])]),
+    ...result.unresolved.flatMap(u => [...u.left, ...u.right]),
+    ...result.alignment.flatMap(a => a.passage ? [...a.passage.left, ...a.passage.right] : []),
+  ];
+  for (const loc of exportedLocations) assert.ok(resolveLocation(loc, docs), `Unverified source ${loc.text}`);
   const changes = result.differences.filter(d => d.textOps.some(op => op.kind !== 'equal' && op.text.trim()));
+  if (sample.retainedCopy) return inspectCopy(page, result, sample);
+  if (sample.offices) {
+    assert.ok(!result.unresolved.some(u => [...u.left, ...u.right].some(loc => loc.text.includes('Limit:'))),
+      'Amount correspondence remains unresolved');
+    await inspectOffices(page, changes, sample, key);
+  }
   if (sample.ambiguous) {
     const group = result.unresolved.find(u => u.left.some(x => x.text === A) &&
       u.right.filter(x => x.text === A).length === 2);
@@ -95,10 +141,21 @@ async function inspect(page: Page, result: CompareResultV2, sample: TestCase, ke
     }
     return;
   }
-  assert.equal(changes.length, Number(!!(sample.left || sample.right)),
+  assert.equal(changes.length, sample.offices === 'edit' ? 2 : Number(!!(sample.left || sample.right)),
     JSON.stringify(changes.map(d => [d.oldText, d.newText])));
-  const locations = (which: 'left' | 'right') =>
-    result.differences.filter(d => d.oldText.includes(A) || d.newText.includes(A)).flatMap(d => d[which]);
+  const bodyChange = result.differences.find(d => d.left.some(loc => loc.text === A) && d.right.some(loc => loc.text === A));
+  const shape = (locs: SourceLocation[]) => locs.map(loc => [loc.text, loc.pageIndex + 1]);
+  const authored = (lines: Source[] = []) => lines.map(([text, page]) => [text, page]);
+  const accepted = result.alignment.map(entry => entry.passage).find(p => p &&
+    JSON.stringify(shape(p.left)) === JSON.stringify(authored(sample.oldBody)) &&
+    JSON.stringify(shape(p.right)) === JSON.stringify(authored(sample.newBody)));
+  if (accepted) {
+    for (const [side, sources] of [['left', sample.oldBody!], ['right', sample.newBody!]] as const) {
+      accepted[side].forEach((loc, i) => assertSource(loc, sources[i]));
+    }
+  }
+  const passage = bodyChange ?? accepted;
+  const locations = (which: 'left' | 'right') => passage?.[which] ?? [];
   for (const [side, body] of [['left', sample.oldBody], ['right', sample.newBody]] as const) {
     for (const source of body ?? []) {
       const location = locations(side).find(x => x.text === source[0] && x.pageIndex === source[1] - 1);
@@ -109,17 +166,33 @@ async function inspect(page: Page, result: CompareResultV2, sample: TestCase, ke
   assert.ok(!result.differences.some(d => d.kind === 'Moved' && [A, B, C].some(t =>
     d.oldText.includes(t) || d.newText.includes(t))), 'Unsupported body move');
   const cards = page.locator('.cards .card');
-  if (!changes.length) {
+  if (!sample.left && !sample.right) {
     const visible = await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-change-id')));
-    for (const id of visible) assert.ok(result.differences.some(d => d.id === id && !d.hasTextChange));
-    const layout = result.differences.find(d => d.oldText.includes(A) && d.newText.includes(A));
-    assert.ok(layout);
+    if (!sample.offices) for (const id of visible) assert.ok(result.differences.some(d => d.id === id && !d.hasTextChange));
+    const layout = bodyChange;
+    if (!layout || !visible.includes(layout.id)) {
+      assert.ok(accepted, 'No review card or accepted passage with complete sources');
+      return;
+    }
     const item = page.locator(`[data-change-id="${layout.id}"]`);
     await item.getByRole('button', { name: 'View both sources', exact: true }).click();
     for (const [i, side] of [[0, 'left'], [1, 'right']] as const) {
       const loc = layout[side][0];
       await expect(page.locator('.document').nth(i)
         .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first()).toBeInViewport();
+    }
+    if (sample.footers) {
+      const marker = `Page 1 archive marker ${sample.footers}`;
+      await page.getByLabel('Search source text').fill(marker);
+      await page.getByRole('button', { name: 'Search', exact: true }).click();
+      for (const [i, label] of [[0, 'Baseline'], [1, 'Revised']] as const) {
+        await page.getByRole('button', { name: `${label} P1 · ${marker}`, exact: true }).click();
+        const polygon = page.locator('.document').nth(i).locator('[data-ready-page="0"] polygon').first();
+        await expect(polygon).toBeInViewport();
+        const points = (await polygon.getAttribute('points'))!.split(/[ ,]+/).map(Number);
+        assert.equal(points[0], 45);
+      }
+      await returnToItem(page, item);
     }
     if (sample.id === 'both-breaks') {
       await page.getByLabel('Search source text').fill(B);
@@ -137,7 +210,10 @@ async function inspect(page: Page, result: CompareResultV2, sample: TestCase, ke
     }
     return;
   }
-  const [change] = changes;
+  await inspectEdit(page, changes[0], sample, key);
+}
+
+async function inspectEdit(page: Page, change: DifferenceV2, sample: TestCase, key: string, office?: string) {
   const card = page.locator(`[data-change-id="${change.id}"]`);
   await expect(card).toBeVisible();
   const edits = change.textOps.filter(op => op.kind !== 'equal');
@@ -180,10 +256,23 @@ async function inspect(page: Page, result: CompareResultV2, sample: TestCase, ke
   }
   // A source lookup actually leaves the review anchor. Verify that returning
   // restores both the selected card and its focus.
-  const otherSource = sample.id === 'one-ref' ? 'QA-730' : 'Record retention.';
+  const otherSource = office ?? (sample.id === 'one-ref' ? 'QA-730' : 'Record retention.');
   await page.getByLabel('Search source text').fill(otherSource);
   await page.getByRole('button', { name: 'Search', exact: true }).click();
-  await page.locator('.hits button').filter({ hasText: /Baseline P2/ }).click();
+  if (office) {
+    for (const [i, label, expected] of [[0, 'Baseline', sample.left!], [1, 'Revised', sample.right!]] as const) {
+      const hit = page.getByRole('button', {name: `${label} P${expected[1]} · ${office}`, exact: true});
+      await hit.click();
+      const polygon = page.locator('.document').nth(i).locator(`[data-ready-page="${expected[1] - 1}"] polygon`).first();
+      await expect(polygon).toBeInViewport();
+      const points = (await polygon.getAttribute('points'))!.split(/[ ,]+/).map(Number);
+      assert.equal(points[0], 45);
+      assert.ok(Math.min(points[1], points[3], points[5], points[7]) < 744
+        && Math.max(points[1], points[3], points[5], points[7]) > 744);
+    }
+  } else {
+    await page.locator('.hits button').filter({ hasText: /Baseline P2/ }).click();
+  }
   if (sample.id === 'one-ref') {
     for (const [i, label] of [[0, 'Baseline'], [1, 'Revised']] as const) {
       await page.locator('.hits button').filter({ hasText: `${label} P2 · QA-730` }).click();
@@ -194,10 +283,91 @@ async function inspect(page: Page, result: CompareResultV2, sample: TestCase, ke
   await page.screenshot({ path: join(output, key + '.png') });
 }
 
+async function inspectOffices(page: Page, changes: DifferenceV2[], sample: TestCase, key: string) {
+  const amounts = changes.filter(d => d.oldText.includes('Limit:') || d.newText.includes('Limit:'));
+  assert.equal(amounts.length, sample.offices === 'move' ? 0 : 2,
+    JSON.stringify(amounts.map(d => [d.oldText, d.newText])));
+  if (sample.offices === 'move') return;
+  for (const [office, oldValue, newValue, oldPage, newPage] of [
+    ['North office', '100', '200', 1, 2], ['South office', '200', '100', 2, 1],
+  ] as const) {
+    const left: Source = sample.reverse ? [newValue, newPage, 769] : [oldValue, oldPage, 769];
+    const right: Source = sample.reverse ? [oldValue, oldPage, 769] : [newValue, newPage, 769];
+    const change = amounts.find(d => d.oldText === 'Limit: USD ' + left[0] && d.newText === 'Limit: USD ' + right[0]);
+    assert.ok(change, `Missing ${office} amount edit`);
+    assertSource(change.left[0], ['Limit: USD ' + left[0], left[1], 769]);
+    assertSource(change.right[0], ['Limit: USD ' + right[0], right[1], 769]);
+    await inspectEdit(page, change, { ...sample, left, right }, key + '-' + office.split(' ')[0], office);
+  }
+}
+
+async function inspectCopy(page: Page, result: CompareResultV2, sample: TestCase) {
+  const original = body('old');
+  const copy: Source[] = [[A, 2, 132], [B, 2, 147], [C, 2, 162]];
+  const expected = sample.reverse ? [[...original, ...copy], original] : [original, [...original, ...copy]];
+  const group = result.unresolved.find(u => [...u.left, ...u.right].some(loc => loc.text === A));
+  if (group) {
+    for (const [i, side] of ['left', 'right'].entries()) {
+      const locs = group[side as 'left' | 'right'];
+      assert.equal(locs.length, expected[i].length);
+      for (const source of expected[i]) {
+        const match = locs.find(loc => loc.text === source[0] && loc.pageIndex === source[1] - 1 &&
+          Math.min(...loc.quads.flatMap(q => [q[1], q[3], q[5], q[7]])) < source[2] &&
+          Math.max(...loc.quads.flatMap(q => [q[1], q[3], q[5], q[7]])) > source[2]);
+        assert.ok(match, `Missing candidate location ${source}`);
+        assertSource(match, source);
+      }
+      const pane = page.locator('.document').nth(i);
+      const notice = page.locator('.match-notices');
+      if (i === 0) {
+        await notice.locator('summary').click();
+        await expect(notice).toContainText(`baseline ${expected[0].length / 3}, revised ${expected[1].length / 3}`);
+      }
+      const buttons = notice.locator(`button[data-side="${side}"]`).filter({hasText: A});
+      await expect(buttons).toHaveCount(expected[i].length / 3);
+      for (const [j, button] of (await buttons.all()).entries()) {
+        await button.click();
+        const loc = locs.filter(loc => loc.text === A)[j];
+        const polygon = pane.locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first();
+        await expect(polygon).toBeInViewport();
+        const [q] = loc.quads;
+        await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
+        await expect(notice).toHaveAttribute('open', '');
+      }
+    }
+    assert.ok(result.differences.every(d => !d.hasTextChange), 'Candidate sources also reported as text edits');
+    return;
+  }
+  // Accept an established original and a single, source-located added copy.
+  const originalProof = result.alignment.map(entry => entry.passage).find(p => p &&
+    p.left.length === 3 && p.right.length === 3 &&
+    p.left[0].text === A && p.right[0].text === A);
+  assert.ok(originalProof, 'The original passage was neither retained nor reported as a candidate');
+  for (const side of [originalProof.left, originalProof.right]) side.forEach((loc, i) => assertSource(loc, original[i]));
+  const changes = result.differences.filter(d => d.hasTextChange);
+  assert.equal(changes.length, 1);
+  const [change] = changes;
+  const side = sample.reverse ? change.left : change.right;
+  assert.deepEqual(sample.reverse ? change.right : change.left, []);
+  assert.equal(side.length, 3);
+  side.forEach((loc, i) => assertSource(loc, copy[i]));
+  const card = page.locator(`[data-change-id="${change.id}"]`);
+  await card.getByRole('button', { name: 'View source', exact: true }).click();
+  await expect(page.locator('.document').nth(sample.reverse ? 0 : 1)
+    .locator('[data-ready-page="1"] polygon.highlight-location').first()).toBeInViewport();
+  await page.getByLabel('Search source text').fill('Record retention.');
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await page.getByRole('button', {name: 'Baseline P2 · Record retention.', exact: true}).click();
+  await returnToItem(page, card);
+}
+
+const filter = new RegExp(process.env.POLICY_REPLAY_FILTER ?? '');
+const selectedCases = cases.filter(sample => filter.test(sample.id));
+assert.ok(selectedCases.length, 'POLICY_REPLAY_FILTER did not select any cases');
 const browser = await chromium.launch({ channel: 'chrome' });
 const summary = [];
 try {
-  for (const sample of cases) {
+  for (const sample of selectedCases) {
     const key = sample.id + (sample.reverse ? '-reverse' : '');
     const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
     page.setDefaultTimeout(8000);
@@ -206,8 +376,11 @@ try {
     const manifest = await (await page.request.get(new URL('build-info.json', page.url()).href)).json();
     assert.equal(manifest.engine, 'mupdf');
     if (process.env.POLICY_EXPECT_REVISION) assert.equal(manifest.revision, process.env.POLICY_EXPECT_REVISION);
-    await page.getByLabel('Baseline PDF', { exact: true }).setInputFiles(resolve(input, sample.id, sample.reverse ? 'new.pdf' : 'old.pdf'));
-    await page.getByLabel('Revised PDF', { exact: true }).setInputFiles(resolve(input, sample.id, sample.reverse ? 'old.pdf' : 'new.pdf'));
+    const paths = (sample.reverse ? ['new.pdf', 'old.pdf'] : ['old.pdf', 'new.pdf'])
+      .map(file => resolve(input, sample.id, file));
+    const docs = await extractSources(paths, sample);
+    await page.getByLabel('Baseline PDF', { exact: true }).setInputFiles(paths[0]);
+    await page.getByLabel('Revised PDF', { exact: true }).setInputFiles(paths[1]);
     await page.getByRole('button', { name: 'Compare', exact: true }).click();
     const core = await loadedCore;
     assert.equal(createHash('sha256').update(await core.body()).digest('hex'), manifest.coreArtifact.sha256);
@@ -218,7 +391,7 @@ try {
     const result: CompareResultV2 = JSON.parse(bytes.toString());
     const { releaseId, revision, engineVersion, coreArtifact } = manifest;
     try {
-      await inspect(page, result, sample, key);
+      await inspect(page, result, docs, sample, key);
       summary.push({ key, pass: true, releaseId, revision, engineVersion, coreArtifact });
       console.log('PASS', key);
     } catch (error) {

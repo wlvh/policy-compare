@@ -296,6 +296,12 @@ it('combines proven page fragments without changing the count of repeated passag
   const passage = result.differences.find(d => d.oldText === `${a} ${b}`);
   expect(passage?.left.map(loc => [loc.text, loc.pageIndex])).toEqual([[a, 0], [b, 1]]);
   expect(passage?.right.map(loc => [loc.text, loc.pageIndex])).toEqual([[`${a} ${b}`, 1]]);
+  // Final pairing evidence can be checked even with no difference cards.
+  const adopted = result.alignment.find(entry => entry.passage)?.passage;
+  expect(adopted?.left).toEqual(passage?.left);
+  expect(adopted?.right).toEqual(passage?.right);
+  expect(adopted?.left.every(loc => resolveLocation(loc, [left, right]))).toBe(true);
+  expect(adopted?.right.every(loc => resolveLocation(loc, [left, right]))).toBe(true);
 });
 
 it('keeps a cross-page pair unresolved when the candidate budget does not cover its rivals', () => {
@@ -310,6 +316,7 @@ it('keeps a cross-page pair unresolved when the candidate budget does not cover 
   expect(result.stats.candidates).toBe(1);
   expect(result.status).toBe('partial');
   expect(result.differences).toEqual([]);
+  expect(result.alignment.every(entry => !entry.passage)).toBe(true);
   const incomplete = result.unresolved.find(u => u.reason === 'budget');
   expect(incomplete?.left.map(loc => loc.text)).toEqual([a, b]);
   expect(incomplete?.right.map(loc => loc.text)).toEqual([whole, whole]);
