@@ -142,7 +142,7 @@ fn scope_passages(
 // The outside clauses are already established. An interior edit requires
 // shared wording on both sides, while a replacement at the sentence end can
 // use the shared prefix and sentence punctuation.
-fn bounded_edit(old: &str, new: &str, both_cross: bool) -> bool {
+fn bounded_edit(old: &str, new: &str, seams: [Option<usize>; 2]) -> bool {
     let a: Vec<_> = old.split(' ').collect();
     let b: Vec<_> = new.split(' ').collect();
     let prefix = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
@@ -157,9 +157,13 @@ fn bounded_edit(old: &str, new: &str, both_cross: bool) -> bool {
     }
     let mut changed = [a.len() - prefix - suffix, b.len() - prefix - suffix];
     changed.sort_unstable();
-    if both_cross {
-        // A short contiguous addition or deletion between the same bounds.
-        suffix >= 3 && changed[0] == 0 && (1..=4).contains(&changed[1])
+    if let [Some(left), Some(right)] = seams {
+        // When both passages cross, only handle additions/deletions that
+        // reach a page seam. An edit inside an otherwise corresponding
+        // source row belongs to the ordinary matcher.
+        let touches_seam = (prefix..=a.len() - suffix).contains(&left)
+            || (prefix..=b.len() - suffix).contains(&right);
+        touches_seam && suffix >= 3 && changed[0] == 0 && (1..=4).contains(&changed[1])
     } else {
         let same_sentence_end = suffix == 0
             && old.ends_with(['.', '!', '?'])
@@ -205,10 +209,12 @@ pub fn plan(
             spans[side]
                 .iter()
                 .map(|span| {
-                    span.iter()
+                    let parts: Vec<_> = span
+                        .iter()
                         .map(|&i| words(&sources[side].units[i].m.raw))
-                        .collect::<Vec<_>>()
-                        .join(" ")
+                        .collect();
+                    let seam = (span.len() > 1).then(|| parts[0].split(' ').count());
+                    (parts.join(" "), seam)
                 })
                 .collect::<Vec<_>>()
         });
@@ -225,15 +231,12 @@ pub fn plan(
                     return None;
                 }
                 *candidates += 1;
-                let both_cross = old.len() > 1 && new.len() > 1;
-                let same_text = texts[0][i] == texts[1][j];
-                if same_text
-                    && both_cross
-                    && words(&sources[0].units[old[0]].m.raw)
-                        == words(&sources[1].units[new[0]].m.raw)
-                {
+                let (old_text, old_seam) = &texts[0][i];
+                let (new_text, new_seam) = &texts[1][j];
+                let same_text = old_text == new_text;
+                if same_text && old_seam.is_some() && old_seam == new_seam {
                     retained_splits.push((i, j));
-                } else if same_text || bounded_edit(&texts[0][i], &texts[1][j], both_cross) {
+                } else if same_text || bounded_edit(old_text, new_text, [*old_seam, *new_seam]) {
                     matches[0].insert(i);
                     matches[1].insert(j);
                     count += 1;
