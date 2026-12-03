@@ -434,9 +434,12 @@ fn bind_local_intervals(
                                 || end.a.page() == pages[0] && start.b.page() == pages[1])
                                 && end.a.page() == start.a.page() + 1
                                 && end.b.page() == start.b.page() + 1
-                                && same_lane(&start.a, docs[0], &end.a, docs[0], 0)
-                                && same_lane(&start.b, docs[1], &end.b, docs[1], 0)
-                                && same_lane(&start.a, docs[0], &start.b, docs[1], 0)
+                                && (0..3).any(|edge| {
+                                    same_lane(&start.a, docs[0], &end.a, docs[0], edge)
+                                        && same_lane(&start.b, docs[1], &end.b, docs[1], edge)
+                                        && same_lane(&start.a, docs[0], &start.b, docs[1], edge)
+                                        && same_lane(&end.a, docs[0], &end.b, docs[1], edge)
+                                })
                         });
                         if !aligned || !(both_local || split_interval || at_page_boundary) {
                             continue;
@@ -1141,7 +1144,10 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             (p.method != PAGINATION
                 && p.a.m.refs == a[i].m.refs && p.b.m.refs == b[j].m.refs).then_some([i, j])
         });
-        let order = pagination::SourceOrder::new(ordinary, sources, docs);
+        let one_sided_edits = [(&al, &ambiguous_left), (&br, &ambiguous_right)].map(|(rows, ambiguous)| {
+            rows.iter().copied().filter(|i| !exhausted && !ambiguous.contains(i)).collect()
+        });
+        let order = pagination::SourceOrder::new(ordinary, sources, docs, one_sided_edits);
         let mut remaining = candidate_limit - candidates;
         for (index, crossing) in &crossings {
             let conflicts = order.conflicts(crossing, sources, docs);

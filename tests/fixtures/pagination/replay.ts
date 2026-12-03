@@ -34,6 +34,7 @@ type TestCase = {
   retainedCopy?: 'before' | 'after';
   footers?: number;
   pageNumbers?: { x: number; y: number; sequence?: (number | null)[] };
+  runningHeader?: {text: string; x: number; y: number};
   allowKnownAmountGap?: boolean;
   requirePassageEvidence?: boolean;
   bodyMoved?: boolean;
@@ -290,6 +291,37 @@ const coverDiagnostics: TestCase[] = [
   oldBody: footer.oldBody!.map(([text, p, y]) => [text, p + 1, y]),
   newBody: footer.newBody!.map(([text, p, y]) => [text, p + 1, y]),
 }));
+function headingPosition(id: string, oldBody: Source[], newBody: Source[],
+  headings: [Source, Source], conflict = true): TestCase {
+  return {id, oldBody, newBody, headingOrder: {headings, conflict}};
+}
+const coverageHeading = 'Section 1. Coverage.';
+const numberedCross = headingPosition('numbered-cross',
+  [[firstFragment, 1, 670], [lastFragment, 2, 105]], [[firstFragment + ' ' + lastFragment, 1, 670]],
+  [[coverageHeading, 1, 774], [coverageHeading, 1, 774]]);
+const indentCross = headingPosition('indent-cross',
+  [[firstFragment, 1, 660], [lastFragment, 2, 105]], [[firstFragment + ' ' + lastFragment, 2, 105]],
+  [[reversedHeading, 1, 730], [reversedHeading, 2, 240]]);
+const roleFollowups: TestCase[] = [
+  numberedCross, indentCross,
+  {...footer, id: 'R10-1', requirePassageEvidence: true,
+    runningHeader: {text: 'Workshop handbook', x: 108, y: 22}},
+  {...sectionSwap, id: 'R10-3', newBody: [[A, 2, 132], [B, 2, 147], [C, 2, 162]],
+    lookup: ['Record retention.', 2], fixedEdits: [{left: ['Keep signed inspection logs on site.', 2, 187]}]},
+  {...nextFollowups.find(s => s.id === 'R9-5')!, id: 'R10-4'},
+];
+const roleDiagnostics: TestCase[] = [
+  {...numberedCross, id: 'number-gap'},
+  {...numberedCross, id: 'numbered-with-folio', pageNumbers: {x: 291.74, y: 830}},
+  {...indentCross, id: 'aligned-cross'},
+  {...indentCross, id: 'indent-pure',
+    headingOrder: {headings: [[reversedHeading, 2, 240], [reversedHeading, 2, 240]], conflict: false}},
+  {...indentCross, id: 'other-column',
+    headingOrder: {...indentCross.headingOrder!, conflict: false}},
+  headingPosition('R10-2b', [[firstFragment, 1, 677], [lastFragment, 2, 77]],
+    [[firstFragment + ' ' + lastFragment, 1, 677]], [[coverageHeading, 1, 737], [coverageHeading, 1, 737]]),
+  crossedHeading('R10-5b', headingCases[0].headingOrder),
+];
 const cases: TestCase[] = [
   near, footer, reversed(footer),
   { ...near, id: 'one-wide', oldBody: body('old', 130) },
@@ -324,6 +356,7 @@ const cases: TestCase[] = [
   ...[...headingCases.slice(0, 2), ...localSourceFollowups].flatMap(sample => [sample, reversed(sample)]),
   ...localAndOrderFollowups.flatMap(sample => [sample, reversed(sample)]),
   ...nextFollowups.flatMap(sample => [sample, reversed(sample)]),
+  ...roleFollowups.flatMap(sample => [sample, reversed(sample)]),
 ];
 
 async function extractSources(paths: string[], sample: TestCase) {
@@ -433,7 +466,28 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
   ];
   for (const loc of exportedLocations) assert.ok(resolveLocation(loc, docs), `Unverified source ${loc.text}`);
   const changes = result.differences.filter(d => d.textOps.some(op => op.kind !== 'equal' && op.text.trim()));
+  if (sample.pageNumbers && sample.headingOrder) await inspectPageNumbers(page, result, docs, sample.pageNumbers);
   if (sample.headingOrder) return inspectHeadingOrder(page, result, changes, sample, key);
+  if (sample.runningHeader) {
+    const {text, x, y} = sample.runningHeader;
+    assert.deepEqual(result.unresolved, [], 'A fixed header must not obstruct the passage correspondence');
+    await page.getByRole('checkbox', {name: 'Synchronized scrolling'}).uncheck();
+    await page.getByLabel('Search source text').fill(text);
+    await page.getByRole('button', {name: 'Search', exact: true}).click();
+    for (const [i, label] of [[0, 'Baseline'], [1, 'Revised']] as const) {
+      for (let p = 1; p <= docs[i].pages.length; p++) {
+        await page.getByRole('button', {name: `${label} P${p} · ${text}`, exact: true}).click();
+        const glyph = page.locator('.document').nth(i)
+          .locator(`[data-ready-page="${p - 1}"] polygon`).first();
+        await expect(glyph).toBeInViewport();
+        const points = (await glyph.getAttribute('points'))!.split(/[ ,]+/).map(Number);
+        assert.equal(points[0], x);
+        assert.ok(Math.min(points[1], points[3], points[5], points[7]) < y &&
+          Math.max(points[1], points[3], points[5], points[7]) > y);
+        await page.screenshot({path: join(output, `${key}-header-${i}-${p}.png`)});
+      }
+    }
+  }
   for (const [old, revised] of sample.retainedRows ?? []) {
     for (const [index, [text, pageNumber, y]] of [old, revised].entries()) {
       const pdfPage = docs[index].pages[pageNumber - 1];
@@ -551,7 +605,7 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
       }
       await returnToItem(page, item);
     }
-    if (sample.id === 'both-breaks' || sample.bodyMoved) {
+    if (sample.id === 'both-breaks' || sample.bodyMoved || sample.runningHeader) {
       await page.getByLabel('Search source text').fill(B);
       await page.getByRole('button', { name: 'Search', exact: true }).click();
       for (const [i, side, label] of [[0, 'left', 'Baseline'], [1, 'right', 'Revised']] as const) {
@@ -862,7 +916,8 @@ const replayCases = process.env.POLICY_REPLAY_KNOWN_GAP === '1'
   ? [unsignedDiagnostic, reversed(unsignedDiagnostic)]
   : process.env.POLICY_REPLAY_REF_DIAGNOSTIC === '1' ? [refBulletin, reversed(refBulletin)]
   : process.env.POLICY_REPLAY_HEADING_DIAGNOSTIC === '1' ? [headingCases[2], reversed(headingCases[2])]
-  : process.env.POLICY_REPLAY_COVER_DIAGNOSTIC === '1' ? coverDiagnostics.flatMap(s => [s, reversed(s)]) : cases;
+  : process.env.POLICY_REPLAY_COVER_DIAGNOSTIC === '1' ? coverDiagnostics.flatMap(s => [s, reversed(s)])
+  : process.env.POLICY_REPLAY_ROLE_DIAGNOSTIC === '1' ? roleDiagnostics.flatMap(s => [s, reversed(s)]) : cases;
 const selectedCases = replayCases.filter(sample => filter.test(sample.id));
 assert.ok(selectedCases.length, 'POLICY_REPLAY_FILTER did not select any cases');
 let browser: Browser | undefined;

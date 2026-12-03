@@ -100,3 +100,15 @@ Each pair has the same authored facts in reverse, with sources and edit directio
 | `R9-5` | Right-aligned `Nil` → `USD 1,250,000` from p. 1 y=724 to p. 2 y=82, with right edge x=504 in each PDF. Both renewal notices are separate edits. |
 | `R9-6` | The unchanged inspection section including `Record retention.` and `Supervisors shall review logs monthly.` changes order relative to the administrative section. Its body sources are old p. 1 y=722 and p. 2 y=62, 77 → revised p. 2 y=132, 147, 162. Retain order-change and pagination evidence, with zero word edits. |
 | `footer-cover-offset`, `footer-cover-counted` (diagnostics) | An unnumbered cover precedes the same pure page-break pair. Physical pages 2 and 3, at x=108 and y=774, show printed 1 and 2 or printed 2 and 3 respectively. Each PDF pair shows zero page-number edits and zero source-order conflicts. |
+
+## Running matter, headings, section edits and right-aligned values
+
+| Pair | Authored result and sources |
+| --- | --- |
+| `numbered-cross` | The unchanged numbered heading on p. 1 at x=40, y=774 originally precedes the tail on p. 2 y=105. The new full sentence is before the heading on p. 1 y=670. Keep zero text edits and source evidence of the body order conflict. The second numbered heading is at the same slot on p. 2. |
+| `indent-cross` | The unchanged heading starts at x=15 and spans the body opening x=40. It moves from p. 1 y=730 before the tail to p. 2 y=240 after the full sentence (y=105). Zero word edits. Inspect the tail and heading on both sides. |
+| `R10-1` | Both physical pages in both PDFs have `Workshop handbook` at x=108, y=22. Verify all four occurrences, zero edits, zero order conflicts, and the full adopted passage. The old body starts on p. 1 y=722 and continues at p. 2 y=62, 77; the new body is at p. 2 y=62, 77, 92. |
+| `R10-3` | Old p. 2 y=187 contains the only deleted line, `Keep signed inspection logs on site.`. The verbatim inspection body and its following clauses exchange order with the administration section. The inspection body changes from old p. 1 y=722 and p. 2 y=62, 77 to revised p. 2 y=132, 147, 162. Show both movement and pagination. |
+| `R10-4` | `Nil` at old p. 1 y=724 becomes `USD 1,250,000` at revised p. 2 y=82. Both original values and both bounding section titles keep right edge x=504. New notices at p. 1 y=112 and 147 are separate additions. |
+
+Both directions retain the authored source positions and reverse the edit or order relation. The two coordinate variants `R10-2b` and `R10-5b` are diagnostics for the numbered and outdented heading controls. Additional diagnostics preserve the headline result with a gap in numbering, with an independent folio, and with the heading aligned with the body. `indent-pure` keeps the tail on the same side of the title, and `other-column` puts the title outside the body lane at x=430. Both remain pure page breaks for the passage.

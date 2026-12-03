@@ -504,3 +504,167 @@ for new in (False, True):
             line("Supervisors shall review logs monthly.", 505)
         pdf.showPage()
     pdf.save()
+
+
+height = 850
+first = "Workers must report observed faults"
+last = "to their supervisor."
+whole = first + " " + last
+position_cases = ("numbered-cross", "number-gap", "numbered-with-folio",
+         "indent-cross", "aligned-cross", "indent-pure", "other-column")
+
+for case in position_cases:
+    folder = out / case
+    folder.mkdir()
+    for revised in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if revised else "old.pdf")),
+                     pagesize=(612, height), invariant=1)
+        def line(text, x, top, size=10, center=False):
+            pdf.setFont("Helvetica", size)
+            draw = pdf.drawCentredString if center else pdf.drawString
+            draw(x, height - top, text)
+        if case.startswith("number"):
+            line("North inspection.", 40, 180)
+            line(whole if revised else first, 40, 670)
+            line("Section 1. Coverage.", 40, 774)
+            if case == "numbered-with-folio":
+                line("Page 1", 306, 830, 9, True)
+            pdf.showPage()
+            if not revised:
+                line(last, 40, 105)
+            line("Retain inspection records.", 40, 390)
+            second = 3 if case == "number-gap" else 2
+            line(f"Section {second}. Coverage.", 40, 774)
+            if case == "numbered-with-folio":
+                line("Page 2", 306, 830, 9, True)
+            pdf.showPage()
+        else:
+            heading_x = {"indent-cross":15, "indent-pure":15, "aligned-cross":40,
+                         "other-column":430}[case]
+            line("North inspection.", 40, 180)
+            if not revised:
+                line(first, 40, 660)
+                if case != "indent-pure":
+                    line("South inspection.", heading_x, 730)
+            pdf.showPage()
+            line(whole if revised else last, 40, 105)
+            if revised or case == "indent-pure":
+                line("South inspection.", heading_x, 240)
+            line("Retain inspection records.", 40, 390)
+            pdf.showPage()
+        pdf.save()
+
+
+folder = out / "R10-1"
+folder.mkdir()
+for new in (False, True):
+    pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                        pagesize=(612, 792), invariant=1)
+    pages = ([], [A, B, C]) if new else ([A], [B, C])
+    for page, lines in enumerate(pages, 1):
+        pdf.setFont("Helvetica", 9)
+        pdf.drawString(108, 770, "Workshop handbook")
+        pdf.setFont("Helvetica", 11)
+        pdf.drawString(108, 610 if page == 1 else 540,
+                       "Inspection procedure." if page == 1 else "Record retention.")
+        start = 70 + 15 * (len(lines) - 1) if page == 1 else 730
+        for idx, text in enumerate(lines):
+            pdf.drawString(108, start - 15 * idx, text)
+        pdf.showPage()
+    pdf.save()
+
+folder = out / "R10-2b"
+folder.mkdir()
+for new in (False, True):
+    pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                        pagesize=(612, 792), invariant=1)
+    def line(text, y):
+        pdf.setFont("Helvetica", 11)
+        pdf.drawString(108, y, text)
+    first = "Workers must report observed faults"
+    last = "to their supervisor."
+    line("North inspection.", 640)
+    line(f"{first} {last}" if new else first, 115)
+    line("Section 1. Coverage.", 55)
+    pdf.showPage()
+    if not new:
+        line(last, 715)
+    line("Retain inspection records.", 510)
+    line("Section 2. Coverage.", 55)
+    pdf.showPage()
+    pdf.save()
+
+folder = out / "R10-3"
+folder.mkdir()
+for new in (False, True):
+    pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                        pagesize=(612, 792), invariant=1)
+    def line(text, y):
+        pdf.setFont("Helvetica", 11)
+        pdf.drawString(108, y, text)
+    for page in (1, 2):
+        if not new and page == 1:
+            line("Inspection procedure.", 610)
+            line(A, 70)
+        if not new and page == 2:
+            line(B, 730)
+            line(C, 715)
+            line("Record retention.", 640)
+            line("Keep signed inspection logs on site.", 605)
+            line("Supervisors shall review logs monthly.", 570)
+            for idx, text in enumerate(admin5):
+                line(text, 470 - 38 * idx)
+        if new and page == 1:
+            for idx, text in enumerate(admin5):
+                line(text, 680 - 38 * idx)
+        if new and page == 2:
+            line("Inspection procedure.", 710)
+            for idx, text in enumerate((A, B, C)):
+                line(text, 660 - 15 * idx)
+            line("Record retention.", 550)
+            line("Supervisors shall review logs monthly.", 505)
+        pdf.showPage()
+    pdf.save()
+
+folder = out / "R10-4"
+folder.mkdir()
+for new in (False, True):
+    pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                        pagesize=(612, 792), invariant=1)
+    pdf.setFont("Helvetica", 11)
+    pdf.drawString(108, 736, "Policy schedule.")
+    if new:
+        pdf.drawString(108, 680, "Renewal notice enclosed.")
+        pdf.drawString(108, 645, "Additional terms apply.")
+    pdf.drawRightString(504, 94 if new else 160, "Deductible schedule.")
+    if not new:
+        pdf.drawRightString(504, 68, "Nil")
+    pdf.showPage()
+    pdf.setFont("Helvetica", 11)
+    if new:
+        pdf.drawRightString(504, 710, "USD 1,250,000")
+    pdf.drawRightString(504, 610, "Record retention.")
+    pdf.showPage()
+    pdf.save()
+
+folder = out / "R10-5b"
+folder.mkdir()
+for new in (False, True):
+    pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                        pagesize=(612, 792), invariant=1)
+    pdf.setFont("Helvetica", 11)
+    first = "Workers must report observed faults"
+    last = "to their supervisor."
+    full = f"{first} {last}"
+    pdf.drawString(132, 640, "North inspection.")
+    if not new:
+        pdf.drawString(132, 115, first)
+        pdf.drawString(108, 55, "South inspection.")
+    pdf.showPage()
+    pdf.setFont("Helvetica", 11)
+    pdf.drawString(132, 715, full if new else last)
+    if new:
+        pdf.drawString(108, 605, "South inspection.")
+    pdf.drawString(132, 510, "Retain inspection records.")
+    pdf.showPage()
+    pdf.save()

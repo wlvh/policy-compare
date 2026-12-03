@@ -180,40 +180,53 @@ fn bounded_edit(old: &str, new: &str, seams: [Option<usize>; 2]) -> bool {
     }
 }
 
-// A physical page number needs both a positional and a textual witness.
-// Find rows at a recurring slot whose numeral follows the physical page
-// sequence, with or without a numbering offset. The remaining wording
-// must agree on an adjacent page.
-fn numbered_page_slots(source: &SourceIndex, doc: &Doc) -> Set<usize> {
-    type Slot<'a> = (usize, [u64; 2], i128, &'a str, &'a str);
-    let mut slots = Map::<Slot<'_>, usize>::new();
-    for (i, unit) in source.units.iter().enumerate() {
+// Identify running matter only for order checks. Keep the source rows and
+// their text comparisons. A recurring outer slot is backed by the same text
+// on an adjacent page, or by a page counter with a consistent offset.
+fn running_page_slots(source: &SourceIndex, doc: &Doc) -> Set<usize> {
+    #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+    enum Wording<'a> {
+        Literal(&'a str),
+        Counter(i128, &'a str, &'a str),
+    }
+    let mut slots = Map::new();
+    for p in 0..doc.pages.len() {
         crate::checkpoint();
-        if !prose(unit, doc) {
-            continue;
-        }
-        let ch = unit.m.refs.iter().flatten().next().unwrap().ch(doc);
-        let page = unit.page();
-        let y = ch.origin[1];
-        if y.min(doc.pages[page].height - y) > 8. * ch.size {
-            continue;
-        }
-        let raw = &unit.m.raw;
-        let mut offset = 0;
-        for part in raw.split_inclusive(|c: char| !c.is_ascii_digit()) {
-            let start = offset;
-            offset += part.len();
-            let digits = part.trim_end_matches(|c: char| !c.is_ascii_digit());
-            if let Ok(number) = digits.parse::<usize>() {
-                let shift = number as i128 - page as i128;
-                let key = (page, ch.origin.map(f64::to_bits), shift, &raw[..start], &raw[start + digits.len()..]);
-                slots.insert(key, i);
+        let rows = page_range(source.units, p);
+        for i in [rows.start, rows.end.saturating_sub(1)] {
+            let Some(unit) = source.units.get(i).filter(|u| u.page() == p && prose(u, doc)) else {
+                continue;
+            };
+            let ch = unit.m.refs.iter().flatten().next().unwrap().ch(doc);
+            let y = ch.origin[1];
+            if y.min(doc.pages[p].height - y) > 8. * ch.size {
+                continue;
+            }
+            let origin = ch.origin.map(f64::to_bits);
+            let raw = &unit.m.raw;
+            slots.insert((p, origin, Wording::Literal(raw)), i);
+            let mut offset = 0;
+            for part in raw.split_inclusive(|c: char| !c.is_ascii_digit()) {
+                let start = offset;
+                offset += part.len();
+                let digits = part.trim_end_matches(|c: char| !c.is_ascii_digit());
+                let Ok(number) = digits.parse::<usize>() else { continue };
+                let suffix = &raw[start + digits.len()..];
+                // A terminal counter, or a counter followed by a total, can
+                // be running matter. A numbered title followed by prose
+                // retains its own reading-order evidence at the same slot.
+                if !suffix.chars().any(char::is_alphabetic)
+                    || suffix.trim_end().ends_with(|c: char| c.is_ascii_digit())
+                {
+                    let count = Wording::Counter(number as i128 - p as i128, &raw[..start], suffix);
+                    slots.insert((p, origin, count), i);
+                }
             }
         }
     }
-    slots.iter().filter_map(|(&(page, origin, shift, prefix, suffix), &i)| {
-        let adjacent = page.checked_sub(1).is_some_and(|p| slots.contains_key(&(p, origin, shift, prefix, suffix)))
-            || slots.contains_key(&(page + 1, origin, shift, prefix, suffix));
+    slots.iter().filter_map(|(&(page, origin, wording), &i)| {
+        let adjacent = page.checked_sub(1).is_some_and(|p| slots.contains_key(&(p, origin, wording)))
+            || slots.contains_key(&(page + 1, origin, wording));
         adjacent.then_some(i)
     }).collect()
 }
@@ -263,6 +276,7 @@ pub struct OrderConflict {
 // once so a fragment can ask for its next witness in either reading order.
 pub struct SourceOrder {
     by_side: [Vec<[usize; 2]>; 2],
+    one_sided_edits: [Set<usize>; 2],
 }
 
 impl SourceOrder {
@@ -270,17 +284,18 @@ impl SourceOrder {
         rows: impl Iterator<Item = [usize; 2]>,
         sources: [&SourceIndex; 2],
         docs: [&Doc; 2],
+        one_sided_edits: [Set<usize>; 2],
     ) -> Self {
-        let numbered = [0, 1].map(|s| numbered_page_slots(sources[s], docs[s]));
+        let running = [0, 1].map(|s| running_page_slots(sources[s], docs[s]));
         let mut old: Vec<_> = rows.filter(|&[i, j]| {
             let a = &sources[0].units[i];
             let b = &sources[1].units[j];
-            !(a.page() == b.page() && numbered[0].contains(&i) && numbered[1].contains(&j))
+            !(a.page() == b.page() && running[0].contains(&i) && running[1].contains(&j))
         }).collect();
         old.sort_unstable();
         let mut revised = old.clone();
         revised.sort_unstable_by_key(|row| row[1]);
-        Self { by_side: [old, revised] }
+        Self { by_side: [old, revised], one_sided_edits }
     }
 
     pub fn conflicts(
@@ -311,7 +326,18 @@ impl SourceOrder {
             crate::checkpoint();
             if !(0..2).all(|s| {
                 let units = sources[s].units;
-                same_column(&units[row[s]], &units[span[s][0]], docs[s])
+                let witness = &units[row[s]];
+                let opening = &units[span[s][0]];
+                // An outdented heading can still span the leading edge
+                // established by the body and its two bounding clauses. To
+                // extend the lane this way, require matching body scale too.
+                same_column(witness, opening, docs[s]) || prose(witness, docs[s])
+                    && [span[s][0], crossing.bounds[s][0], crossing.bounds[s][1]]
+                        .iter().all(|&i| {
+                            let start = units[i].spans[0][0];
+                            size(witness, docs[s]) == size(&units[i], docs[s])
+                                && (witness.spans[0][0]..=witness.spans[0][1]).contains(&start)
+                        })
             }) {
                 continue;
             }
@@ -376,9 +402,9 @@ impl SourceOrder {
                 }
                 if j >= start {
                     // The end of a discovered passage can still have local
-                    // continuation lines. Extend through a consecutive matched
+                    // continuation lines. Extend through the next paired
                     // row on the same page and lane on both sides.
-                    if previous.is_some() || !Self::follows_tail(tail, row, sources, docs, remaining)? {
+                    if previous.is_some() || !self.follows_tail(tail, row, sources, docs, remaining)? {
                         break;
                     }
                     tail = row;
@@ -394,6 +420,7 @@ impl SourceOrder {
     }
 
     fn follows_tail(
+        &self,
         tail: [usize; 2],
         row: [usize; 2],
         sources: [&SourceIndex; 2],
@@ -409,10 +436,10 @@ impl SourceOrder {
             {
                 return Some(false);
             }
-            for between in &units[tail[side] + 1..row[side]] {
+            for i in tail[side] + 1..row[side] {
                 crate::checkpoint();
                 *remaining = remaining.checked_sub(1)?;
-                if same_column(previous, between, docs[side]) {
+                if !self.one_sided_edits[side].contains(&i) && same_column(previous, &units[i], docs[side]) {
                     return Some(false);
                 }
             }
