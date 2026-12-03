@@ -33,14 +33,14 @@ type TestCase = {
   offices?: OfficeRecord[];
   retainedCopy?: 'before' | 'after';
   footers?: number;
-  pageNumbers?: { x: number; y: number };
+  pageNumbers?: { x: number; y: number; sequence?: (number | null)[] };
   allowKnownAmountGap?: boolean;
   requirePassageEvidence?: boolean;
   bodyMoved?: boolean;
   fixedEdits?: FixedEdit[];
   lookup?: readonly [text: string, page: number];
   horizontalAlignment?: { edge: "center" | "right"; x: number };
-  headingOrder?: { headings: [Source, Source]; conflict: boolean };
+  headingOrder?: { headings: [Source, Source]; conflict: boolean; crossedWords?: [Source, Source] };
   retainedRows?: [Source, Source][];
   diagnostic?: boolean;
 };
@@ -53,6 +53,7 @@ const reversed = (pair: TestCase): TestCase => ({
   oldBody: pair.newBody, newBody: pair.oldBody,
   headingOrder: pair.headingOrder && {
     ...pair.headingOrder, headings: [pair.headingOrder.headings[1], pair.headingOrder.headings[0]],
+    crossedWords: pair.headingOrder.crossedWords && [pair.headingOrder.crossedWords[1], pair.headingOrder.crossedWords[0]],
   },
   retainedRows: pair.retainedRows?.map(([left, right]) => [right, left]),
   offices: pair.offices?.map(({left, right}) => ({left: right, right: left})),
@@ -248,6 +249,47 @@ const localAndOrderFollowups: TestCase[] = [
       deleted: 'Annual', inserted: 'Quarterly'},
   ]},
 ];
+const interiorControls: TestCase[] = [
+  {id: 'interior-edit-and-move', move: true, insert: true, y: 702},
+  {id: 'interior-move-only', move: true, insert: false, y: 702},
+  {id: 'interior-edit-only', move: false, insert: true, y: 702},
+  {id: 'edge-move-only', move: true, insert: false, y: 737},
+].map(({id, move, insert, y}) => ({
+  id, lookup: ['North inspection.', 1],
+  oldBody: [[firstFragment, 1, 677], ['to their supervisor and retain records.', 2, 77]],
+  newBody: [
+    [firstFragment + (insert ? ' immediately' : '') + (move ? ' to their' : ''), 1, 677],
+    [(move ? '' : 'to their ') + 'supervisor and retain records.', 2, 77],
+  ],
+  right: insert ? ['immediately', 1, 677] : undefined,
+  headingOrder: {headings: [[reversedHeading, 1, y], [reversedHeading, 1, y]], conflict: move,
+    crossedWords: move ? [['to their', 2, 77], ['to their', 1, 677]] : undefined},
+}));
+const distantHeading = 'Section 2: Southern facility inspection requirements.';
+const foldedLine = 'Section 1. Coverage applies to all scheduled commercial aviation';
+const foldedContinuation = 'operations conducted within the approved regional territory.';
+const nextFollowups: TestCase[] = [
+  ...interiorControls,
+  {...valuePlacement[1], id: 'short-A8', lookup: ['I.', 1]},
+  crossedHeading('R9-2', {headings: [[distantHeading, 1, 737], [distantHeading, 2, 282]], conflict: true}),
+  {...centerStatus, id: 'R9-4', lookup: [foldedContinuation, 1],
+    retainedRows: [[[foldedLine, 1, 172], [foldedLine, 1, 212]]],
+    fixedEdits: [
+      {left: ['Draft', 1, 242], right: ['Approved for issue', 1, 282]},
+      {right: ['Renewal notice enclosed.', 1, 82]}, {right: ['Additional terms apply.', 1, 107]},
+    ]},
+  {...rightAmount, id: 'R9-5', lookup: ['Deductible schedule.', 1],
+    fixedEdits: [{left: ['Nil', 1, 724], right: ['USD 1,250,000', 2, 82]}, ...renewalNotices]},
+  {...sectionSwap, id: 'R9-6', newBody: [[A, 2, 132], [B, 2, 147], [C, 2, 162]]},
+];
+const coverDiagnostics: TestCase[] = [
+  {id: 'footer-cover-offset', sequence: [null, 1, 2]},
+  {id: 'footer-cover-counted', sequence: [null, 2, 3]},
+].map(({id, sequence}) => ({
+  ...footer, id, pageNumbers: {x: 108, y: 774, sequence}, requirePassageEvidence: true,
+  oldBody: footer.oldBody!.map(([text, p, y]) => [text, p + 1, y]),
+  newBody: footer.newBody!.map(([text, p, y]) => [text, p + 1, y]),
+}));
 const cases: TestCase[] = [
   near, footer, reversed(footer),
   { ...near, id: 'one-wide', oldBody: body('old', 130) },
@@ -281,6 +323,7 @@ const cases: TestCase[] = [
   ...[...mixedLayouts, ...valuePlacement, sectionSwapTitle].flatMap(sample => [sample, reversed(sample)]),
   ...[...headingCases.slice(0, 2), ...localSourceFollowups].flatMap(sample => [sample, reversed(sample)]),
   ...localAndOrderFollowups.flatMap(sample => [sample, reversed(sample)]),
+  ...nextFollowups.flatMap(sample => [sample, reversed(sample)]),
 ];
 
 async function extractSources(paths: string[], sample: TestCase) {
@@ -316,8 +359,8 @@ async function extractSources(paths: string[], sample: TestCase) {
   return docs;
 }
 
-function assertSource(loc: SourceLocation, [text, page, y]: Source) {
-  assert.equal(loc.text, text);
+function assertSource(loc: SourceLocation, [text, page, y]: Source, trimSeparators = false) {
+  assert.equal(trimSeparators ? loc.text.trim() : loc.text, text);
   assert.equal(loc.pageIndex, page - 1);
   assert.ok(loc.rawRange[1] > loc.rawRange[0] && loc.charIds.length && loc.quads.length);
   for (const q of loc.quads) {
@@ -336,12 +379,17 @@ async function returnToItem(page: Page, item: ReturnType<Page['locator']>) {
 
 async function inspectPageNumbers(page: Page, result: CompareResultV2, docs: [DocInput, DocInput],
   position: NonNullable<TestCase['pageNumbers']>) {
+  const sequence = position.sequence ?? docs[0].pages.map((_, i) => i + 1);
   const glyphs = docs.map(doc => doc.pages.map((pdfPage, i) => {
     const matches = pdfPage.lines.filter(line =>
       Math.abs(line.baseline[0] - position.x) < 0.01 && line.baseline[1] === position.y);
+    if (sequence[i] === null) {
+      assert.equal(matches.length, 0, `Unnumbered source page ${i + 1}`);
+      return new Set<string>();
+    }
     assert.equal(matches.length, 1, `Printed page number on source page ${i + 1}`);
     const chars = new Map(pdfPage.chars.map(char => [char.id, char.text]));
-    assert.equal(matches[0].charIds.map(id => chars.get(id)).join(''), `Page ${i + 1}`);
+    assert.equal(matches[0].charIds.map(id => chars.get(id)).join(''), `Page ${sequence[i]}`);
     return new Set(matches[0].charIds);
   }));
   const touchesPrintedNumber = (loc: SourceLocation) =>
@@ -358,11 +406,13 @@ async function inspectPageNumbers(page: Page, result: CompareResultV2, docs: [Do
   // Inspect these independent page locations without one pane following
   // the other pane's scroll position.
   await page.getByRole('checkbox', {name: 'Synchronized scrolling'}).uncheck();
-  for (const pageNumber of docs[0].pages.map((_, i) => i + 1)) {
-    await page.getByLabel('Search source text').fill(`Page ${pageNumber}`);
+  for (const [i, printed] of sequence.entries()) {
+    if (printed === null) continue;
+    const pageNumber = i + 1;
+    await page.getByLabel('Search source text').fill(`Page ${printed}`);
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     for (const [side, label] of [[0, 'Baseline'], [1, 'Revised']] as const) {
-      await page.getByRole('button', { name: `${label} P${pageNumber} · Page ${pageNumber}`, exact: true }).click();
+      await page.getByRole('button', { name: `${label} P${pageNumber} · Page ${printed}`, exact: true }).click();
       const glyph = page.locator('.document').nth(side)
         .locator(`[data-page-index="${pageNumber - 1}"] polygon`).first();
       await expect(glyph).toBeInViewport();
@@ -526,16 +576,16 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
 
 async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes: DifferenceV2[],
   sample: TestCase, key: string) {
-  assert.equal(changes.length, sample.fixedEdits?.length ?? Number(!!sample.left),
+  assert.equal(changes.length, sample.fixedEdits?.length ?? Number(!!(sample.left || sample.right)),
     'Expected text edits must be retained independently of order');
   if (sample.fixedEdits) await inspectFixedEdits(page, changes, sample, key);
-  if (sample.left && sample.right) {
+  if (sample.left || sample.right) {
     const edit = changes.find(d => d.oldText === sample.oldBody!.map(s => s[0]).join(' ') &&
       d.newText === sample.newBody!.map(s => s[0]).join(' '));
     assert.ok(edit, 'Missing actual words changed in the passage');
     await inspectEdit(page, edit, sample, key);
   }
-  const {headings, conflict} = sample.headingOrder!;
+  const {headings, conflict, crossedWords} = sample.headingOrder!;
   const bodies = [sample.oldBody!, sample.newBody!];
   const checkSources = (locations: SourceLocation[], expected: Source[]) => {
     for (const source of expected) {
@@ -562,8 +612,13 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
     const {left, right} = result.unresolved[index];
     for (const [i, locations] of [left, right].entries()) {
       checkSources(locations, [...bodies[i], headings[i]]);
-      for (const loc of locations.filter(l => l.text.includes('to their ') || l.text === headings[i][0])) {
-        const button = group.locator(`button[data-side="${loc.side}"][data-page="${loc.pageIndex}"]`).filter({hasText: loc.text});
+      const [phraseText, phrasePage, phraseY] = crossedWords?.[i] ?? ['to their'];
+      const phrase = locations.find(l => l.text === phraseText && l.pageIndex === phrasePage! - 1);
+      if (phrase) assertSource(phrase, [phraseText, phrasePage!, phraseY!]);
+      for (const loc of locations.filter(l => l.text === headings[i][0] ||
+        (phrase ? l === phrase : l.text.includes(phraseText)))) {
+        const button = group.locator(`button[data-side="${loc.side}"][data-page="${loc.pageIndex}"]`)
+          .filter({has: page.getByText(loc.text, {exact: true})});
         await button.click();
         const polygon = page.locator('.document').nth(i)
           .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first();
@@ -574,17 +629,25 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
         await expect(notice).toHaveAttribute('open', '');
         await page.screenshot({path: join(output, `${key}-${loc.side}-${loc.text === headings[i][0] ? 'heading' : 'tail'}.png`)});
       }
+      if (crossedWords && !phrase) {
+        await page.getByLabel('Search source text').fill(phraseText);
+        await page.getByRole('button', {name: 'Search', exact: true}).click();
+        await page.getByRole('button', {name: `${i === 0 ? 'Baseline' : 'Revised'} P${phrasePage} · ${phraseText}`, exact: true}).click();
+        await expect(page.locator('.document').nth(i)
+          .locator(`[data-ready-page="${phrasePage! - 1}"] polygon`).first()).toBeInViewport();
+        await expect(notice).toHaveAttribute('open', '');
+      }
     }
     return;
   }
   assert.deepEqual(result.unresolved, []);
   assert.ok(result.differences.every(d => d.kind !== 'Moved'));
-  const proof = result.alignment.find(entry => entry.passage)?.passage;
-  assert.ok(proof, 'Missing adopted passage for the pure page break');
+  const proof = changes[0] ?? result.alignment.find(entry => entry.passage)?.passage;
+  assert.ok(proof, 'Missing adopted passage and its sources');
   checkSources(proof.left, bodies[0]);
   checkSources(proof.right, bodies[1]);
   const layout = result.differences.find(d => d.left.some(l => l.text.includes(firstFragment)));
-  if (layout) {
+  if (layout && !layout.hasTextChange) {
     const card = page.locator(`[data-change-id="${layout.id}"]`);
     await expect(card).toContainText('Page break changed');
     await card.getByRole('button', {name: 'View both sources'}).click();
@@ -632,7 +695,7 @@ async function inspectEdit(page: Page, change: DifferenceV2, sample: Pick<TestCa
     }
     const withText = actual.filter(loc => loc.text.trim());
     assert.equal(withText.length, 1);
-    assertSource(withText[0], [text!, expected[1], expected[2]]);
+    assertSource(withText[0], [text!, expected[1], expected[2]], true);
     assert.equal(actualText(side), text);
     const doc = page.locator('.document').nth(i);
     const polygons = doc.locator(`[data-page-index="${expected[1] - 1}"] polygon`);
@@ -798,7 +861,8 @@ const filter = new RegExp(process.env.POLICY_REPLAY_FILTER ?? '');
 const replayCases = process.env.POLICY_REPLAY_KNOWN_GAP === '1'
   ? [unsignedDiagnostic, reversed(unsignedDiagnostic)]
   : process.env.POLICY_REPLAY_REF_DIAGNOSTIC === '1' ? [refBulletin, reversed(refBulletin)]
-  : process.env.POLICY_REPLAY_HEADING_DIAGNOSTIC === '1' ? [headingCases[2], reversed(headingCases[2])] : cases;
+  : process.env.POLICY_REPLAY_HEADING_DIAGNOSTIC === '1' ? [headingCases[2], reversed(headingCases[2])]
+  : process.env.POLICY_REPLAY_COVER_DIAGNOSTIC === '1' ? coverDiagnostics.flatMap(s => [s, reversed(s)]) : cases;
 const selectedCases = replayCases.filter(sample => filter.test(sample.id));
 assert.ok(selectedCases.length, 'POLICY_REPLAY_FILTER did not select any cases');
 let browser: Browser | undefined;

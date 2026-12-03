@@ -13,6 +13,8 @@ cases = [
     ("one-near", 70, "", "whole", False),
     ("one-footer", 70, "page", "whole", False),
     ("footer-left", 70, "page", "whole", False),
+    ("footer-cover-offset", 70, "page", "whole", False),
+    ("footer-cover-counted", 70, "page", "whole", False),
     ("one-header", 70, "header", "whole", False),
     ("one-wide", 130, "", "whole", False),
     ("one-ref", 70, "ref", "whole", False),
@@ -59,6 +61,11 @@ for name, margin, band, new_break, edit in cases:
         else:
             pages = ([], [a, middle, ending])
         pdf = canvas.Canvas(str(folder / (side + ".pdf")), pagesize=(612, 792), invariant=1)
+        cover = name.startswith("footer-cover-")
+        if cover:
+            pdf.setFont("Helvetica", 11)
+            pdf.drawString(108, 610, "Workshop handbook cover.")
+            pdf.showPage()
         for page, lines in enumerate(pages, 1):
             pdf.setFont("Helvetica", 11)
             if page == 1:
@@ -105,8 +112,9 @@ for name, margin, band, new_break, edit in cases:
                 for index in range(int(band)):
                     pdf.drawString(45, 66 - 18 * index, f"Page {page} archive marker {index + 1}")
             if band in ("page", "ref"):
-                if name == "footer-left":
-                    pdf.drawString(108, 18, f"Page {page}")
+                if name == "footer-left" or cover:
+                    printed = page + int(name == "footer-cover-counted")
+                    pdf.drawString(108, 18, f"Page {printed}")
                 else:
                     pdf.drawCentredString(306, 18, f"Page {page}")
             if band == "header":
@@ -295,7 +303,7 @@ for case in ("cross-heading", "pure-break", "fixed-heading",
 
 
 common = "Standard underwriting conditions apply."
-for case in ("A5b", "A6", "A7", "A8", "B2", "B3b"):
+for case in ("A5b", "A6", "A7", "A8", "short-A8", "B2", "B3b"):
     folder = out / case
     folder.mkdir()
     for new in (False, True):
@@ -322,7 +330,7 @@ for case in ("A5b", "A6", "A7", "A8", "B2", "B3b"):
                 line("Approved for issue" if new else "Draft",660-shift,306,True)
                 line("Inspection procedure.",584-shift)
             pdf.showPage()
-        elif case in ("A6","A8"):
+        elif case in ("A6", "A8", "short-A8"):
             line("Policy schedule.",736)
             if new:
                 line("Renewal notice enclosed.",680)
@@ -332,13 +340,13 @@ for case in ("A5b", "A6", "A7", "A8", "B2", "B3b"):
                 line("Approved" if new else "TBD",70 if new else 110)
                 pdf.showPage()
             else:
-                line("Section 1. Coverage.",94 if new else 160)
+                line("I." if case == "short-A8" else "Section 1. Coverage.", 94 if new else 160)
                 if not new:
                     line("TBD",68,132)
                 pdf.showPage()
                 if new:
                     line("Approved",710,132)
-            line("Record retention.",610)
+            line("II." if case == "short-A8" else "Record retention.", 610)
             pdf.showPage()
         else:
             for page in (1,2):
@@ -370,3 +378,129 @@ for case in ("A5b", "A6", "A7", "A8", "B2", "B3b"):
                             line(text,(677 if new else 432)-40*i)
                 pdf.showPage()
         pdf.save()
+
+
+interior_cases = [
+    ("interior-edit-and-move", True, True, 90),
+    ("interior-move-only", True, False, 90),
+    ("interior-edit-only", False, True, 90),
+    ("edge-move-only", True, False, 55),
+]
+for name, move, insert, heading_y in interior_cases:
+    folder = out / name
+    folder.mkdir()
+    for new in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                     pagesize=(612, 792), invariant=1)
+        def line(text, y):
+            pdf.setFont("Helvetica", 11)
+            pdf.drawString(108, y, text)
+        first = "Workers must report observed faults"
+        before = first + (" immediately" if new and insert else "")
+        tail = "supervisor and retain records."
+        if new and move:
+            before += " to their"
+        else:
+            tail = "to their " + tail
+        line("North inspection.", 640)
+        line(before, 115)
+        line("South inspection.", heading_y)
+        pdf.showPage()
+        line(tail, 715)
+        line("Retain inspection records.", 510)
+        pdf.showPage()
+        pdf.save()
+
+folder = out / "R9-2"
+folder.mkdir()
+for new in (False, True):
+    pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                        pagesize=(612, 792), invariant=1)
+    def line(text, y):
+        pdf.setFont("Helvetica", 11)
+        pdf.drawString(108, y, text)
+    heading = "Section 2: Southern facility inspection requirements."
+    line("North inspection.", 640)
+    if not new:
+        line("Workers must report observed faults", 115)
+        line(heading, 55)
+    pdf.showPage()
+    line("Workers must report observed faults to their supervisor." if new else "to their supervisor.", 715)
+    line("Retain inspection records.", 605)
+    if new:
+        line(heading, 510)
+    pdf.showPage()
+    pdf.save()
+
+folder = out / "R9-4"
+folder.mkdir()
+for new in (False, True):
+    pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                        pagesize=(612, 792), invariant=1)
+    def line(text, y, x=108, center=False):
+        pdf.setFont("Helvetica", 11)
+        (pdf.drawCentredString if center else pdf.drawString)(x, y, text)
+    shift = 40 if new else 0
+    line("Policy schedule.", 750)
+    if new:
+        line("Renewal notice enclosed.", 710)
+        line("Additional terms apply.", 685)
+    line("Section 1. Coverage applies to all scheduled commercial aviation", 620 - shift)
+    line("operations conducted within the approved regional territory.", 606 - shift)
+    line("Approved for issue" if new else "Draft", 550 - shift, x=306, center=True)
+    line("Record retention.", 490 - shift)
+    pdf.showPage()
+    pdf.save()
+
+folder = out / "R9-5"
+folder.mkdir()
+for new in (False, True):
+    pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                        pagesize=(612, 792), invariant=1)
+    pdf.setFont("Helvetica", 11)
+    pdf.drawString(108, 736, "Policy schedule.")
+    if new:
+        pdf.drawString(108, 680, "Renewal notice enclosed.")
+        pdf.drawString(108, 645, "Additional terms apply.")
+    pdf.drawString(108, 94 if new else 160, "Deductible schedule.")
+    if not new:
+        pdf.drawRightString(504, 68, "Nil")
+    pdf.showPage()
+    pdf.setFont("Helvetica", 11)
+    if new:
+        pdf.drawRightString(504, 710, "USD 1,250,000")
+    pdf.drawString(108, 610, "Record retention.")
+    pdf.showPage()
+    pdf.save()
+
+admin5 = admin + ["All regional filings shall cite the master policy endorsement number."]
+folder = out / "R9-6"
+folder.mkdir()
+for new in (False, True):
+    pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                        pagesize=(612, 792), invariant=1)
+    def line(text, y):
+        pdf.setFont("Helvetica", 11)
+        pdf.drawString(108, y, text)
+    for page in (1, 2):
+        if not new and page == 1:
+            line("Inspection procedure.", 610)
+            line(A, 70)
+        if not new and page == 2:
+            line(B, 730)
+            line(C, 715)
+            line("Record retention.", 620)
+            line("Supervisors shall review logs monthly.", 575)
+            for idx, text in enumerate(admin5):
+                line(text, 470 - 38 * idx)
+        if new and page == 1:
+            for idx, text in enumerate(admin5):
+                line(text, 680 - 38 * idx)
+        if new and page == 2:
+            line("Inspection procedure.", 710)
+            for idx, text in enumerate((A, B, C)):
+                line(text, 660 - 15 * idx)
+            line("Record retention.", 550)
+            line("Supervisors shall review logs monthly.", 505)
+        pdf.showPage()
+    pdf.save()

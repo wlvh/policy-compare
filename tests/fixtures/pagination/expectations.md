@@ -83,3 +83,20 @@ The following controls use the original review inputs, with mirrored source posi
 | `A8` | The values start at x=132, compared with x=108 for the surrounding section and retention lines. `TBD` at old p. 1 y=724 → `Approved` at revised p. 2 y=82. The two notifications stay independent. |
 | `B2` | The same inspection passage as `section-swap` changes page breaks and moves after the unchanged 18-row administrative section. Retain all inspection fragment locations, with no text edit. |
 | `B3b` | The inspection passage also changes page breaks and moves after administration. Locate `Claims` → `Updated` at old p. 2 y=400 → revised p. 1 y=155, `Annual` → `Quarterly` at old p. 2 y=480 → revised p. 1 y=195, and the deletion of `Keep the interim administrative notice on file.` from old p. 2 y=440. All three edits remain separate. |
+
+## Interior word order, page values and section continuation
+
+Each pair has the same authored facts in reverse, with sources and edit direction swapped. Coordinates below use the top-left PDF origin.
+
+| Pair | Authored result and sources |
+| --- | --- |
+| `interior-edit-and-move` | Insert `immediately` at revised p. 1 y=677. Unchanged `to their` moves from after the title on old p. 2 y=77 to before it on revised p. 1 y=677. The stationary `South inspection.` title is at p. 1 y=702 on both sides. Preserve the edit and the distinct relation. |
+| `interior-move-only` | Same crossed phrase and stationary title, with identical passage text. Zero word edits. |
+| `interior-edit-only` | Insert `immediately` at revised p. 1 y=677. `to their` remains after the title on p. 2 y=77 in both files. Zero order conflicts. |
+| `edge-move-only` | Same crossing as the interior move control. The stationary title is p. 1 y=737, 55 points from the bottom. It is a body title and zero words are edited. |
+| `short-A8` | `I.` precedes and `II.` follows the value in both files. `TBD` at old p. 1 y=724 becomes `Approved` at revised p. 2 y=82, both x=132. Both renewal notices are separate edits. |
+| `R9-2` | The unchanged southern section title follows the first fragment on old p. 1 y=737 and precedes the sentence tail on old p. 2 y=77. The full new sentence is at p. 2 y=77, followed by retention at y=187 and the same title at y=282. Show the relative-order change or concrete conflict, with zero word edits. |
+| `R9-4` | Folded coverage lines retain both of their sources, old y=172 and 186 → revised y=212 and 226, all p. 1. Centered `Draft` → `Approved for issue` at p. 1 y=242 → 282. New notices at y=82 and 107 are independent edits. |
+| `R9-5` | Right-aligned `Nil` → `USD 1,250,000` from p. 1 y=724 to p. 2 y=82, with right edge x=504 in each PDF. Both renewal notices are separate edits. |
+| `R9-6` | The unchanged inspection section including `Record retention.` and `Supervisors shall review logs monthly.` changes order relative to the administrative section. Its body sources are old p. 1 y=722 and p. 2 y=62, 77 → revised p. 2 y=132, 147, 162. Retain order-change and pagination evidence, with zero word edits. |
+| `footer-cover-offset`, `footer-cover-counted` (diagnostics) | An unnumbered cover precedes the same pure page-break pair. Physical pages 2 and 3, at x=108 and y=774, show printed 1 and 2 or printed 2 and 3 respectively. Each PDF pair shows zero page-number edits and zero source-order conflicts. |

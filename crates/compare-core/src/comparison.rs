@@ -406,12 +406,17 @@ fn bind_local_intervals(
                         let bound_ids = [interval.checked_sub(1).and_then(|k| anchors.get(k)),
                             anchors.get(interval)];
                         // A joined passage's first source is not an independent
-                        // bound for a nearby physical row.
+                        // bound for a nearby physical row. An independently
+                        // matched paragraph on one page keeps every source line.
+                        let paragraph = |u: &Unit| {
+                            u.cells.len() == 1 && u.split_row_text.is_none()
+                                && u.m.refs.iter().flatten().last().unwrap().p == u.page()
+                        };
                         let [before, after] = bound_ids.map(|id| id.map(|&k| &pairs[k]).filter(|p| {
                             p.method != PAGINATION && p.method != PAGE_ROW
                                 && p.a.m.refs == a[p.a.order].m.refs
                                 && p.b.m.refs == b[p.b.order].m.refs
-                                && single_line(&p.a) && single_line(&p.b)
+                                && paragraph(&p.a) && paragraph(&p.b)
                         }));
                         let pages = [a[i].page(), b[j].page()];
                         let local = |bound: &Pair| [bound.a.page(), bound.b.page()] == pages;
@@ -422,11 +427,9 @@ fn bind_local_intervals(
                             || (after.is_some_and(local)
                                 && (bound_ids[0].is_none() || before.is_some_and(|p| p.a.page() < pages[0] && p.b.page() < pages[1])));
                         let split_interval = before.zip(after).is_some_and(|(start, end)| {
-                            let within_column = |value_x, opening: &Unit, closing: &Unit, doc| {
-                                let left = first(opening).ch(doc).origin[0].min(first(closing).ch(doc).origin[0]);
-                                let right = opening.spans[0][1].max(closing.spans[0][1]);
-                                (left..=right).contains(&value_x)
-                            };
+                            // The two bounds establish the column of this
+                            // source interval. The corresponding value rows
+                            // have their own left, center, or right alignment.
                             (start.a.page() == pages[0] && end.b.page() == pages[1]
                                 || end.a.page() == pages[0] && start.b.page() == pages[1])
                                 && end.a.page() == start.a.page() + 1
@@ -434,8 +437,6 @@ fn bind_local_intervals(
                                 && same_lane(&start.a, docs[0], &end.a, docs[0], 0)
                                 && same_lane(&start.b, docs[1], &end.b, docs[1], 0)
                                 && same_lane(&start.a, docs[0], &start.b, docs[1], 0)
-                                && within_column(old.origin[0], &start.a, &end.a, docs[0])
-                                && within_column(new.origin[0], &start.b, &end.b, docs[1])
                         });
                         if !aligned || !(both_local || split_interval || at_page_boundary) {
                             continue;
@@ -1137,7 +1138,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         let docs = [l, r];
         let ordinary = pairs.iter().filter_map(|p| {
             let (i, j) = (p.a.order, p.b.order);
-            (p.method != PAGINATION && p.method != PAGE_ROW
+            (p.method != PAGINATION
                 && p.a.m.refs == a[i].m.refs && p.b.m.refs == b[j].m.refs).then_some([i, j])
         });
         let order = pagination::SourceOrder::new(ordinary, sources, docs);
@@ -1168,12 +1169,24 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             let mut message = String::from(
                 "Source order differs between the passage fragments and the independently matched text listed here. Review which text changed position.",
             );
-            for [i, j] in conflicts {
+            for conflict in &conflicts {
+                let [i, j] = conflict.rows;
                 message.push_str(&format!(" “{}”", a[i].m.raw));
                 aa.push(a[i].clone());
                 bb.push(b[j].clone());
             }
-            un.push(issue("ambiguous_match", &message, &aa, &bb, l, r));
+            let mut notice = issue("ambiguous_match", &message, &aa, &bb, l, r);
+            for words in conflicts.into_iter().filter_map(|c| c.words) {
+                for (side, units, doc, word) in [("left", &a, l, &words[0]), ("right", &b, r, &words[1])] {
+                    let sources = notice[side].as_array_mut().unwrap();
+                    for location in word.locations(units, doc, side) {
+                        if !sources.contains(&location) {
+                            sources.push(location);
+                        }
+                    }
+                }
+            }
+            un.push(notice);
         }
         candidates = candidate_limit - remaining;
     }
