@@ -31,10 +31,11 @@ type TestCase = {
   newBody?: Source[];
   ambiguous?: boolean;
   offices?: OfficeRecord[];
-  retainedCopy?: 'before' | 'after';
+  retainedCopy?: 'before' | 'after' | { placement: 'before' | 'after'; retainedY: number; copyY: number };
   footers?: number;
   pageNumbers?: { x: number; y: number; sequence?: (number | null)[] };
   runningHeader?: {text: string; x: number; y: number};
+  headingFontSize?: number;
   allowKnownAmountGap?: boolean;
   requirePassageEvidence?: boolean;
   bodyMoved?: boolean;
@@ -322,6 +323,25 @@ const roleDiagnostics: TestCase[] = [
     [[firstFragment + ' ' + lastFragment, 1, 677]], [[coverageHeading, 1, 737], [coverageHeading, 1, 737]]),
   crossedHeading('R10-5b', headingCases[0].headingOrder),
 ];
+const fontAndCopyFollowups: TestCase[] = [
+  {...indentCross, id: 'font-cross', headingFontSize: 12},
+  {id: 'copy-after', retainedCopy: {placement: 'after', retainedY: 45, copyY: 195}},
+  {id: 'copy-before', retainedCopy: {placement: 'before', retainedY: 45, copyY: 15}},
+  {...footer, id: 'footer-below', pageNumbers: {x: 108, y: 774},
+    runningHeader: {text: 'File copy.', x: 430, y: 785}, requirePassageEvidence: true},
+];
+const isolationDiagnostics: TestCase[] = [
+  {...indentCross, id: 'font-pure', headingFontSize: 12,
+    headingOrder: {headings: [[reversedHeading, 2, 240], [reversedHeading, 2, 240]], conflict: false}},
+  {...indentCross, id: 'font-note', headingFontSize: 12,
+    headingOrder: {...indentCross.headingOrder!, conflict: false}},
+  {...footer, id: 'footer-above', pageNumbers: {x: 108, y: 774},
+    runningHeader: {text: 'File copy.', x: 430, y: 760}, requirePassageEvidence: true},
+  {id: 'copy-none', requirePassageEvidence: true,
+    oldBody: [[firstFragment, 1, 790], [lastFragment, 2, 75]],
+    newBody: [[firstFragment, 2, 45], [lastFragment, 2, 75]]},
+  {id: 'copy-tight', retainedCopy: {placement: 'after', retainedY: 60, copyY: 195}},
+];
 const cases: TestCase[] = [
   near, footer, reversed(footer),
   { ...near, id: 'one-wide', oldBody: body('old', 130) },
@@ -357,6 +377,7 @@ const cases: TestCase[] = [
   ...localAndOrderFollowups.flatMap(sample => [sample, reversed(sample)]),
   ...nextFollowups.flatMap(sample => [sample, reversed(sample)]),
   ...roleFollowups.flatMap(sample => [sample, reversed(sample)]),
+  ...fontAndCopyFollowups.flatMap(sample => [sample, reversed(sample)]),
 ];
 
 async function extractSources(paths: string[], sample: TestCase) {
@@ -377,6 +398,15 @@ async function extractSources(paths: string[], sample: TestCase) {
             `Authored source on ${side} p. ${pageNumber} at y=${y}`);
         }
       }
+    }
+  }
+  if (sample.headingFontSize && sample.headingOrder) {
+    for (const [index, [expected, pageNumber, y]] of sample.headingOrder.headings.entries()) {
+      const page = docs[index].pages[pageNumber - 1];
+      const chars = new Map(page.chars.map(ch => [ch.id, ch]));
+      const lines = page.lines.filter(line => line.baseline[1] === y);
+      assert.deepEqual(lines.map(line => line.charIds.map(id => chars.get(id)?.text).join('')), [expected]);
+      assert.equal(chars.get(lines[0].charIds[0])?.size, sample.headingFontSize);
     }
   }
   if (!sample.footers) return docs;
@@ -543,7 +573,9 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
     await inspectFixedEdits(page, changes, sample, key);
     if (!sample.oldBody) return;
   }
-  const bodyChange = result.differences.find(d => d.left.some(loc => loc.text === A) && d.right.some(loc => loc.text === A));
+  const leadText = sample.oldBody?.[0]?.[0] ?? A;
+  const bodyChange = result.differences.find(d =>
+    d.left.some(loc => loc.text === leadText) && d.right.some(loc => loc.text === leadText));
   const shape = (locs: SourceLocation[]) => locs.map(loc => [loc.text, loc.pageIndex + 1]);
   const authored = (lines: Source[] = []) => lines.map(([text, page]) => [text, page]);
   const accepted = result.alignment.map(entry => entry.passage).find(p => p &&
@@ -564,7 +596,7 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
       assertSource(location, source);
     }
   }
-  const movesBody = result.differences.some(d => d.kind === 'Moved' && [A, B, C].some(t =>
+  const movesBody = result.differences.some(d => d.kind === 'Moved' && [A, B, C, firstFragment, lastFragment].some(t =>
     d.oldText.includes(t) || d.newText.includes(t)));
   assert.equal(movesBody, !!sample.bodyMoved, sample.bodyMoved ? 'Missing section movement' : 'Unsupported body move');
   const cards = page.locator('.cards .card');
@@ -848,17 +880,29 @@ async function inspectOffices(page: Page, result: CompareResultV2, changes: Diff
 }
 
 async function inspectCopy(page: Page, result: CompareResultV2, sample: TestCase, key: string) {
-  const original = body('old');
-  const copy: Source[] = sample.retainedCopy === 'before'
-    ? [[A, 1, 340], [B, 1, 355], [C, 1, 370]]
-    : [[A, 2, 132], [B, 2, 147], [C, 2, 162]];
-  const expected = sample.reverse ? [[...original, ...copy], original] : [original, [...original, ...copy]];
-  const group = result.unresolved.find(u => [...u.left, ...u.right].some(loc => loc.text === A));
+  const custom = typeof sample.retainedCopy === 'object' ? sample.retainedCopy : undefined;
+  const placement = custom ? custom.placement : sample.retainedCopy!;
+  const lead = custom ? firstFragment : A;
+  const original: Source[] = custom
+    ? [[firstFragment, 1, 790], [lastFragment, 2, 75]]
+    : body('old');
+  const retained: Source[] = custom
+    ? [[firstFragment, 2, custom.retainedY], [lastFragment, 2, 75]]
+    : original;
+  const copy: Source[] = custom
+    ? [[`${firstFragment} ${lastFragment}`, 2, custom.copyY]]
+    : placement === 'before'
+      ? [[A, 1, 340], [B, 1, 355], [C, 1, 370]]
+      : [[A, 2, 132], [B, 2, 147], [C, 2, 162]];
+  const combined = placement === 'before' ? [...copy, ...retained] : [...retained, ...copy];
+  const expected = sample.reverse ? [combined, original] : [original, combined];
+  const counts = sample.reverse ? [2, 1] : [1, 2];
+  const group = result.unresolved.find(u => [...u.left, ...u.right].some(loc => loc.text.startsWith(lead)));
   if (group) {
     const notice = page.locator('.match-notices');
     await notice.locator('summary').click();
     const reviewGroup = notice.locator(`#correspondence-${result.unresolved.indexOf(group)}`);
-    await expect(reviewGroup).toContainText(`baseline ${expected[0].length / 3}, revised ${expected[1].length / 3}`);
+    await expect(reviewGroup).toContainText(`baseline ${counts[0]}, revised ${counts[1]}`);
     for (const [i, side] of (['left', 'right'] as const).entries()) {
       const locs: SourceLocation[] = group[side];
       assert.equal(locs.length, expected[i].length);
@@ -889,25 +933,28 @@ async function inspectCopy(page: Page, result: CompareResultV2, sample: TestCase
     return;
   }
   // Accept an established original and a single, source-located added copy.
+  const expectedPair = sample.reverse ? [retained, original] : [original, retained];
   const originalProof = result.alignment.map(entry => entry.passage).find(p => p &&
-    p.left.length === 3 && p.right.length === 3 &&
-    p.left[0].text === A && p.right[0].text === A);
+    p.left.length === expectedPair[0].length && p.right.length === expectedPair[1].length &&
+    p.left[0].text === lead && p.right[0].text === lead);
   assert.ok(originalProof, 'The original passage was neither retained nor reported as a candidate');
-  for (const side of [originalProof.left, originalProof.right]) side.forEach((loc, i) => assertSource(loc, original[i]));
+  originalProof.left.forEach((loc, i) => assertSource(loc, expectedPair[0][i]));
+  originalProof.right.forEach((loc, i) => assertSource(loc, expectedPair[1][i]));
   const changes = result.differences.filter(d => d.hasTextChange);
   assert.equal(changes.length, 1);
   const [change] = changes;
   const side = sample.reverse ? change.left : change.right;
   assert.deepEqual(sample.reverse ? change.right : change.left, []);
-  assert.equal(side.length, 3);
+  assert.equal(side.length, copy.length);
   side.forEach((loc, i) => assertSource(loc, copy[i]));
   const card = page.locator(`[data-change-id="${change.id}"]`);
   await card.getByRole('button', { name: 'View source', exact: true }).click();
   await expect(page.locator('.document').nth(sample.reverse ? 0 : 1)
     .locator(`[data-ready-page="${copy[0][1] - 1}"] polygon.highlight-location`).first()).toBeInViewport();
-  await page.getByLabel('Search source text').fill('Record retention.');
+  const closing = custom ? 'Retain inspection records.' : 'Record retention.';
+  await page.getByLabel('Search source text').fill(closing);
   await page.getByRole('button', { name: 'Search', exact: true }).click();
-  await page.getByRole('button', {name: 'Baseline P2 · Record retention.', exact: true}).click();
+  await page.getByRole('button', {name: `Baseline P2 · ${closing}`, exact: true}).click();
   await returnToItem(page, card);
 }
 
@@ -917,7 +964,8 @@ const replayCases = process.env.POLICY_REPLAY_KNOWN_GAP === '1'
   : process.env.POLICY_REPLAY_REF_DIAGNOSTIC === '1' ? [refBulletin, reversed(refBulletin)]
   : process.env.POLICY_REPLAY_HEADING_DIAGNOSTIC === '1' ? [headingCases[2], reversed(headingCases[2])]
   : process.env.POLICY_REPLAY_COVER_DIAGNOSTIC === '1' ? coverDiagnostics.flatMap(s => [s, reversed(s)])
-  : process.env.POLICY_REPLAY_ROLE_DIAGNOSTIC === '1' ? roleDiagnostics.flatMap(s => [s, reversed(s)]) : cases;
+  : process.env.POLICY_REPLAY_ROLE_DIAGNOSTIC === '1' ? roleDiagnostics.flatMap(s => [s, reversed(s)])
+  : process.env.POLICY_REPLAY_ISOLATION_DIAGNOSTIC === '1' ? isolationDiagnostics.flatMap(s => [s, reversed(s)]) : cases;
 const selectedCases = replayCases.filter(sample => filter.test(sample.id));
 assert.ok(selectedCases.length, 'POLICY_REPLAY_FILTER did not select any cases');
 let browser: Browser | undefined;

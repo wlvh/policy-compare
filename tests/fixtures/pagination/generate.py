@@ -45,6 +45,8 @@ cases = [
     ("offices-edit-centered", 70, "offices-centered", "whole", False),
     ("offices-move-long", 70, "offices-long", "whole", False),
     ("offices-edit-long", 70, "offices-long", "whole", False),
+    ("footer-below", 70, "page", "whole", False),
+    ("footer-above", 70, "page", "whole", False),
 ]
 
 for name, margin, band, new_break, edit in cases:
@@ -112,9 +114,12 @@ for name, margin, band, new_break, edit in cases:
                 for index in range(int(band)):
                     pdf.drawString(45, 66 - 18 * index, f"Page {page} archive marker {index + 1}")
             if band in ("page", "ref"):
-                if name == "footer-left" or cover:
+                if name in ("footer-left", "footer-below", "footer-above") or cover:
                     printed = page + int(name == "footer-cover-counted")
                     pdf.drawString(108, 18, f"Page {printed}")
+                    if name in ("footer-below", "footer-above"):
+                        pdf.setFont("Helvetica", 8)
+                        pdf.drawString(430, 7 if name == "footer-below" else 32, "File copy.")
                 else:
                     pdf.drawCentredString(306, 18, f"Page {page}")
             if band == "header":
@@ -511,7 +516,8 @@ first = "Workers must report observed faults"
 last = "to their supervisor."
 whole = first + " " + last
 position_cases = ("numbered-cross", "number-gap", "numbered-with-folio",
-         "indent-cross", "aligned-cross", "indent-pure", "other-column")
+         "indent-cross", "aligned-cross", "indent-pure", "other-column",
+         "font-cross", "font-pure", "font-note")
 
 for case in position_cases:
     folder = out / case
@@ -540,16 +546,18 @@ for case in position_cases:
             pdf.showPage()
         else:
             heading_x = {"indent-cross":15, "indent-pure":15, "aligned-cross":40,
-                         "other-column":430}[case]
+                         "other-column":430, "font-cross":15, "font-pure":15, "font-note":430}[case]
+            heading_size = 12 if case.startswith("font-") else 10
+            pure = case in ("indent-pure", "font-pure")
             line("North inspection.", 40, 180)
             if not revised:
                 line(first, 40, 660)
-                if case != "indent-pure":
-                    line("South inspection.", heading_x, 730)
+                if not pure:
+                    line("South inspection.", heading_x, 730, heading_size)
             pdf.showPage()
             line(whole if revised else last, 40, 105)
-            if revised or case == "indent-pure":
-                line("South inspection.", heading_x, 240)
+            if revised or pure:
+                line("South inspection.", heading_x, 240, heading_size)
             line("Retain inspection records.", 40, 390)
             pdf.showPage()
         pdf.save()
@@ -668,3 +676,28 @@ for new in (False, True):
     pdf.drawString(132, 510, "Retain inspection records.")
     pdf.showPage()
     pdf.save()
+
+first, last = "Workers must report observed faults", "to their supervisor."
+for name in ("copy-after", "copy-before", "copy-none", "copy-tight"):
+    folder = out / name
+    folder.mkdir()
+    for revised in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if revised else "old.pdf")),
+                            pagesize=(612, 850), invariant=1)
+        def line(text, top):
+            pdf.setFont("Helvetica", 10)
+            pdf.drawString(40, 850 - top, text)
+        line("North inspection.", 180)
+        if not revised:
+            line(first, 790)
+        pdf.showPage()
+        if revised:
+            if name == "copy-before":
+                line(first + " " + last, 15)
+            line(first, 60 if name == "copy-tight" else 45)
+        line(last, 75)
+        if revised and name in ("copy-after", "copy-tight"):
+            line(first + " " + last, 195)
+        line("Retain inspection records.", 360)
+        pdf.showPage()
+        pdf.save()

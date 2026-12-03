@@ -751,9 +751,17 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     let mut exhausted = false;
     let left = SourceIndex::new(&a);
     let right = SourceIndex::new(&b);
+    let left_boundaries = reflow_boundaries(&a, l);
+    let right_boundaries = reflow_boundaries(&b, r);
     let mut paginated = [Set::new(), Set::new()];
     let mut crossings = Vec::new();
-    if let Some(plan) = pagination::plan([&left, &right], [l, r], &mut candidates, candidate_limit) {
+    if let Some(plan) = pagination::plan(
+        [&left, &right],
+        [&left_boundaries, &right_boundaries],
+        [l, r],
+        &mut candidates,
+        candidate_limit,
+    ) {
         for [old, new] in plan.uncertain {
             let aa: Vec<_> = old.iter().map(|span| pagination::passage(&a, span)).collect();
             let bb: Vec<_> = new.iter().map(|span| pagination::passage(&b, span)).collect();
@@ -800,8 +808,6 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     {
         let left_text = WindowText::from_raw(a.iter().map(|u| u.m.raw.as_str()));
         let right_text = WindowText::from_raw(b.iter().map(|u| u.m.raw.as_str()));
-        let left_boundaries = reflow_boundaries(&a, l);
-        let right_boundaries = reflow_boundaries(&b, r);
         let plan = ReflowPlan::new([&left, &right], [&left_text, &right_text],
             [&left_boundaries, &right_boundaries], [&ul, &ur]);
         // Reserve competing source spans together. Later one-row matching and
@@ -1147,7 +1153,13 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         let one_sided_edits = [(&al, &ambiguous_left), (&br, &ambiguous_right)].map(|(rows, ambiguous)| {
             rows.iter().copied().filter(|i| !exhausted && !ambiguous.contains(i)).collect()
         });
-        let order = pagination::SourceOrder::new(ordinary, sources, docs, one_sided_edits);
+        let order = pagination::SourceOrder::new(
+            ordinary,
+            sources,
+            [&left_boundaries, &right_boundaries],
+            docs,
+            one_sided_edits,
+        );
         let mut remaining = candidate_limit - candidates;
         for (index, crossing) in &crossings {
             let conflicts = order.conflicts(crossing, sources, docs);

@@ -112,3 +112,14 @@ Each pair has the same authored facts in reverse, with sources and edit directio
 | `R10-4` | `Nil` at old p. 1 y=724 becomes `USD 1,250,000` at revised p. 2 y=82. Both original values and both bounding section titles keep right edge x=504. New notices at p. 1 y=112 and 147 are separate additions. |
 
 Both directions retain the authored source positions and reverse the edit or order relation. The two coordinate variants `R10-2b` and `R10-5b` are diagnostics for the numbered and outdented heading controls. Additional diagnostics preserve the headline result with a gap in numbering, with an independent folio, and with the heading aligned with the body. `indent-pure` keeps the tail on the same side of the title, and `other-column` puts the title outside the body lane at x=430. Both remain pure page breaks for the passage.
+
+## Heading font size, same-page reflow copies and multi-row footers
+
+| Pair | Authored result and sources |
+| --- | --- |
+| `font-cross` | Same source positions and order reversal as `indent-cross`, with `South inspection.` set in 12-point type at x=15 (old p. 1 y=730 → revised p. 2 y=240) while the body passage and surrounding clauses stay 10-point at x=40. Zero text edits; retain the order conflict or order-change evidence with both heading and tail sources. |
+| `copy-after` | Old p. 1 y=790 (`Workers must report observed faults`) and p. 2 y=75 (`to their supervisor.`) reflow onto revised p. 2 y=45 and y=75, followed by an added single-line copy at revised p. 2 y=195, all at x=40 in 10-point type. Either establish the retained two-line original and report only y=195 as added, or retain the 1 → 2 ambiguity (2 → 1 in reverse) with all candidate source locations selectable and zero false text edits. |
+| `copy-before` | Same old cross-page sentence and revised two-line original at p. 2 y=45 and y=75, with the added single-line copy placed before it at revised p. 2 y=15. Same bidirectional attribution requirement as `copy-after`. |
+| `footer-below` | Extends `footer-left` by adding unchanged 8-point `File copy.` at x=430, y=785 below `Page 1` / `Page 2` (x=108, y=774) on every page of both PDFs. Zero text edits, zero order conflicts, all printed page numbers and `File copy.` occurrences locatable, and complete adopted passage sources. |
+
+Five isolation controls (`font-pure`, `font-note`, `footer-above`, `copy-none`, `copy-tight`) run separately under `POLICY_REPLAY_ISOLATION_DIAGNOSTIC=1`. `font-pure` keeps the 12-point outdented heading after the sentence on both sides; `font-note` places the 12-point text in a separate column at x=430; `footer-above` places `File copy.` at x=430, y=760 above the page number; `copy-none` omits the extra copy so only the 30-point two-line reflow remains; `copy-tight` narrows the retained two-line spacing to 15 points (y=60 and y=75) before the y=195 copy.

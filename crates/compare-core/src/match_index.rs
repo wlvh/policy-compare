@@ -136,7 +136,7 @@ impl WindowText {
     }
 }
 
-const MAX_REFLOW: usize = 8;
+pub(crate) const MAX_REFLOW: usize = 8;
 
 // Each extension must be a nearby continuation in the same column. Crossing
 // a page requires adjacent pages and evidence at both page edges.

@@ -9,6 +9,7 @@ export function textDoc(
     text: string;
     x?: number;
     y?: number;
+    size?: number;
     page?: number;
     direction?: [number, number];
   }[],
@@ -30,7 +31,8 @@ export function textDoc(
         coverageState: "text",
       });
     const p = pages[pi],
-      y = l.y ?? 150 + index * 24;
+      y = l.y ?? 150 + index * 24,
+      size = l.size ?? 10;
     let scalar = p.chars.at(-1)?.rawRange[1] ?? 0;
     const ids: string[] = [];
     Array.from(l.text).forEach((c, i) => {
@@ -42,8 +44,8 @@ export function textDoc(
         text: c,
         rawRange: [scalar, ++scalar],
         origin: [x, y],
-        quad: [x, y - 10, x + 6, y - 10, x, y + 2, x + 6, y + 2],
-        size: 10,
+        quad: [x, y - size, x + 6, y - size, x, y + 2, x + 6, y + 2],
+        size,
         style: "synthetic",
         precision: "synthetic",
         provenance: "synthetic",

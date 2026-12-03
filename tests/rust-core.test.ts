@@ -337,3 +337,70 @@ it('leaves a labelled page-edge row with no preceding source to the ordinary mat
   expect([edit?.oldText, edit?.newText]).toEqual(['Reference: ID-004', 'Reference: ID-005']);
   expect(edit?.matchEvidence.method).toBe('literal-label-and-local-context');
 });
+
+it('retains an outdented heading of a different font size as an order witness while ignoring a side note', () => {
+  const first = 'Workers must report observed faults';
+  const last = 'to their supervisor.';
+  const make = (headingX: number, crossed: boolean, revised: boolean) => textDoc([
+    {text: 'North inspection.', x: 40, y: 180},
+    ...(!revised ? [
+      {text: first, x: 40, y: 680},
+      ...(crossed ? [{text: 'South inspection.', x: headingX, y: 730, size: 12}] : []),
+    ] : []),
+    {text: revised ? `${first} ${last}` : last, x: 40, y: 105, page: 1},
+    ...(revised || !crossed ? [{text: 'South inspection.', x: headingX, y: 240, size: 12, page: 1}] : []),
+    {text: 'Retain inspection records.', x: 40, y: 360, page: 1},
+  ]);
+  const crossed = compare(make(15, true, false), make(15, true, true));
+  expect(crossed.status).toBe('partial');
+  expect(crossed.differences).toEqual([]);
+  expect(crossed.unresolved[0]?.message).toContain('“South inspection.”');
+  expect(compare(make(15, false, false), make(15, false, true)).unresolved).toEqual([]);
+  expect(compare(make(430, true, false), make(430, true, true)).unresolved).toEqual([]);
+});
+
+it('includes same-page reflow chains when a duplicate passage is added nearby', () => {
+  const first = 'Workers must report observed faults';
+  const last = 'to their supervisor.';
+  const left = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: first, y: 790},
+    {text: last, y: 75, page: 1},
+    {text: 'Retain inspection records.', y: 360, page: 1},
+  ]);
+  const right = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: first, y: 45, page: 1},
+    {text: last, y: 75, page: 1},
+    {text: `${first} ${last}`, y: 195, page: 1},
+    {text: 'Retain inspection records.', y: 360, page: 1},
+  ]);
+  const forward = compare(left, right);
+  expect(forward.status).toBe('partial');
+  expect(forward.differences).toEqual([]);
+  expect(forward.unresolved[0]?.message).toContain('Occurrences in these sources: baseline 1, revised 2.');
+  expect(forward.unresolved[0]?.right.map(loc => loc.text)).toEqual([first, last, `${first} ${last}`]);
+  const reverse = compare(right, left);
+  expect(reverse.differences).toEqual([]);
+  expect(reverse.unresolved[0]?.message).toContain('Occurrences in these sources: baseline 2, revised 1.');
+});
+
+it('identifies multiple independent running rows in the outer margin band without masking body order', () => {
+  const first = 'The operator must report every observed defect';
+  const last = 'within two working days to the designated supervisor.';
+  const make = (revised: boolean) => textDoc([
+    {text: 'Inspection procedure.', x: 108, y: 180},
+    ...(!revised ? [{text: first, x: 108, y: 720}] : []),
+    {text: 'Page 1', x: 108, y: 832},
+    {text: 'File copy.', x: 430, y: 843, size: 8},
+    {text: revised ? `${first} ${last}` : last, x: 108, y: 60, page: 1},
+    {text: 'Record retention.', x: 108, y: 310, page: 1},
+    {text: 'Page 2', x: 108, y: 832, page: 1},
+    {text: 'File copy.', x: 430, y: 843, size: 8, page: 1},
+  ]);
+  const result = compare(make(false), make(true));
+  expect(result.status).toBe('complete_for_scope');
+  expect(result.unresolved).toEqual([]);
+  expect(result.differences.every(d => !d.hasTextChange)).toBe(true);
+  expect(result.alignment.some(entry => entry.passage)).toBe(true);
+});
