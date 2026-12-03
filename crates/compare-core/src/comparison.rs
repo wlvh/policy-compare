@@ -334,6 +334,7 @@ fn bind_local_intervals(
         {
             continue;
         }
+        let adjacent_sources = left_range.len() == 1 && right_range.len() == 1;
         let aa: Vec<_> = left_range.filter(|i| !ul.contains(i)).take(2).collect();
         let bb: Vec<_> = right_range.filter(|j| !ur.contains(j)).take(2).collect();
         if aa.len() == 1 && bb.len() == 1 && left.permits_table_pair(aa[0], right, bb[0]) {
@@ -372,10 +373,59 @@ fn bind_local_intervals(
                 let same_slot = a[i].page() == b[j].page()
                     && same_lane(&a[i], docs[0], &b[j], docs[1], 0)
                     && (old.origin[1] - new.origin[1]).abs() <= old.size.max(new.size);
-                if !bounds_same_lane
-                    && (!same_slot || has_literal_peer(&a[i], right, ur) || has_literal_peer(&b[j], left, ul))
-                {
-                    continue;
+                if !bounds_same_lane {
+                    if has_literal_peer(&a[i], right, ur) || has_literal_peer(&b[j], left, ul) {
+                        continue;
+                    }
+                    if !same_slot {
+                        // These additional cases depend on the original source
+                        // sequence. A gap made singleton by other matches
+                        // cannot use them to infer a replacement.
+                        let single_line = |u: &Unit| {
+                            let head = first(u);
+                            let tail = u.m.refs.iter().flatten().last().unwrap();
+                            head.p == tail.p && head.l == tail.l
+                        };
+                        if !adjacent_sources || !single_line(&a[i]) || !single_line(&b[j]) {
+                            continue;
+                        }
+                        let [before, after] = [w[0], w[1]].map(|(x, y)| {
+                            a.get(x as usize).zip(b.get(y as usize)).filter(|(p, q)| {
+                                p.m.raw == q.m.raw
+                                    && left.count(&p.m.text) == 1 && right.count(&q.m.text) == 1
+                            })
+                        });
+                        let supported = before.is_some_and(|(start_a, start_b)| {
+                            let same_start_column = same_lane(&a[i], docs[0], &b[j], docs[1], 0)
+                                && same_lane(start_a, docs[0], &a[i], docs[0], 0)
+                                && same_lane(start_b, docs[1], &b[j], docs[1], 0);
+                            if let Some((end_a, end_b)) = after {
+                                let local = start_a.page() == a[i].page() && a[i].page() == end_a.page()
+                                    && start_b.page() == b[j].page() && b[j].page() == end_b.page();
+                                let aligned_at_same_height = a[i].page() == b[j].page() && local
+                                    && (old.origin[1] - new.origin[1]).abs() <= 1.
+                                    && (1..3).any(|edge| same_lane(&a[i], docs[0], &b[j], docs[1], edge));
+                                let crosses_break = a[i].page() != b[j].page() && same_start_column
+                                    && end_a.page() == start_a.page() + 1
+                                    && end_b.page() == start_b.page() + 1
+                                    && same_lane(end_a, docs[0], &a[i], docs[0], 0)
+                                    && same_lane(end_b, docs[1], &b[j], docs[1], 0);
+                                aligned_at_same_height || crosses_break
+                            } else {
+                                // The two documents end here. Compare the
+                                // offset in each section's own coordinates.
+                                let at_end = w[1] == (a.len() as isize, b.len() as isize);
+                                let dy_a = old.origin[1] - first(start_a).ch(docs[0]).origin[1];
+                                let dy_b = new.origin[1] - first(start_b).ch(docs[1]).origin[1];
+                                at_end && same_start_column
+                                    && start_a.page() == a[i].page() && start_b.page() == b[j].page()
+                                    && (dy_a - dy_b).abs() <= 1.
+                            }
+                        });
+                        if !supported {
+                            continue;
+                        }
+                    }
                 }
             }
             let repeated = left.count(&a[i].m.text) > 1

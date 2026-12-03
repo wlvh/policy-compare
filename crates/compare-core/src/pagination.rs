@@ -183,23 +183,28 @@ fn reordered(scope: Scope, sources: [&SourceIndex; 2], docs: [&Doc; 2]) -> bool 
         let peer = 1 - side;
         let end = scope[side][1];
         let units = sources[side].units;
-        let mut neighbors = (end + 1..units.len().min(end + MAX_SCOPE_SLOTS))
-            .filter(|&i| same_column(&units[end], &units[i], docs[side]));
-        let (Some(first), Some(second)) = (neighbors.next(), neighbors.next()) else {
-            return false;
-        };
-        let (Some(x), Some(y)) = (
-            peer_anchor(&units[first], sources[side], sources[peer]),
-            peer_anchor(&units[second], sources[side], sources[peer]),
-        ) else {
-            return false;
-        };
+        // Read order within the lane. A side note may interrupt the page's
+        // extraction order, and the first line may be an edited heading.
+        let neighbors: Vec<_> = (end + 1..units.len().min(end + MAX_SCOPE_SLOTS))
+            .filter(|&i| same_column(&units[end], &units[i], docs[side]))
+            .take(3)
+            .collect();
         let opposite = sources[peer].units;
-        first + 1 == second
-            && x + 1 == y
-            && y < scope[peer][0]
-            && same_column(&opposite[x], &opposite[scope[peer][0]], docs[peer])
-            && same_column(&opposite[y], &opposite[scope[peer][0]], docs[peer])
+        let boundary = &opposite[scope[peer][0]];
+        neighbors.windows(2).any(|pair| {
+            let (Some(x), Some(y)) = (
+                peer_anchor(&units[pair[0]], sources[side], sources[peer]),
+                peer_anchor(&units[pair[1]], sources[side], sources[peer]),
+            ) else {
+                return false;
+            };
+            x < y
+                && y - x < MAX_SCOPE_SLOTS
+                && y < scope[peer][0]
+                && same_column(&opposite[x], boundary, docs[peer])
+                && same_column(&opposite[y], boundary, docs[peer])
+                && !(x + 1..y).any(|i| same_column(&opposite[i], boundary, docs[peer]))
+        })
     })
 }
 

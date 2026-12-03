@@ -145,6 +145,28 @@ const listBudget: TestCase = {
 const refBulletin: TestCase = {
   ...bulletin, id: 'one-ref-bulletin', diagnostic: true,
 };
+const renewalNotices: FixedEdit[] = [
+  {right: ['Renewal notice enclosed.', 1, 112]}, {right: ['Additional terms apply.', 1, 147]},
+];
+const valuePlacement: TestCase[] = [
+  { id: 'value-down', lookup: ['Section 1. Coverage.', 1],
+    fixedEdits: [{left: ['TBD', 1, 277], right: ['Approved', 1, 317]}, ...renewalNotices] },
+  { id: 'value-next-page', lookup: ['Section 1. Coverage.', 1],
+    fixedEdits: [{left: ['TBD', 1, 724], right: ['Approved', 2, 82]}, ...renewalNotices] },
+];
+const mixedLayouts: TestCase[] = [
+  {...centerStatus, id: 'center-status-mixed'},
+  {...rightAmount, id: 'right-amount-mixed'},
+  {...sectionSwap, id: 'section-swap-note'},
+];
+const sectionSwapTitle: TestCase = {
+  ...sectionSwap, id: 'section-swap-title', lookup: ['Record retention.', 2],
+  fixedEdits: [{
+    left: ['General administrative conditions.', 2, 360],
+    right: ['Updated administrative conditions.', 1, 115],
+    deleted: 'General', inserted: 'Updated',
+  }],
+};
 const cases: TestCase[] = [
   near, footer, reversed(footer),
   { ...near, id: 'one-wide', oldBody: body('old', 130) },
@@ -175,6 +197,7 @@ const cases: TestCase[] = [
   ...longOfficeCases,
   ...[centerStatus, rightAmount, footerTotal, sectionSwap, listBudget]
     .flatMap(sample => [sample, reversed(sample)]),
+  ...[...mixedLayouts, ...valuePlacement, sectionSwapTitle].flatMap(sample => [sample, reversed(sample)]),
 ];
 
 async function extractSources(paths: string[], sample: TestCase) {
