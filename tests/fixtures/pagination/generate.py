@@ -125,7 +125,8 @@ admin = [
 ]
 
 for case in ("center-status", "right-amount", "footer-total", "section-swap",
-             "center-status-mixed", "right-amount-mixed", "section-swap-note", "section-swap-title"):
+             "center-status-mixed", "right-amount-mixed", "section-swap-note", "section-swap-title",
+             "center-status-shifted", "center-status-first", "section-swap-edited-row"):
     folder = out / case
     folder.mkdir()
     for side in ("old", "new"):
@@ -143,11 +144,16 @@ for case in ("center-status", "right-amount", "footer-total", "section-swap",
             else:
                 x, align = 504, "right"
                 top, value, bottom = "Deductible schedule.", ("USD 1,250,000" if new else "Nil"), "Record retention."
-            for y, text in ((734, top), (660, value), (584, bottom)):
-                if y == 584 and case.endswith("-mixed"):
-                    line(text, 108, y)
+            shift = 35 if new and case == "center-status-shifted" else 0
+            if shift:
+                line("Renewal notice enclosed.", 108, 755)
+            rows = ((660, value), (584, bottom)) if case == "center-status-first" else (
+                (734, top), (660, value), (584, bottom))
+            for y, text in rows:
+                if y == 584 and case.endswith(("-mixed", "-shifted", "-first")):
+                    line(text, 108, y - shift)
                 else:
-                    line(text, x, y, align=align)
+                    line(text, x, y - shift, align=align)
             pdf.showPage()
         elif case == "footer-total":
             pages = 3 if new else 2
@@ -184,6 +190,8 @@ for case in ("center-status", "right-amount", "footer-total", "section-swap",
                     for y, text in zip(ys, admin):
                         if case == "section-swap-title" and new and text == admin[0]:
                             text = "Updated administrative conditions."
+                        if case == "section-swap-edited-row" and new and text == admin[1]:
+                            text = text.replace("Claims", "Updated", 1)
                         line(text, 108, y)
                 if case == "section-swap-note" and number == 2:
                     line("File copy.", 510, 400, 9)
@@ -206,7 +214,7 @@ for revised in (False, True):
     pdf.save()
 
 
-for case in ("value-down", "value-next-page"):
+for case in ("value-down", "value-next-page", "value-down-appendix", "value-down-footer"):
     folder = out / case
     folder.mkdir()
     for new in (False, True):
@@ -219,9 +227,15 @@ for case in ("value-down", "value-next-page"):
         if new:
             line("Renewal notice enclosed.", 680)
             line("Additional terms apply.", 645)
-        if case == "value-down":
+        if case.startswith("value-down"):
             line("Section 1. Coverage.", 540 if new else 580)
             line("Approved" if new else "TBD", 475 if new else 515)
+            if case == "value-down-footer":
+                pdf.setFont("Helvetica", 9)
+                pdf.drawCentredString(306, 18, "Page 1")
+            if case == "value-down-appendix":
+                pdf.showPage()
+                line("Record retention.", 610)
         else:
             line("Section 1. Coverage.", 94 if new else 160)
             if not new:
@@ -230,5 +244,38 @@ for case in ("value-down", "value-next-page"):
             if new:
                 line("Approved", 710)
             line("Record retention.", 610)
+        pdf.showPage()
+        pdf.save()
+
+for case in ("cross-heading", "pure-break", "fixed-heading"):
+    folder = out / case
+    folder.mkdir()
+    for new in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                            pagesize=(612, 792), invariant=1)
+        def line(text, y):
+            pdf.setFont("Helvetica", 11)
+            pdf.drawString(108, y, text)
+        first = "Workers must report observed faults"
+        last = "to their supervisor."
+        full = f"{first} {last}"
+        heading = "South inspection."
+        line("North inspection.", 640)
+        if not new:
+            line(first, 115)
+            if case == "cross-heading":
+                line(heading, 55)
+        pdf.showPage()
+        if case == "fixed-heading":
+            if new:
+                line(full, 750)
+            line(heading, 680)
+            if not new:
+                line(last, 610)
+        else:
+            line(full if new else last, 715)
+            if new or case == "pure-break":
+                line(heading, 605)
+        line("Retain inspection records.", 510)
         pdf.showPage()
         pdf.save()

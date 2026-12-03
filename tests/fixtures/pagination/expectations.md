@@ -47,3 +47,20 @@ A layout-only result can be demonstrated by the item and its sources, or by the 
 | `value-down`, both directions | Under the same `Section 1. Coverage.`, old p. 1 `TBD` at y=277 is replaced by new p. 1 `Approved` at y=317. Title and value both move down by 40 points, with the value still at the end of the document, x=108. The two added renewal lines are independent edits on p. 1, y=112 and 147. Reverse the replacement and both independent edits when swapping input. |
 | `value-next-page`, both directions | Within the same `Section 1. Coverage.` and `Record retention.` bounds, old p. 1 `TBD` at y=724 is replaced by `Approved` at new p. 2 y=82, both x=108. Independently report the same two renewal lines on new p. 1 at y=112 and 147. Reverse preserves the original two page references and independent deletions. |
 | `section-swap-title`, both directions | The same two blocks swap as in `section-swap`. The administrative heading at old p. 2 y=360 changes from `General` to `Updated` at new p. 1 y=115. Administrative body lines and inspection text are unchanged. Show both the independent heading edit and the relative order and pagination of the inspection passage. |
+
+## Crossed heading, local replacements and edited neighboring section
+
+The two heading controls use byte-identical revised PDFs. All the paragraph and
+heading lines start at x=108. The two source locations of each observed edit or
+order relation swap when the files are reversed.
+
+| Pair | Authored result and sources |
+| --- | --- |
+| `cross-heading` | Old p. 1 y=677 begins the sentence. `South inspection.` is at old p. 1 y=737 and precedes the unchanged tail `to their supervisor.` at old p. 2 y=77. Revised p. 2 y=77 contains the full sentence and precedes the heading at p. 2 y=187. Report the relative order change or its exact conflict with both source locations. There are zero text edits. |
+| `pure-break` | The old first fragment and tail have the same positions as in the crossed-heading input, but the old heading is on p. 2 y=187, after the tail in both PDFs. A pure page-break item or an adopted passage with complete source locations suffices. |
+| `fixed-heading`, diagnostic only | The heading stays on p. 2 y=112. The old tail follows at p. 2 y=182, while the new full sentence precedes at p. 2 y=42. The relative order still changes. |
+| `value-down-appendix` (A1) | The same two independent notifications and p. 1 `TBD` y=277 to `Approved` y=317 replacement as `value-down`. The extra p. 2 `Record retention.` at y=182 is present and unchanged in both files. |
+| `value-down-footer` (A2) | The same p. 1 value and notification edits as A1. The unchanged centered `Page 1` starts at x=291.74, y=774 on both PDFs. It should have no text edit and remain independently locatable. |
+| `center-status-shifted` (A3) | `Draft` on p. 1 y=132 and `Approved for issue` on p. 1 y=167 are centered at x=306 and form one replacement. The new `Renewal notice enclosed.` at x=108, y=37 is a separate edit. The other two original rows also move down 35 points and retain their wording. |
+| `center-status-first` (A4) | The status line is the first source in both PDFs, centered at x=306, p. 1 y=132. It is one `Draft` to `Approved for issue` replacement. The subsequent `Inspection procedure.` is unchanged. |
+| `section-swap-edited-row` (B1) | The same inspection passage, source positions and section swap as `section-swap`. The words `Claims` at old p. 2 y=420 and `Updated` at revised p. 1 y=175 form one edit. All other administrative lines are unchanged. Show the independent word edit, section order change and page-break change, with the full inspection passage sources. |

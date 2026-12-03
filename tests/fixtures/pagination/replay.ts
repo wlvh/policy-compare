@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium, expect, type Page } from '@playwright/test';
+import { chromium, expect, type Browser, type Page } from '@playwright/test';
 import { resolveLocation, snapshotDigest, type CompareResultV2, type DifferenceV2, type DocInput, type SourceLocation } from '../../../packages/contracts/index';
 import { extractPdf } from '../../../engines/mupdf/adapter';
 
@@ -40,6 +40,7 @@ type TestCase = {
   fixedEdits?: FixedEdit[];
   lookup?: readonly [text: string, page: number];
   horizontalAlignment?: { edge: "center" | "right"; x: number };
+  headingOrder?: { headings: [Source, Source]; conflict: boolean };
   diagnostic?: boolean;
 };
 type AmountAssessment = { expected: number; actual: number; status: 'PASS' | 'KNOWN_FAIL' };
@@ -49,6 +50,9 @@ const body = (side: 'old' | 'new', distance = 70, middle = B): Source[] => side 
 const reversed = (pair: TestCase): TestCase => ({
   ...pair, reverse: true, left: pair.right, right: pair.left,
   oldBody: pair.newBody, newBody: pair.oldBody,
+  headingOrder: pair.headingOrder && {
+    ...pair.headingOrder, headings: [pair.headingOrder.headings[1], pair.headingOrder.headings[0]],
+  },
   offices: pair.offices?.map(({left, right}) => ({left: right, right: left})),
   fixedEdits: pair.fixedEdits?.map(({left, right, deleted, inserted}) =>
     ({left: right, right: left, deleted: inserted, inserted: deleted})),
@@ -167,6 +171,34 @@ const sectionSwapTitle: TestCase = {
     deleted: 'General', inserted: 'Updated',
   }],
 };
+const reversedHeading = 'South inspection.';
+const firstFragment = 'Workers must report observed faults';
+const lastFragment = 'to their supervisor.';
+const headingCases: TestCase[] = ['cross-heading', 'pure-break', 'fixed-heading'].map(id => ({
+  id,
+  oldBody: [[firstFragment, 1, 677], [lastFragment, 2, id === 'fixed-heading' ? 182 : 77]],
+  newBody: [[firstFragment + ' ' + lastFragment, 2, id === 'fixed-heading' ? 42 : 77]],
+  headingOrder: {
+    headings: [[reversedHeading, id === 'cross-heading' ? 1 : 2,
+      id === 'cross-heading' ? 737 : id === 'fixed-heading' ? 112 : 187],
+    [reversedHeading, 2, id === 'fixed-heading' ? 112 : 187]],
+    conflict: id !== 'pure-break',
+  },
+}));
+const localSourceFollowups: TestCase[] = [
+  {...valuePlacement[0], id: 'value-down-appendix'},
+  {...valuePlacement[0], id: 'value-down-footer', pageNumbers: {x: 291.74, y: 774}},
+  {...centerStatus, id: 'center-status-shifted', fixedEdits: [
+    {left: ['Draft', 1, 132], right: ['Approved for issue', 1, 167]},
+    {right: ['Renewal notice enclosed.', 1, 37]},
+  ]},
+  {...centerStatus, id: 'center-status-first'},
+  {...sectionSwapTitle, id: 'section-swap-edited-row', fixedEdits: [{
+    left: ['Claims correspondence shall identify the responsible department.', 2, 420],
+    right: ['Updated correspondence shall identify the responsible department.', 1, 175],
+    deleted: 'Claims', inserted: 'Updated',
+  }]},
+];
 const cases: TestCase[] = [
   near, footer, reversed(footer),
   { ...near, id: 'one-wide', oldBody: body('old', 130) },
@@ -198,6 +230,7 @@ const cases: TestCase[] = [
   ...[centerStatus, rightAmount, footerTotal, sectionSwap, listBudget]
     .flatMap(sample => [sample, reversed(sample)]),
   ...[...mixedLayouts, ...valuePlacement, sectionSwapTitle].flatMap(sample => [sample, reversed(sample)]),
+  ...[...headingCases.slice(0, 2), ...localSourceFollowups].flatMap(sample => [sample, reversed(sample)]),
 ];
 
 async function extractSources(paths: string[], sample: TestCase) {
@@ -206,10 +239,11 @@ async function extractSources(paths: string[], sample: TestCase) {
     extractPdf(readFileSync(paths[1])),
   ]);
   if (sample.offices) {
-    for (const [index, side] of ['left', 'right'].entries()) {
+    for (const [index, side] of (['left', 'right'] as const).entries()) {
       for (const record of sample.offices) {
-        const { title, amount, signature } = record[side as 'left' | 'right'];
-        for (const [expected, pageNumber, y] of signature ? [title, amount, signature] : [title, amount]) {
+        const { title, amount, signature }: OfficeSource = record[side];
+        const sources: Source[] = signature ? [title, amount, signature] : [title, amount];
+        for (const [expected, pageNumber, y] of sources) {
           const page = docs[index].pages[pageNumber - 1];
           const chars = new Map(page.chars.map(ch => [ch.id, ch.text]));
           const lines = page.lines.filter(line => line.baseline[0] === 45 && line.baseline[1] === y);
@@ -274,7 +308,7 @@ async function inspectPageNumbers(page: Page, result: CompareResultV2, docs: [Do
   // Inspect these independent page locations without one pane following
   // the other pane's scroll position.
   await page.getByRole('checkbox', {name: 'Synchronized scrolling'}).uncheck();
-  for (const pageNumber of [1, 2]) {
+  for (const pageNumber of docs[0].pages.map((_, i) => i + 1)) {
     await page.getByLabel('Search source text').fill(`Page ${pageNumber}`);
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     for (const [side, label] of [[0, 'Baseline'], [1, 'Revised']] as const) {
@@ -299,6 +333,7 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
   ];
   for (const loc of exportedLocations) assert.ok(resolveLocation(loc, docs), `Unverified source ${loc.text}`);
   const changes = result.differences.filter(d => d.textOps.some(op => op.kind !== 'equal' && op.text.trim()));
+  if (sample.headingOrder) return inspectHeadingOrder(page, result, changes, sample, key);
   if (sample.id === 'unchanged-list-budget') assert.equal(result.status, 'complete_for_scope');
   if (sample.diagnostic) {
     const bulletin = changes.find(d => sample.reverse
@@ -406,7 +441,7 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
       }
       await returnToItem(page, item);
     }
-    if (sample.id === 'both-breaks') {
+    if (sample.id === 'both-breaks' || sample.id === 'section-swap-edited-row') {
       await page.getByLabel('Search source text').fill(B);
       await page.getByRole('button', { name: 'Search', exact: true }).click();
       for (const [i, side, label] of [[0, 'left', 'Baseline'], [1, 'right', 'Revised']] as const) {
@@ -427,6 +462,71 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
   }
   await inspectEdit(page, changes[0], sample, key);
   return amounts;
+}
+
+async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes: DifferenceV2[],
+  sample: TestCase, key: string) {
+  assert.equal(changes.length, 0, 'Only source order and pagination change');
+  const {headings, conflict} = sample.headingOrder!;
+  const bodies = [sample.oldBody!, sample.newBody!];
+  const checkSources = (locations: SourceLocation[], expected: Source[]) => {
+    for (const source of expected) {
+      const loc = locations.find(l => l.text === source[0] && l.pageIndex === source[1] - 1);
+      assert.ok(loc, `Missing reviewed source ${source}`);
+      assertSource(loc, source);
+    }
+  };
+  if (conflict) {
+    const index = result.unresolved.findIndex(u => /order/i.test(u.message) &&
+      [u.left, u.right].every(side => side.some(l => l.text === reversedHeading)));
+    assert.ok(index >= 0, 'Sentence tail and heading change order without a review notice');
+    const notice = page.locator('.match-notices');
+    await notice.locator('summary').click();
+    const group = notice.locator(`#correspondence-${index}`);
+    await expect(group).toContainText(reversedHeading);
+    await expect(group).toContainText(lastFragment);
+    const {left, right} = result.unresolved[index];
+    for (const [i, locations] of [left, right].entries()) {
+      checkSources(locations, [...bodies[i], headings[i]]);
+      for (const loc of locations.filter(l => l.text.includes(lastFragment) || l.text === reversedHeading)) {
+        const button = group.locator(`button[data-side="${loc.side}"][data-page="${loc.pageIndex}"]`).filter({hasText: loc.text});
+        await button.click();
+        const polygon = page.locator('.document').nth(i)
+          .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first();
+        await expect(polygon).toBeInViewport();
+        const [q] = loc.quads;
+        await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
+        await expect(button).toBeFocused();
+        await expect(notice).toHaveAttribute('open', '');
+        await page.screenshot({path: join(output, `${key}-${loc.side}-${loc.text === reversedHeading ? 'heading' : 'tail'}.png`)});
+      }
+    }
+    return;
+  }
+  assert.deepEqual(result.unresolved, []);
+  assert.ok(result.differences.every(d => d.kind !== 'Moved'));
+  const proof = result.alignment.find(entry => entry.passage)?.passage;
+  assert.ok(proof, 'Missing adopted passage for the pure page break');
+  checkSources(proof.left, bodies[0]);
+  checkSources(proof.right, bodies[1]);
+  const layout = result.differences.find(d => d.left.some(l => l.text.includes(firstFragment)));
+  if (layout) {
+    const card = page.locator(`[data-change-id="${layout.id}"]`);
+    await expect(card).toContainText('Page break changed');
+    await card.getByRole('button', {name: 'View both sources'}).click();
+    for (const [i, loc] of [layout.left[0], layout.right[0]].entries()) {
+      const polygon = page.locator('.document').nth(i)
+        .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first();
+      await expect(polygon).toBeInViewport();
+      const [q] = loc.quads;
+      await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
+    }
+    await page.getByLabel('Search source text').fill(reversedHeading);
+    await page.getByRole('button', {name: 'Search', exact: true}).click();
+    await page.getByRole('button', {name: `Baseline P${headings[0][1]} · ${reversedHeading}`, exact: true}).click();
+    await returnToItem(page, card);
+    await page.screenshot({path: join(output, key + '.png')});
+  }
 }
 
 async function inspectEdit(page: Page, change: DifferenceV2, sample: Pick<TestCase, 'id' | 'left' | 'right' | 'lookup'>, key: string, office?: { text: string; y: number }) {
@@ -510,7 +610,7 @@ async function inspectFixedEdits(page: Page, changes: DifferenceV2[], sample: Te
     assert.ok(match, `Missing authored edit ${left?.[0] ?? '(empty)'} → ${right?.[0] ?? '(empty)'}`);
     if (left) assertSource(match.left[0], left);
     if (right) assertSource(match.right[0], right);
-    if (sample.horizontalAlignment) {
+    if (sample.horizontalAlignment && left && right) {
       for (const locations of [match.left, match.right]) {
         const x = locations.flatMap(loc => loc.quads.flatMap(q => [q[0], q[2], q[4], q[6]]));
         const end = Math.max(...x);
@@ -568,8 +668,8 @@ async function inspectCopy(page: Page, result: CompareResultV2, sample: TestCase
     await notice.locator('summary').click();
     const reviewGroup = notice.locator(`#correspondence-${result.unresolved.indexOf(group)}`);
     await expect(reviewGroup).toContainText(`baseline ${expected[0].length / 3}, revised ${expected[1].length / 3}`);
-    for (const [i, side] of ['left', 'right'].entries()) {
-      const locs = group[side as 'left' | 'right'];
+    for (const [i, side] of (['left', 'right'] as const).entries()) {
+      const locs: SourceLocation[] = group[side];
       assert.equal(locs.length, expected[i].length);
       for (const source of expected[i]) {
         const match = locs.find(loc => loc.text === source[0] && loc.pageIndex === source[1] - 1 &&
@@ -623,13 +723,20 @@ async function inspectCopy(page: Page, result: CompareResultV2, sample: TestCase
 const filter = new RegExp(process.env.POLICY_REPLAY_FILTER ?? '');
 const replayCases = process.env.POLICY_REPLAY_KNOWN_GAP === '1'
   ? [unsignedDiagnostic, reversed(unsignedDiagnostic)]
-  : process.env.POLICY_REPLAY_REF_DIAGNOSTIC === '1' ? [refBulletin, reversed(refBulletin)] : cases;
+  : process.env.POLICY_REPLAY_REF_DIAGNOSTIC === '1' ? [refBulletin, reversed(refBulletin)]
+  : process.env.POLICY_REPLAY_HEADING_DIAGNOSTIC === '1' ? [headingCases[2], reversed(headingCases[2])] : cases;
 const selectedCases = replayCases.filter(sample => filter.test(sample.id));
 assert.ok(selectedCases.length, 'POLICY_REPLAY_FILTER did not select any cases');
-const browser = await chromium.launch({ channel: 'chrome' });
+let browser: Browser | undefined;
 const summary = [];
 try {
-  for (const sample of selectedCases) {
+  for (const [index, sample] of selectedCases.entries()) {
+    // Long replays repeatedly load the PDF engines. Restart Chrome in
+    // bounded batches while keeping the same server and revision witness.
+    if (!browser || index % 12 === 0) {
+      await browser?.close();
+      browser = await chromium.launch({ channel: 'chrome' });
+    }
     const key = sample.id + (sample.reverse ? '-reverse' : '');
     const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
     page.setDefaultTimeout(8000);
@@ -665,7 +772,7 @@ try {
     await page.close();
   }
 } finally {
-  await browser.close();
+  await browser?.close();
   writeFileSync(join(output, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
 }
 if (mode !== 'baseline') assert.equal(summary.filter(x => !x.pass && !x.knownGap).length, 0);

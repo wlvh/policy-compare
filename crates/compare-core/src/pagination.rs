@@ -17,6 +17,7 @@ pub struct PaginationPlan {
     // Source spans and independent evidence of relative section order.
     pub confirmed: Vec<([Span; 2], bool)>,
     pub uncertain: Vec<[Vec<Span>; 2]>,
+    pub order_conflicts: Vec<([Span; 2], Vec<[usize; 2]>)>,
     pub page_rows: Vec<[usize; 2]>,
 }
 
@@ -142,6 +143,51 @@ fn scope_passages(
     );
 }
 
+fn order_conflicts(
+    span: &[Span; 2],
+    scope: Scope,
+    sources: [&SourceIndex; 2],
+    docs: [&Doc; 2],
+) -> Vec<[usize; 2]> {
+    let prefix = |side: usize, row: usize| {
+        span[side].iter().take_while(|&&i| i < row)
+            .map(|&i| words(&sources[side].units[i].m.raw))
+            .collect::<Vec<_>>().join(" ")
+    };
+    let same_wording = prefix(0, usize::MAX) == prefix(1, usize::MAX);
+    let mut conflicts = Vec::new();
+    for side in 0..2 {
+        let peer = 1 - side;
+        let units = sources[side].units;
+        let other = sources[peer].units;
+        for i in span[side][0] + 1..*span[side].last().unwrap() {
+            crate::checkpoint();
+            if label(&units[i]).is_some() || !same_column(&units[i], &units[span[side][0]], docs[side]) {
+                continue;
+            }
+            let Some(j) = peer_anchor(&units[i], sources[side], sources[peer]) else {
+                continue;
+            };
+            if !(scope[peer][0] + 1..scope[peer][1]).contains(&j)
+                || span[peer].contains(&j)
+                || !same_column(&other[j], &other[span[peer][0]], docs[peer])
+            {
+                continue;
+            }
+            // An intervening independent line cannot pass either end of the
+            // passage, or move to a different seam within the same wording.
+            if j < span[peer][0] || j > *span[peer].last().unwrap()
+                || same_wording && prefix(side, i) != prefix(peer, j)
+            {
+                conflicts.push(if side == 0 { [i, j] } else { [j, i] });
+            }
+        }
+    }
+    conflicts.sort_unstable();
+    conflicts.dedup();
+    conflicts
+}
+
 // The outside clauses are already established. An interior edit requires
 // shared wording on both sides, while a replacement at the sentence end can
 // use the shared prefix and sentence punctuation.
@@ -183,28 +229,32 @@ fn reordered(scope: Scope, sources: [&SourceIndex; 2], docs: [&Doc; 2]) -> bool 
         let peer = 1 - side;
         let end = scope[side][1];
         let units = sources[side].units;
-        // Read order within the lane. A side note may interrupt the page's
-        // extraction order, and the first line may be an edited heading.
-        let neighbors: Vec<_> = (end + 1..units.len().min(end + MAX_SCOPE_SLOTS))
-            .filter(|&i| same_column(&units[end], &units[i], docs[side]))
-            .take(3)
-            .collect();
         let opposite = sources[peer].units;
-        let boundary = &opposite[scope[peer][0]];
-        neighbors.windows(2).any(|pair| {
-            let (Some(x), Some(y)) = (
-                peer_anchor(&units[pair[0]], sources[side], sources[peer]),
-                peer_anchor(&units[pair[1]], sources[side], sources[peer]),
-            ) else {
-                return false;
+        let start = scope[peer][0];
+        let in_peer_column = |i: usize| same_column(&opposite[i], &opposite[start], docs[peer]);
+        let mut previous = None;
+        let neighbors = (end + 1..units.len().min(end + MAX_SCOPE_SLOTS + 1))
+            .filter(|&i| same_column(&units[end], &units[i], docs[side]));
+        for (offset, i) in neighbors.enumerate() {
+            crate::checkpoint();
+            let Some(j) = peer_anchor(&units[i], sources[side], sources[peer]) else {
+                continue;
             };
-            x < y
-                && y - x < MAX_SCOPE_SLOTS
-                && y < scope[peer][0]
-                && same_column(&opposite[x], boundary, docs[peer])
-                && same_column(&opposite[y], boundary, docs[peer])
-                && !(x + 1..y).any(|i| same_column(&opposite[i], boundary, docs[peer]))
-        })
+            if j >= start || start - j > MAX_SCOPE_SLOTS || !in_peer_column(j) {
+                // A corresponding row here stays on the same side of the
+                // passage (or leaves the column). Stop at that boundary.
+                break;
+            }
+            if let Some((prior_offset, prior)) = previous {
+                if prior < j && j - prior <= MAX_SCOPE_SLOTS
+                    && (prior + 1..j).filter(|&k| in_peer_column(k)).count() == offset - prior_offset - 1
+                {
+                    return true;
+                }
+            }
+            previous = Some((offset, j));
+        }
+        false
     })
 }
 
@@ -320,6 +370,7 @@ pub fn plan(
     let mut result = PaginationPlan {
         confirmed: vec![],
         uncertain: vec![],
+        order_conflicts: vec![],
         page_rows: vec![],
     };
     let mut forward = Map::<usize, Set<usize>>::new();
@@ -337,13 +388,18 @@ pub fn plan(
             result.uncertain.push(spans);
             continue;
         }
+        let pair = spans.map(|mut spans| spans.pop().unwrap());
+        let conflicts = order_conflicts(&pair, scope, sources, docs);
+        if !conflicts.is_empty() {
+            result.order_conflicts.push((pair, conflicts));
+            continue;
+        }
         for anchor in 0..2 {
             let old = sources[0].units[scope[0][anchor]].page();
             let new = sources[1].units[scope[1][anchor]].page();
             forward.entry(old).or_default().insert(new);
             backward.entry(new).or_default().insert(old);
         }
-        let pair = spans.map(|mut spans| spans.pop().unwrap());
         for side in 0..2 {
             joined_rows[side].extend(pair[side].iter().copied());
         }
