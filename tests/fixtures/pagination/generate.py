@@ -12,6 +12,7 @@ c = "to the designated supervisor."
 cases = [
     ("one-near", 70, "", "whole", False),
     ("one-footer", 70, "page", "whole", False),
+    ("footer-left", 70, "page", "whole", False),
     ("one-header", 70, "header", "whole", False),
     ("one-wide", 130, "", "whole", False),
     ("one-ref", 70, "ref", "whole", False),
@@ -104,7 +105,10 @@ for name, margin, band, new_break, edit in cases:
                 for index in range(int(band)):
                     pdf.drawString(45, 66 - 18 * index, f"Page {page} archive marker {index + 1}")
             if band in ("page", "ref"):
-                pdf.drawCentredString(306, 18, f"Page {page}")
+                if name == "footer-left":
+                    pdf.drawString(108, 18, f"Page {page}")
+                else:
+                    pdf.drawCentredString(306, 18, f"Page {page}")
             if band == "header":
                 pdf.drawString(45, 770, "Workshop handbook")
             if band == "ref":
@@ -247,7 +251,8 @@ for case in ("value-down", "value-next-page", "value-down-appendix", "value-down
         pdf.showPage()
         pdf.save()
 
-for case in ("cross-heading", "pure-break", "fixed-heading"):
+for case in ("cross-heading", "pure-break", "fixed-heading",
+             "heading-colon", "pure-colon", "word-cross", "C2", "C3"):
     folder = out / case
     folder.mkdir()
     for new in (False, True):
@@ -260,10 +265,18 @@ for case in ("cross-heading", "pure-break", "fixed-heading"):
         last = "to their supervisor."
         full = f"{first} {last}"
         heading = "South inspection."
+        if case in ("heading-colon", "pure-colon"):
+            heading = "Section: South inspection."
+        elif case == "C2":
+            heading = "South area inspection." if new else "South site inspection."
+        if new and case == "word-cross":
+            full = full.replace("observed", "visible")
+        elif new and case == "C3":
+            full = full.replace("supervisor.", "manager.")
         line("North inspection.", 640)
         if not new:
             line(first, 115)
-            if case == "cross-heading":
+            if case in ("cross-heading", "heading-colon", "word-cross", "C2", "C3"):
                 line(heading, 55)
         pdf.showPage()
         if case == "fixed-heading":
@@ -274,8 +287,86 @@ for case in ("cross-heading", "pure-break", "fixed-heading"):
                 line(last, 610)
         else:
             line(full if new else last, 715)
-            if new or case == "pure-break":
+            if new or case in ("pure-break", "pure-colon"):
                 line(heading, 605)
         line("Retain inspection records.", 510)
         pdf.showPage()
+        pdf.save()
+
+
+common = "Standard underwriting conditions apply."
+for case in ("A5b", "A6", "A7", "A8", "B2", "B3b"):
+    folder = out / case
+    folder.mkdir()
+    for new in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                     pagesize=(612,792), invariant=1)
+        def line(text, y, x=108, center=False):
+            pdf.setFont("Helvetica",11)
+            (pdf.drawCentredString if center else pdf.drawString)(x,y,text)
+        if case in ("A5b", "A7"):
+            shift = 35 if new else 0
+            if new:
+                line("Renewal notice enclosed.",755)
+            if case == "A5b":
+                line("North underwriting schedule.",734-shift)
+                line(common,674-shift,306,True)
+                line("Approved for issue" if new else "Draft",612-shift,306,True)
+                line("Inspection procedure.",550-shift)
+                line("South underwriting schedule.",435-shift)
+                line(common,375-shift,306,True)
+                line("Routine approval recorded.",313-shift)
+                line("Retain signed copies.",251-shift)
+            else:
+                line("Updated Policy Schedule" if new else "General Policy Schedule",734-shift,306,True)
+                line("Approved for issue" if new else "Draft",660-shift,306,True)
+                line("Inspection procedure.",584-shift)
+            pdf.showPage()
+        elif case in ("A6","A8"):
+            line("Policy schedule.",736)
+            if new:
+                line("Renewal notice enclosed.",680)
+                line("Additional terms apply.",645)
+            if case == "A6":
+                line("Section 1. Coverage.",135 if new else 175)
+                line("Approved" if new else "TBD",70 if new else 110)
+                pdf.showPage()
+            else:
+                line("Section 1. Coverage.",94 if new else 160)
+                if not new:
+                    line("TBD",68,132)
+                pdf.showPage()
+                if new:
+                    line("Approved",710,132)
+            line("Record retention.",610)
+            pdf.showPage()
+        else:
+            for page in (1,2):
+                if not new and page == 1:
+                    line("Inspection procedure.",610)
+                    line(a,70)
+                if not new and page == 2:
+                    line(b,730)
+                    line(c,715)
+                    line("Record retention.",560)
+                if new and page == 2:
+                    line("Inspection procedure.",704)
+                    for i,text in enumerate((a,b,c)):
+                        line(text,650-15*i)
+                    line("Record retention.",482)
+                if page == (1 if new else 2):
+                    if case == "B2":
+                        rows = admin + [f"Administration rule {n:02d} applies to this filing." for n in range(1,15)]
+                        for i,text in enumerate(rows):
+                            line(text,(700 if new else 485)-25*i)
+                    else:
+                        rows = list(admin)
+                        if new:
+                            rows[1] = rows[1].replace("Claims","Updated")
+                            rows[2] = rows[2].replace("Annual","Quarterly")
+                        else:
+                            rows.insert(2,"Keep the interim administrative notice on file.")
+                        for i,text in enumerate(rows):
+                            line(text,(677 if new else 432)-40*i)
+                pdf.showPage()
         pdf.save()

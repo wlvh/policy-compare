@@ -14,11 +14,14 @@ type Span = Vec<usize>;
 type Scope = [[usize; 2]; 2];
 
 pub struct PaginationPlan {
-    // Source spans and independent evidence of relative section order.
-    pub confirmed: Vec<([Span; 2], bool)>,
+    pub confirmed: Vec<Crossing>,
     pub uncertain: Vec<[Vec<Span>; 2]>,
-    pub order_conflicts: Vec<([Span; 2], Vec<[usize; 2]>)>,
     pub page_rows: Vec<[usize; 2]>,
+}
+
+pub struct Crossing {
+    pub spans: [Span; 2],
+    bounds: Scope,
 }
 
 pub fn passage(units: &[Unit], span: &[usize]) -> Unit {
@@ -143,51 +146,6 @@ fn scope_passages(
     );
 }
 
-fn order_conflicts(
-    span: &[Span; 2],
-    scope: Scope,
-    sources: [&SourceIndex; 2],
-    docs: [&Doc; 2],
-) -> Vec<[usize; 2]> {
-    let prefix = |side: usize, row: usize| {
-        span[side].iter().take_while(|&&i| i < row)
-            .map(|&i| words(&sources[side].units[i].m.raw))
-            .collect::<Vec<_>>().join(" ")
-    };
-    let same_wording = prefix(0, usize::MAX) == prefix(1, usize::MAX);
-    let mut conflicts = Vec::new();
-    for side in 0..2 {
-        let peer = 1 - side;
-        let units = sources[side].units;
-        let other = sources[peer].units;
-        for i in span[side][0] + 1..*span[side].last().unwrap() {
-            crate::checkpoint();
-            if label(&units[i]).is_some() || !same_column(&units[i], &units[span[side][0]], docs[side]) {
-                continue;
-            }
-            let Some(j) = peer_anchor(&units[i], sources[side], sources[peer]) else {
-                continue;
-            };
-            if !(scope[peer][0] + 1..scope[peer][1]).contains(&j)
-                || span[peer].contains(&j)
-                || !same_column(&other[j], &other[span[peer][0]], docs[peer])
-            {
-                continue;
-            }
-            // An intervening independent line cannot pass either end of the
-            // passage, or move to a different seam within the same wording.
-            if j < span[peer][0] || j > *span[peer].last().unwrap()
-                || same_wording && prefix(side, i) != prefix(peer, j)
-            {
-                conflicts.push(if side == 0 { [i, j] } else { [j, i] });
-            }
-        }
-    }
-    conflicts.sort_unstable();
-    conflicts.dedup();
-    conflicts
-}
-
 // The outside clauses are already established. An interior edit requires
 // shared wording on both sides, while a replacement at the sentence end can
 // use the shared prefix and sentence punctuation.
@@ -221,41 +179,143 @@ fn bounded_edit(old: &str, new: &str, seams: [Option<usize>; 2]) -> bool {
     }
 }
 
-// The passage keeps both clause bounds. To report an order change, require
-// an adjacent, independently matched block in its column to cross both
-// bounds, preserving the block's own internal order.
-fn reordered(scope: Scope, sources: [&SourceIndex; 2], docs: [&Doc; 2]) -> bool {
-    (0..2).any(|side| {
-        let peer = 1 - side;
-        let end = scope[side][1];
-        let units = sources[side].units;
-        let opposite = sources[peer].units;
-        let start = scope[peer][0];
-        let in_peer_column = |i: usize| same_column(&opposite[i], &opposite[start], docs[peer]);
-        let mut previous = None;
-        let neighbors = (end + 1..units.len().min(end + MAX_SCOPE_SLOTS + 1))
-            .filter(|&i| same_column(&units[end], &units[i], docs[side]));
-        for (offset, i) in neighbors.enumerate() {
-            crate::checkpoint();
-            let Some(j) = peer_anchor(&units[i], sources[side], sources[peer]) else {
-                continue;
-            };
-            if j >= start || start - j > MAX_SCOPE_SLOTS || !in_peer_column(j) {
-                // A corresponding row here stays on the same side of the
-                // passage (or leaves the column). Stop at that boundary.
-                break;
+// A physical page number needs both a positional and a textual witness.
+// Find rows at a recurring slot whose numeral follows the physical page
+// sequence. The remaining wording must agree on an adjacent page.
+fn numbered_page_slots(source: &SourceIndex, doc: &Doc) -> Set<usize> {
+    type Slot<'a> = (usize, [u64; 2], &'a str, &'a str);
+    let mut slots = Map::<Slot<'_>, usize>::new();
+    for (i, unit) in source.units.iter().enumerate() {
+        crate::checkpoint();
+        if !prose(unit, doc) {
+            continue;
+        }
+        let ch = unit.m.refs.iter().flatten().next().unwrap().ch(doc);
+        let page = unit.page();
+        let y = ch.origin[1];
+        if y.min(doc.pages[page].height - y) > 8. * ch.size {
+            continue;
+        }
+        let raw = &unit.m.raw;
+        let mut offset = 0;
+        for part in raw.split_inclusive(|c: char| !c.is_ascii_digit()) {
+            let start = offset;
+            offset += part.len();
+            let digits = part.trim_end_matches(|c: char| !c.is_ascii_digit());
+            if digits.parse::<usize>().ok() == Some(page + 1) {
+                let key = (page, ch.origin.map(f64::to_bits), &raw[..start], &raw[start + digits.len()..]);
+                slots.insert(key, i);
             }
-            if let Some((prior_offset, prior)) = previous {
-                if prior < j && j - prior <= MAX_SCOPE_SLOTS
-                    && (prior + 1..j).filter(|&k| in_peer_column(k)).count() == offset - prior_offset - 1
+        }
+    }
+    slots.iter().filter_map(|(&(page, origin, prefix, suffix), &i)| {
+        let adjacent = page.checked_sub(1).is_some_and(|p| slots.contains_key(&(p, origin, prefix, suffix)))
+            || slots.contains_key(&(page + 1, origin, prefix, suffix));
+        adjacent.then_some(i)
+    }).collect()
+}
+
+// Use only established correspondences of original rows. Index both sides
+// once so a fragment can ask for its next witness in either reading order.
+pub struct SourceOrder {
+    by_side: [Vec<[usize; 2]>; 2],
+}
+
+impl SourceOrder {
+    pub fn new(
+        rows: impl Iterator<Item = [usize; 2]>,
+        sources: [&SourceIndex; 2],
+        docs: [&Doc; 2],
+    ) -> Self {
+        let numbered = [0, 1].map(|s| numbered_page_slots(sources[s], docs[s]));
+        let mut old: Vec<_> = rows.filter(|&[i, j]| {
+            let a = &sources[0].units[i];
+            let b = &sources[1].units[j];
+            !(a.page() == b.page() && numbered[0].contains(&i) && numbered[1].contains(&j))
+        }).collect();
+        old.sort_unstable();
+        let mut revised = old.clone();
+        revised.sort_unstable_by_key(|row| row[1]);
+        Self { by_side: [old, revised] }
+    }
+
+    pub fn conflicts(
+        &self,
+        crossing: &Crossing,
+        sources: [&SourceIndex; 2],
+        docs: [&Doc; 2],
+    ) -> Vec<[usize; 2]> {
+        let span = &crossing.spans;
+        let prefix = |s: usize, row: usize| {
+            span[s].iter().take_while(|&&i| i < row)
+                .map(|&i| words(&sources[s].units[i].m.raw))
+                .collect::<Vec<_>>().join(" ")
+        };
+        let same_wording = prefix(0, usize::MAX) == prefix(1, usize::MAX);
+        let mut conflicts = Vec::new();
+        for side in 0..2 {
+            let peer = 1 - side;
+            let rows = &self.by_side[side];
+            let start = rows.partition_point(|row| row[side] <= span[side][0]);
+            for &row in rows[start..].iter().take_while(|row| row[side] < *span[side].last().unwrap()) {
+                crate::checkpoint();
+                if !(crossing.bounds[peer][0] + 1..crossing.bounds[peer][1]).contains(&row[peer])
+                    || ![side, peer].into_iter().all(|s| {
+                        let units = sources[s].units;
+                        same_column(&units[row[s]], &units[span[s][0]], docs[s])
+                    })
                 {
-                    return true;
+                    continue;
+                }
+                if row[peer] < span[peer][0] || row[peer] > *span[peer].last().unwrap()
+                    || same_wording && prefix(side, row[side]) != prefix(peer, row[peer])
+                {
+                    conflicts.push(row);
                 }
             }
-            previous = Some((offset, j));
         }
-        false
-    })
+        conflicts.sort_unstable();
+        conflicts.dedup();
+        conflicts
+    }
+
+    pub fn reordered(
+        &self,
+        crossing: &Crossing,
+        sources: [&SourceIndex; 2],
+        docs: [&Doc; 2],
+        remaining: &mut u64,
+    ) -> Option<bool> {
+        // Consecutive witnesses in the matched sequence can surround a real
+        // insertion or deletion. Their source ordinals need not be consecutive.
+        for side in 0..2 {
+            let peer = 1 - side;
+            let end = crossing.bounds[side][1];
+            let start = crossing.bounds[peer][0];
+            let rows = &self.by_side[side];
+            let offset = rows.partition_point(|row| row[side] <= end);
+            let mut previous = None;
+            for &row in &rows[offset..] {
+                crate::checkpoint();
+                *remaining = remaining.checked_sub(1)?;
+                let i = row[side];
+                let j = row[peer];
+                let here = sources[side].units;
+                let there = sources[peer].units;
+                if !same_column(&here[i], &here[end], docs[side]) {
+                    continue;
+                }
+                if j >= start || !same_column(&there[j], &there[start], docs[peer]) {
+                    break;
+                }
+                if previous.is_some_and(|prior| prior < j) {
+                    return Some(true);
+                }
+                previous = Some(j);
+            }
+        }
+        Some(false)
+    }
 }
 
 pub fn plan(
@@ -370,7 +430,6 @@ pub fn plan(
     let mut result = PaginationPlan {
         confirmed: vec![],
         uncertain: vec![],
-        order_conflicts: vec![],
         page_rows: vec![],
     };
     let mut forward = Map::<usize, Set<usize>>::new();
@@ -389,11 +448,6 @@ pub fn plan(
             continue;
         }
         let pair = spans.map(|mut spans| spans.pop().unwrap());
-        let conflicts = order_conflicts(&pair, scope, sources, docs);
-        if !conflicts.is_empty() {
-            result.order_conflicts.push((pair, conflicts));
-            continue;
-        }
         for anchor in 0..2 {
             let old = sources[0].units[scope[0][anchor]].page();
             let new = sources[1].units[scope[1][anchor]].page();
@@ -403,9 +457,7 @@ pub fn plan(
         for side in 0..2 {
             joined_rows[side].extend(pair[side].iter().copied());
         }
-        result
-            .confirmed
-            .push((pair, reordered(scope, sources, docs)));
+        result.confirmed.push(Crossing { spans: pair, bounds: scope });
     }
 
     // Same-slot page text can have its own edit. Only use a one-to-one page

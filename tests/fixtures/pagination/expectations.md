@@ -64,3 +64,22 @@ order relation swap when the files are reversed.
 | `center-status-shifted` (A3) | `Draft` on p. 1 y=132 and `Approved for issue` on p. 1 y=167 are centered at x=306 and form one replacement. The new `Renewal notice enclosed.` at x=108, y=37 is a separate edit. The other two original rows also move down 35 points and retain their wording. |
 | `center-status-first` (A4) | The status line is the first source in both PDFs, centered at x=306, p. 1 y=132. It is one `Draft` to `Approved for issue` replacement. The subsequent `Inspection procedure.` is unchanged. |
 | `section-swap-edited-row` (B1) | The same inspection passage, source positions and section swap as `section-swap`. The words `Claims` at old p. 2 y=420 and `Updated` at revised p. 1 y=175 form one edit. All other administrative lines are unchanged. Show the independent word edit, section order change and page-break change, with the full inspection passage sources. |
+
+## Word edits, local row identity and order from paired sources
+
+The following controls use the original review inputs, with mirrored source positions when reversed. Baselines are in top-left PDF points.
+
+| Pair | Authored result and sources |
+| --- | --- |
+| `heading-colon` (C1) | Same locations and order reversal as `cross-heading`, with literal `Section: South inspection.` on old p. 1 y=737 and revised p. 2 y=187. No text edit. Both locations and the sentence tail remain inspectable. |
+| `pure-colon` | Same revised PDF as C1. The old colon title is below the tail at p. 2 y=187, so there is no heading-order conflict. |
+| `footer-left` | Same passage as `one-footer`. Both pairs of printed page numbers are fixed at x=108, y=774 and agree with their physical page numbers. Zero page-number edits. Locate the adopted passage, with no page-number/body order conflict. |
+| `word-cross` | In addition to the `cross-heading` conflict, the old first line's `observed` (p. 1 y=677) becomes `visible` (p. 2 y=77). Locate the actual changed word and the independent order evidence. |
+| `C2` | Same order reversal as `cross-heading`, with `South site inspection.` (p. 1 y=737) edited to `South area inspection.` (p. 2 y=187). The word change and the order conflict each need source evidence. |
+| `C3` | Same heading order reversal; the sentence tail contains `supervisor` → `manager`, at y=77 on p. 2 in both PDFs. Locate the changed word and retain the separate order conflict. |
+| `A5b` | North's centered status becomes `Draft` → `Approved for issue` on p. 1 y=180 → y=215. Preserve North's repeated underwriting line at y=118 → 153 and South's at y=417 → 452 under their own titles. The new notification at y=37 is a separate edit. |
+| `A6` | The coverage section title and value shift down by 40 points. `TBD` → `Approved` is one local edit at p. 1 y=682 → y=722. The two notifications at p. 1 y=112 and 147 are independent; the second page is unchanged. |
+| `A7` | The centered title changes `General` → `Updated` at p. 1 y=58 → y=93, the next centered status changes `Draft` → `Approved for issue` at y=132 → y=167. The new notification at y=37 is a third independent edit. |
+| `A8` | The values start at x=132, compared with x=108 for the surrounding section and retention lines. `TBD` at old p. 1 y=724 → `Approved` at revised p. 2 y=82. The two notifications stay independent. |
+| `B2` | The same inspection passage as `section-swap` changes page breaks and moves after the unchanged 18-row administrative section. Retain all inspection fragment locations, with no text edit. |
+| `B3b` | The inspection passage also changes page breaks and moves after administration. Locate `Claims` → `Updated` at old p. 2 y=400 → revised p. 1 y=155, `Annual` → `Quarterly` at old p. 2 y=480 → revised p. 1 y=195, and the deletion of `Keep the interim administrative notice on file.` from old p. 2 y=440. All three edits remain separate. |
