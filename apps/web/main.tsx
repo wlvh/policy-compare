@@ -50,9 +50,13 @@ const countDelta = (d: Difference) => {
   return `${Math.abs(delta)} ${delta > 0 ? "more" : "fewer"} occurrence${Math.abs(delta) === 1 ? "" : "s"}`;
 };
 const paginationMatch = "cross-page-text-and-clause-bounds";
-const pageBreakChanged = (d: Difference) => !d.hasTextChange && d.matchEvidence.method === paginationMatch;
+const pageBreakChanged = (d: Difference) =>
+  d.kind !== "Moved" && !d.hasTextChange && d.matchEvidence.method === paginationMatch;
 const change = (d: Difference) =>
   pageBreakChanged(d) ? "Page break changed" :
+  d.kind === "Moved" && d.matchEvidence.method === paginationMatch
+    ? d.hasTextChange ? "Moved with text changes" : "Moved, text unchanged"
+    :
   d.facts.includes("whitespace_only")
     ? "Only whitespace changed"
     : d.kind === "Added" || d.kind === "Removed"
@@ -163,7 +167,8 @@ function reviewSelection(d: Difference, operations: Difference['textOps'], coars
   const edits = operations.flatMap(o => [...o.left, ...o.right]);
   const spacing = d.facts.includes('whitespace_only');
   const neutral = coarse || spacing || !d.hasTextChange || !d.left.length || !d.right.length || !edits.length;
-  const hint = pageBreakChanged(d) ? 'The matching passage is marked in both PDFs.'
+  const hint = (!d.hasTextChange && d.matchEvidence.method === paginationMatch)
+    ? 'The matching passage is marked in both PDFs.'
     : spacing ? 'Only whitespace changed. The nearby text is marked in both PDFs.'
     : coarse ? 'Word-level detail incomplete. This is the complete source range; highlighting is coarse.'
     : !edits.length && d.left.length && d.right.length && d.hasTextChange ? 'Full source range. Exact edit positions are unavailable.' : '';

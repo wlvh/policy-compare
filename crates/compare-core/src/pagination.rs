@@ -14,7 +14,8 @@ type Span = Vec<usize>;
 type Scope = [[usize; 2]; 2];
 
 pub struct PaginationPlan {
-    pub confirmed: Vec<[Span; 2]>,
+    // Source spans and independent evidence of relative section order.
+    pub confirmed: Vec<([Span; 2], bool)>,
     pub uncertain: Vec<[Vec<Span>; 2]>,
     pub page_rows: Vec<[usize; 2]>,
 }
@@ -174,6 +175,34 @@ fn bounded_edit(old: &str, new: &str, seams: [Option<usize>; 2]) -> bool {
     }
 }
 
+// The passage keeps both clause bounds. To report an order change, require
+// an adjacent, independently matched block in its column to cross both
+// bounds, preserving the block's own internal order.
+fn reordered(scope: Scope, sources: [&SourceIndex; 2], docs: [&Doc; 2]) -> bool {
+    (0..2).any(|side| {
+        let peer = 1 - side;
+        let end = scope[side][1];
+        let units = sources[side].units;
+        let mut neighbors = (end + 1..units.len().min(end + MAX_SCOPE_SLOTS))
+            .filter(|&i| same_column(&units[end], &units[i], docs[side]));
+        let (Some(first), Some(second)) = (neighbors.next(), neighbors.next()) else {
+            return false;
+        };
+        let (Some(x), Some(y)) = (
+            peer_anchor(&units[first], sources[side], sources[peer]),
+            peer_anchor(&units[second], sources[side], sources[peer]),
+        ) else {
+            return false;
+        };
+        let opposite = sources[peer].units;
+        first + 1 == second
+            && x + 1 == y
+            && y < scope[peer][0]
+            && same_column(&opposite[x], &opposite[scope[peer][0]], docs[peer])
+            && same_column(&opposite[y], &opposite[scope[peer][0]], docs[peer])
+    })
+}
+
 pub fn plan(
     sources: [&SourceIndex; 2],
     docs: [&Doc; 2],
@@ -202,7 +231,9 @@ pub fn plan(
                         .map(|&i| words(&sources[side].units[i].m.raw))
                         .collect();
                     let seam = (span.len() > 1).then(|| parts[0].split(' ').count());
-                    (parts.join(" "), seam)
+                    let wording = parts.join(" ");
+                    let length = wording.split(' ').count();
+                    (wording, seam, length)
                 })
                 .collect::<Vec<_>>()
         });
@@ -215,16 +246,32 @@ pub fn plan(
                     continue;
                 }
                 crate::checkpoint();
+                let (old_text, old_seam, old_len) = &texts[0][i];
+                let (new_text, new_seam, new_len) = &texts[1][j];
+                let same_text = old_text == new_text;
+                if same_text && old_seam.is_some() && old_seam == new_seam {
+                    retained_splits.push((i, j));
+                    continue;
+                }
+                // Check the necessary length and prefix before spending a
+                // shared candidate on a possible wording correspondence.
+                if !same_text {
+                    let allowed_length = if old_seam.is_some() && new_seam.is_some() {
+                        (1..=4).contains(&old_len.abs_diff(*new_len))
+                    } else {
+                        old_len == new_len
+                    };
+                    if !allowed_length
+                        || !old_text.split(' ').take(3).eq(new_text.split(' ').take(3))
+                    {
+                        continue;
+                    }
+                }
                 if *candidates >= limit {
                     return None;
                 }
                 *candidates += 1;
-                let (old_text, old_seam) = &texts[0][i];
-                let (new_text, new_seam) = &texts[1][j];
-                let same_text = old_text == new_text;
-                if same_text && old_seam.is_some() && old_seam == new_seam {
-                    retained_splits.push((i, j));
-                } else if same_text || bounded_edit(old_text, new_text, [*old_seam, *new_seam]) {
+                if same_text || bounded_edit(old_text, new_text, [*old_seam, *new_seam]) {
                     matches[0].insert(i);
                     matches[1].insert(j);
                     count += 1;
@@ -242,6 +289,10 @@ pub fn plan(
             .collect();
         count += competitors.len();
         for (i, j) in competitors {
+            if *candidates >= limit {
+                return None;
+            }
+            *candidates += 1;
             matches[0].insert(i);
             matches[1].insert(j);
         }
@@ -291,7 +342,9 @@ pub fn plan(
         for side in 0..2 {
             joined_rows[side].extend(pair[side].iter().copied());
         }
-        result.confirmed.push(pair);
+        result
+            .confirmed
+            .push((pair, reordered(scope, sources, docs)));
     }
 
     // Same-slot page text can have its own edit. Only use a one-to-one page

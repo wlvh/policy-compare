@@ -8,6 +8,7 @@ struct Pair {
     b: Unit,
     method: &'static str,
     score: Option<f64>,
+    reordered_passage: bool,
 }
 const PAGE_ROW: &str = "same-source-slot-on-witnessed-pages";
 const PAGINATION: &str = "cross-page-text-and-clause-bounds";
@@ -213,6 +214,7 @@ fn bind(
         b: b[j].clone(),
         method,
         score,
+        reordered_passage: false,
     });
 }
 fn emit(
@@ -290,7 +292,16 @@ fn emit(
     } else {
         vec![]
     };
-    diffs.push(json!({"id":id,"kind":kind,"structurePath":a.or(b).unwrap().path,"left":left,"right":right,"oldText":old,"newText":now,"textOps":ops,"hasTextChange":old!=now,"facts":facts,"repeat":null,"defaultVisible":true,"matchEvidence":{"method":method,"score":score,"details":["Engineering correspondence from source text and local context; no business identity or probability is asserted",method]},"reviewReasons":if repaginated {vec!["Same text, different page breaks."]} else if rewrapped {vec!["Same text, different line wrapping."]} else {vec![]},"occurrences":[],"correspondence":if a.is_none() || b.is_none() {"unmatched"} else {"established"}}));
+    let mut review_reasons = vec![];
+    if moved && method == PAGINATION {
+        review_reasons.push("Order changed relative to neighboring clauses.");
+    }
+    if repaginated {
+        review_reasons.push("Same text, different page breaks.");
+    } else if rewrapped {
+        review_reasons.push("Same text, different line wrapping.");
+    }
+    diffs.push(json!({"id":id,"kind":kind,"structurePath":a.or(b).unwrap().path,"left":left,"right":right,"oldText":old,"newText":now,"textOps":ops,"hasTextChange":old!=now,"facts":facts,"repeat":null,"defaultVisible":true,"matchEvidence":{"method":method,"score":score,"details":["Engineering correspondence from source text and local context; no business identity or probability is asserted",method]},"reviewReasons":review_reasons,"occurrences":[],"correspondence":if a.is_none() || b.is_none() {"unmatched"} else {"established"}}));
 }
 fn bind_local_intervals(
     left: &SourceIndex,
@@ -330,13 +341,16 @@ fn bind_local_intervals(
             let j = bb[0];
             if a[i].cells.len() == 1 && b[j].cells.len() == 1 && a[i].m.raw != b[j].m.raw {
                 let first = |unit: &Unit| *unit.m.refs.iter().flatten().next().unwrap();
-                let same_lane = |x: &Unit, xd: &Doc, y: &Unit, yd: &Doc| {
-                    let (x, y) = (first(x).ch(xd), first(y).ch(yd));
-                    (x.origin[0] - y.origin[0]).abs() <= x.size.max(y.size)
+                let same_lane = |left: &Unit, xd: &Doc, right: &Unit, yd: &Doc, edge| {
+                    let (x, y) = (first(left).ch(xd), first(right).ch(yd));
+                    let position = |unit: &Unit, start| match edge {
+                        0 => start,
+                        1 => unit.spans[0][0].midpoint(unit.spans[0][1]),
+                        _ => unit.spans[0][1],
+                    };
+                    (position(left, x.origin[0]) - position(right, y.origin[0])).abs()
+                        <= if edge == 0 { x.size.max(y.size) } else { 1. }
                 };
-                if !same_lane(&a[i], docs[0], &b[j], docs[1]) {
-                    continue;
-                }
                 let has_literal_peer = |unit: &Unit, other: &SourceIndex, used: &Set<usize>| {
                     other.by_text.get(trim(&unit.m.text)).is_some_and(|matches| {
                         matches.iter().any(|k| !used.contains(k) && other.units[*k].m.raw == unit.m.raw)
@@ -345,15 +359,21 @@ fn bind_local_intervals(
                 // When the original wording is still present elsewhere,
                 // interval order alone cannot establish a replacement. Both
                 // bounds must identify the same local record on each side.
-                let bounds_same_lane = w.iter().all(|&(x, y)| {
-                    a.get(x as usize).zip(b.get(y as usize)).is_some_and(|(old, new)| {
-                        old.page() == a[i].page() && new.page() == b[j].page()
-                            && same_lane(old, docs[0], &a[i], docs[0])
-                            && same_lane(new, docs[1], &b[j], docs[1])
+                let bounds_same_lane = (0..3).any(|edge| {
+                    same_lane(&a[i], docs[0], &b[j], docs[1], edge) && w.iter().all(|&(x, y)| {
+                        a.get(x as usize).zip(b.get(y as usize)).is_some_and(|(old, new)| {
+                            old.page() == a[i].page() && new.page() == b[j].page()
+                                && same_lane(old, docs[0], &a[i], docs[0], edge)
+                                && same_lane(new, docs[1], &b[j], docs[1], edge)
+                        })
                     })
                 });
+                let (old, new) = (first(&a[i]).ch(docs[0]), first(&b[j]).ch(docs[1]));
+                let same_slot = a[i].page() == b[j].page()
+                    && same_lane(&a[i], docs[0], &b[j], docs[1], 0)
+                    && (old.origin[1] - new.origin[1]).abs() <= old.size.max(new.size);
                 if !bounds_same_lane
-                    && (has_literal_peer(&a[i], right, ur) || has_literal_peer(&b[j], left, ul))
+                    && (!same_slot || has_literal_peer(&a[i], right, ur) || has_literal_peer(&b[j], left, ul))
                 {
                     continue;
                 }
@@ -682,8 +702,8 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             ul.extend(old.into_iter().flatten());
             ur.extend(new.into_iter().flatten());
         }
-        for [old, new] in plan.confirmed {
-            pairs.push(Pair { a: pagination::passage(&a, &old), b: pagination::passage(&b, &new), method: PAGINATION, score: None });
+        for ([old, new], reordered_passage) in plan.confirmed {
+            pairs.push(Pair { a: pagination::passage(&a, &old), b: pagination::passage(&b, &new), method: PAGINATION, score: None, reordered_passage });
             paginated[0].extend(old.iter().copied());
             paginated[1].extend(new.iter().copied());
             ul.extend(old);
@@ -723,7 +743,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             }
             candidates += 1;
             let method = if old.len() == 1 && new.len() == 1 { "exact-source-text" } else { "exact-text-reflow" };
-            pairs.push(Pair { a: joined(&a[old.clone()]), b: joined(&b[new.clone()]), method, score: None });
+            pairs.push(Pair { a: joined(&a[old.clone()]), b: joined(&b[new.clone()]), method, score: None, reordered_passage: false });
             ul.extend(old);
             ur.extend(new);
         }
@@ -1129,7 +1149,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             pair.score,
             // A bounded passage already has its own before/after source
             // evidence. Its placement in the scroll chain is independent.
-            !scroll_anchor && pair.method != PAGE_ROW && pair.method != PAGINATION,
+            pair.reordered_passage || (!scroll_anchor && pair.method != PAGE_ROW && pair.method != PAGINATION),
             l,
             r,
             budget,

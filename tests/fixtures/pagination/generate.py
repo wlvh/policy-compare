@@ -37,6 +37,7 @@ cases = [
     ("offices-edit-no-colon-signed", 70, "offices-signed", "whole", False),
     ("offices-edit-no-colon-unsigned", 70, "offices-unsigned", "whole", False),
     ("footer-bulletin", 70, "page", "whole", False),
+    ("one-ref-bulletin", 70, "ref", "whole", False),
     ("offices-move-centered", 70, "offices-centered", "whole", False),
     ("offices-edit-centered", 70, "offices-centered", "whole", False),
     ("offices-move-long", 70, "offices-long", "whole", False),
@@ -66,7 +67,7 @@ for name, margin, band, new_break, edit in cases:
             if name == "retained-plus-copy-before" and not old and page == 1:
                 for index, line in enumerate((a, b, c)):
                     pdf.drawString(108, 452 - 15 * index, line)
-            if name == "footer-bulletin" and old and page == 1:
+            if name in ("footer-bulletin", "one-ref-bulletin") and old and page == 1:
                 pdf.drawString(108, 400, "See safety bulletin.")
             start = margin + 15 * (len(lines) - 1) if page == 1 else 730
             for index, line in enumerate(lines):
@@ -111,3 +112,87 @@ for name, margin, band, new_break, edit in cases:
                 pdf.drawString(45, 36, "Form ref: " + ref)
             pdf.showPage()
         pdf.save()
+
+
+A = "The operator must log each inspection and report any observed defects"
+B = "within two working days"
+C = "to the designated supervisor."
+admin = [
+    "General administrative conditions.",
+    "Claims correspondence shall identify the responsible department.",
+    "Annual reports shall list all outstanding administrative reviews.",
+    "The accounting supervisor shall retain each signed approval record.",
+]
+
+for case in ("center-status", "right-amount", "footer-total", "section-swap"):
+    folder = out / case
+    folder.mkdir()
+    for side in ("old", "new"):
+        new = side == "new"
+        pdf = canvas.Canvas(str(folder / (side + ".pdf")), pagesize=(612, 792), invariant=1)
+        def line(text, x, y, size=11, align="left"):
+            pdf.setFont("Helvetica", size)
+            method = {"left": pdf.drawString, "center": pdf.drawCentredString,
+                      "right": pdf.drawRightString}[align]
+            method(x, y, text)
+        if case in ("center-status", "right-amount"):
+            if case == "center-status":
+                x, align = 306, "center"
+                top, value, bottom = "Policy Schedule", ("Approved for issue" if new else "Draft"), "Inspection procedure."
+            else:
+                x, align = 504, "right"
+                top, value, bottom = "Deductible schedule.", ("USD 1,250,000" if new else "Nil"), "Record retention."
+            for y, text in ((734, top), (660, value), (584, bottom)):
+                line(text, x, y, align=align)
+            pdf.showPage()
+        elif case == "footer-total":
+            pages = 3 if new else 2
+            for number in range(1, pages + 1):
+                if number == 1:
+                    line("Inspection procedure.", 108, 610)
+                    if not new:
+                        line("See safety bulletin.", 108, 400)
+                        line(A, 108, 70)
+                elif number == 2:
+                    line("Record retention.", 108, 540)
+                    for i, text in enumerate((A, B, C) if new else (B, C)):
+                        line(text, 108, 730 - 15 * i)
+                else:
+                    line("Appendix.", 108, 650)
+                line(f"Page {number} of {pages}", 108, 18, 9)
+                pdf.showPage()
+        else:
+            for number in (1, 2):
+                if not new and number == 1:
+                    line("Inspection procedure.", 108, 610)
+                    line(A, 108, 70)
+                if not new and number == 2:
+                    line(B, 108, 730)
+                    line(C, 108, 715)
+                    line("Record retention.", 108, 560)
+                if new and number == 2:
+                    line("Inspection procedure.", 108, 704)
+                    for i, text in enumerate((A, B, C)):
+                        line(text, 108, 650 - 15 * i)
+                    line("Record retention.", 108, 482)
+                if number == (1 if new else 2):
+                    ys = (677, 617, 577, 537) if new else (432, 372, 332, 292)
+                    for y, text in zip(ys, admin):
+                        line(text, 108, y)
+                pdf.showPage()
+        pdf.save()
+
+budget_folder = out / "unchanged-list-budget"
+budget_folder.mkdir()
+for revised in (False, True):
+    pdf = canvas.Canvas(str(budget_folder / ("new.pdf" if revised else "old.pdf")),
+                        pagesize=(612, 792), invariant=1)
+    for page in range(16):
+        pdf.setFont("Helvetica", 10)
+        for row in range(24):
+            n = page * 24 + row + 1
+            when = "after" if revised and n in (180, 181) else "before"
+            pdf.drawString(56, 792 - (52 + 30 * row),
+                           f"Record {n:03d} requires inspection {when} dispatch")
+        pdf.showPage()
+    pdf.save()
