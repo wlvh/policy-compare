@@ -641,7 +641,7 @@ function App() {
     // Use the existing text alignment, including across page boundaries.
     // Equal physical page numbers alone do not establish a correspondence.
     const ordered = result.alignment.flatMap(a => {
-      if ((side ? a.rightPage : a.leftPage) !== pageIndex) return [];
+      if (a.scroll === false || (side ? a.rightPage : a.leftPage) !== pageIndex) return [];
       const offset = to.pointOffset(side ? a.leftPage : a.rightPage, side ? a.leftY : a.rightY);
       return offset === null ? [] : [[side ? a.rightY : a.leftY, offset]];
     })

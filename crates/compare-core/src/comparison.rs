@@ -295,6 +295,7 @@ fn emit(
 fn bind_local_intervals(
     left: &SourceIndex,
     right: &SourceIndex,
+    docs: [&Doc; 2],
     pairs: &mut Vec<Pair>,
     ul: &mut Set<usize>,
     ur: &mut Set<usize>,
@@ -327,6 +328,36 @@ fn bind_local_intervals(
         if aa.len() == 1 && bb.len() == 1 && left.permits_table_pair(aa[0], right, bb[0]) {
             let i = aa[0];
             let j = bb[0];
+            if a[i].cells.len() == 1 && b[j].cells.len() == 1 && a[i].m.raw != b[j].m.raw {
+                let first = |unit: &Unit| *unit.m.refs.iter().flatten().next().unwrap();
+                let same_lane = |x: &Unit, xd: &Doc, y: &Unit, yd: &Doc| {
+                    let (x, y) = (first(x).ch(xd), first(y).ch(yd));
+                    (x.origin[0] - y.origin[0]).abs() <= x.size.max(y.size)
+                };
+                if !same_lane(&a[i], docs[0], &b[j], docs[1]) {
+                    continue;
+                }
+                let has_literal_peer = |unit: &Unit, other: &SourceIndex, used: &Set<usize>| {
+                    other.by_text.get(trim(&unit.m.text)).is_some_and(|matches| {
+                        matches.iter().any(|k| !used.contains(k) && other.units[*k].m.raw == unit.m.raw)
+                    })
+                };
+                // When the original wording is still present elsewhere,
+                // interval order alone cannot establish a replacement. Both
+                // bounds must identify the same local record on each side.
+                let bounds_same_lane = w.iter().all(|&(x, y)| {
+                    a.get(x as usize).zip(b.get(y as usize)).is_some_and(|(old, new)| {
+                        old.page() == a[i].page() && new.page() == b[j].page()
+                            && same_lane(old, docs[0], &a[i], docs[0])
+                            && same_lane(new, docs[1], &b[j], docs[1])
+                    })
+                });
+                if !bounds_same_lane
+                    && (has_literal_peer(&a[i], right, ur) || has_literal_peer(&b[j], left, ul))
+                {
+                    continue;
+                }
+            }
             let repeated = left.count(&a[i].m.text) > 1
                 || right.count(&b[j].m.text) > 1;
             // Repeated page lines can use explicit adjacent anchors on each page;
@@ -825,7 +856,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     // Unique remaining units between stable source anchors support arbitrary
     // local replacements, including words with no shared tokens. Repeated
     // source rows do not gain an invented identity from their order.
-    bind_local_intervals(&left, &right, &mut pairs, &mut ul, &mut ur, None);
+    bind_local_intervals(&left, &right, [l, r], &mut pairs, &mut ul, &mut ur, None);
     let mut scored = vec![];
     let mut scored_by_left = vec![Vec::new(); a.len()];
     let mut scored_by_right = vec![Vec::new(); b.len()];
@@ -956,7 +987,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         }
     }
     let regions = exhausted.then(|| completed_regions(&pairs, &scored, &open_left, &open_right, has_unscored));
-    bind_local_intervals(&left, &right, &mut pairs, &mut ul, &mut ur, regions.as_ref());
+    bind_local_intervals(&left, &right, [l, r], &mut pairs, &mut ul, &mut ur, regions.as_ref());
 
     // In an unfinished interval, still show both sides of fully scored
     // ambiguity. A lone row there may still gain a local counterpart.
@@ -1012,17 +1043,22 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     .collect();
     let mut alignment = vec![];
     for (i, pair) in pairs.iter().enumerate() {
+        let scroll_anchor = stable.contains(&i);
+        let adopted_passage = pair.method == PAGINATION && pair.a.m.raw == pair.b.m.raw;
         let row_moved = !stable.contains(&i)
             || (pair.a.order != pair.b.order
                 && left.contexts[pair.a.order] != right.contexts[pair.b.order]);
-        if stable.contains(&i) {
+        if scroll_anchor || adopted_passage {
             let aa = pair.a.m.refs.iter().flatten().next().unwrap();
             let bb = pair.b.m.refs.iter().flatten().next().unwrap();
             let mut anchor = json!({"leftPage":aa.p,"leftY":aa.ch(l).origin[1],"rightPage":bb.p,"rightY":bb.ch(r).origin[1]});
             // Record the adopted passage at final comparison emission. A
             // scroll anchor alone only identifies its first glyph on each side.
-            if pair.method == PAGINATION && pair.a.m.raw == pair.b.m.raw {
+            if adopted_passage {
                 anchor["passage"] = json!({"left":pair.a.loc(l, "left"),"right":pair.b.loc(r, "right")});
+            }
+            if !scroll_anchor {
+                anchor["scroll"] = json!(false);
             }
             alignment.push(anchor);
         }
@@ -1091,7 +1127,9 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             Some(&pair.b),
             pair.method,
             pair.score,
-            !stable.contains(&i) && pair.method != PAGE_ROW,
+            // A bounded passage already has its own before/after source
+            // evidence. Its placement in the scroll chain is independent.
+            !scroll_anchor && pair.method != PAGE_ROW && pair.method != PAGINATION,
             l,
             r,
             budget,

@@ -279,6 +279,7 @@ export const ResultSchemaV2 = ResultSchema.extend({
   alignment: z.array(ResultSchema.shape.alignment.element.extend({
     // Final adopted sources for a cross-page passage with unchanged wording.
     passage: z.object({ left: z.array(LocationSchema), right: z.array(LocationSchema) }).optional(),
+    scroll: z.literal(false).optional(),
   })),
 });
 export type Fact = z.infer<typeof FactSchema>;

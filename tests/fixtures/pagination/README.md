@@ -1,6 +1,6 @@
 # Issue #36 pagination replay
 
-`generate.py` retains the eight pairs from [Issue #36](https://github.com/wlvh/policy-compare/issues/36) and adds seventeen acceptance pairs plus a separate diagnostic pair. The PR #39 follow-ups have separately recorded [authored expectations](expectations.md). The generator defines the source text and printer coordinates. In `replay.ts`, the expectations name the intended edit, the source PDF page (one-based), and the line baseline in top-left PDF points. The checker compares those expectations with the exported text and sources and with the SVG highlights in the actual review workspace.
+`generate.py` retains the eight pairs from [Issue #36](https://github.com/wlvh/policy-compare/issues/36) and adds twenty-two acceptance pairs plus a separate diagnostic pair. The PR #39 follow-ups have separately recorded [authored expectations](expectations.md). The generator defines the source text and printer coordinates. In `replay.ts`, the expectations name the intended edit, the source PDF page (one-based), and the line baseline in top-left PDF points. The checker compares those expectations with the exported text and sources and with the SVG highlights in the actual review workspace.
 
 | Control | Authored text and location |
 | --- | --- |
@@ -31,7 +31,7 @@ pnpm test:pdf
 POLICY_BROWSER_CHANNEL=bundled POLICY_REPORT_DIR="$run_dir/browser-suite" pnpm test:browser:mupdf
 ```
 
-The replay covers 39 comparisons, including the previous 35 and four signed no-colon amount comparisons. It saves the browser downloads, screenshots of reviewed edit items, and `summary.json` outside the repository. For an unchanged passage with zero cards, the checker requires both complete sources in the accepted `alignment[].passage` of the exported result. It resolves those exact text and coordinate ranges against matching MuPDF extraction snapshots. It checks the SHA-256 of the browser's WASM response against the served build manifest. For the combined candidate, run from a committed checkout so the manifest records the intended source revision.
+The replay covers 49 comparisons, including the previous 39 and ten footer, centered page-number, and long-title comparisons. The centered combinations report the authored amount expectation and measured result separately from the page-number outcome. A previously reproduced missing-amount failure remains a failed amount assessment in the summary. It saves the browser downloads, screenshots of reviewed edit items, and `summary.json` outside the repository. For an unchanged passage with zero cards, the checker requires both complete sources in the accepted `alignment[].passage` of the exported result. It resolves those exact text and coordinate ranges against matching MuPDF extraction snapshots. It checks the SHA-256 of the browser's WASM response against the served build manifest. For the combined candidate, run from a committed checkout so the manifest records the intended source revision.
 
 To reproduce the baseline on `c4a2dbd`, serve `STATIC_ROOT=prebuilt/mupdf` on port 8181. Run the same replay with the URL ending in `:8181/`, an output directory such as `"$run_dir/baseline"`, and `baseline` as the final argument. Baseline mode records check failures and keeps all exports.
 
@@ -42,3 +42,5 @@ To reproduce the two latest blockers, use a build of `6023d07` under the same pr
 For the signed no-colon comparison alone, set `POLICY_REPLAY_FILTER='no-colon-signed$'`. Run it against this checkout's candidate and separately against the package in `prebuilt/mupdf` from `c4a2dbd` (source `221d4b1`) and a development build of `a94f8d7`. Pass `baseline` as the last argument for the historical versions, whose other comparison output may differ. Compare the amount edits and source locations in the downloaded JSON.
 
 To measure the unsigned known gap separately, set `POLICY_REPLAY_KNOWN_GAP=1` and pass `baseline` as the last argument. This runs only the unsigned true-change fixture and its reverse and exports the actual results even when the authored amount edits are missing.
+
+Set `POLICY_REPLAY_FILTER='bulletin|centered|-long$'` for the ten footer and movement replays. To reproduce the regressions, run the same inputs against the development build of `8046ef6` and the package included with `c4a2dbd` separately, passing `baseline` as the last argument. Inspect the downloaded exports for historical results, which may also differ on the original cross-page layout.

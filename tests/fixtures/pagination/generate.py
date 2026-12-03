@@ -36,6 +36,11 @@ cases = [
     ("offices-move-no-colon-signed", 70, "offices-signed", "whole", False),
     ("offices-edit-no-colon-signed", 70, "offices-signed", "whole", False),
     ("offices-edit-no-colon-unsigned", 70, "offices-unsigned", "whole", False),
+    ("footer-bulletin", 70, "page", "whole", False),
+    ("offices-move-centered", 70, "offices-centered", "whole", False),
+    ("offices-edit-centered", 70, "offices-centered", "whole", False),
+    ("offices-move-long", 70, "offices-long", "whole", False),
+    ("offices-edit-long", 70, "offices-long", "whole", False),
 ]
 
 for name, margin, band, new_break, edit in cases:
@@ -61,6 +66,8 @@ for name, margin, band, new_break, edit in cases:
             if name == "retained-plus-copy-before" and not old and page == 1:
                 for index, line in enumerate((a, b, c)):
                     pdf.drawString(108, 452 - 15 * index, line)
+            if name == "footer-bulletin" and old and page == 1:
+                pdf.drawString(108, 400, "See safety bulletin.")
             start = margin + 15 * (len(lines) - 1) if page == 1 else 730
             for index, line in enumerate(lines):
                 pdf.drawString(108, start - 15 * index, line)
@@ -79,13 +86,17 @@ for name, margin, band, new_break, edit in cases:
                 amount = ((100 if north else 200) if old or name.startswith("offices-move")
                           else (200 if north else 100))
                 office = "North office" if north else "South office"
+                if band == "offices-long" and not north:
+                    office = "South Regional Office for Aviation Operations, Maintenance Oversight and Commercial Insurance Administration"
                 pdf.drawString(45, 63 if band == "offices-gap40" else 48,
                                office + (":" if band == "offices-colon" else ""))
-                if band in ("offices-signed", "offices-unsigned"):
+                if band == "offices-centered":
+                    pdf.drawCentredString(306, 38, f"Page {page}")
+                if band in ("offices-signed", "offices-unsigned", "offices-centered", "offices-long"):
                     pdf.drawString(45, 23, f"Limit USD {amount}")
                 else:
                     pdf.drawString(45, 23, f"Limit: USD {amount}")
-                if band == "offices-signed":
+                if band in ("offices-signed", "offices-centered", "offices-long"):
                     pdf.drawString(45, 5, f"Approved by {office}.")
             if band in ("3", "4"):
                 pdf.setFont("Helvetica", 8)

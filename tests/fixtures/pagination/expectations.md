@@ -17,3 +17,12 @@ Pages are one-based. PDF points are measured from the top left. These expectatio
 | `sentence-end` | Old p. 2 y=77 ends in supervisor. and new p. 2 y=92 ends in manager. The rest of the sentence remains identical. Both edited words have original locations on the corresponding pages. |
 
 A layout-only result can be demonstrated by the item and its sources, or by the final comparison's accepted passage correspondence and its source coordinates when there is no item. Search results only verify individual locations.
+
+## Footer and movement controls
+
+| Pair | Authored result and sources |
+| --- | --- |
+| `footer-bulletin`, both directions | Old p. 1 adds `See safety bulletin.` at x=108, y=392 (ReportLab y=400). It is the only true deletion going forward and a p. 1 insertion in reverse. Both copies of each `Page 1` and `Page 2` are unchanged at x=291.74, y=774. |
+| `offices-move-centered`, both directions | Reuses the signed, unchanged office amounts. The added printed page numbers start at x=291.74, y=754; each physical page has the same number on both sides. There are zero edits to amounts and zero edits to printed page numbers. |
+| `offices-edit-centered`, both directions | Reuses the two signed office amount edits (North old p. 1 100 to new p. 2 200; South old p. 2 200 to new p. 1 100). Printed page numbers are unchanged at x=291.74, y=754. The historical combination misses the two amount edits. The replay preserves the authored count of two and reports an independently measured missing-amount failure if the page-number and other checks pass. |
+| `offices-move-long` and `offices-edit-long`, both directions | The title `South Regional Office for Aviation Operations, Maintenance Oversight and Commercial Insurance Administration` and its matching signature replace the short South title/signature in both input files. Amount expectations remain zero or two respectively, with the same office attribution as the signed controls. The body and its surrounding clauses are unchanged. The adopted correspondence retains old p. 1 y=722 and p. 2 y=62/77 against revised p. 2 y=62/77/92 (reversed when files swap), without a body-move classification. |
