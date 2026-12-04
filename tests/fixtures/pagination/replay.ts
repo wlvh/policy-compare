@@ -45,6 +45,7 @@ type TestCase = {
   horizontalAlignment?: { edge: "center" | "right"; x: number };
   headingOrder?: { headings: [HeadingSource, HeadingSource]; conflict: boolean; crossedWords?: [Source, Source] };
   retainedRows?: [Source, Source][];
+  reflowedFooters?: [readonly Source[], readonly Source[]][];
   diagnostic?: boolean;
 };
 type AmountAssessment = { expected: number; actual: number; status: 'PASS' | 'KNOWN_FAIL' };
@@ -59,6 +60,7 @@ const reversed = (pair: TestCase): TestCase => ({
     crossedWords: pair.headingOrder.crossedWords && [pair.headingOrder.crossedWords[1], pair.headingOrder.crossedWords[0]],
   },
   retainedRows: pair.retainedRows?.map(([left, right]) => [right, left]),
+  reflowedFooters: pair.reflowedFooters?.map(([left, right]) => [right, left]),
   offices: pair.offices?.map(({left, right}) => ({left: right, right: left})),
   fixedEdits: pair.fixedEdits?.map(({left, right, deleted, inserted}) =>
     ({left: right, right: left, deleted: inserted, inserted: deleted})),
@@ -371,6 +373,22 @@ const wrappedHeadingDiagnostic: TestCase = {
     conflict: true,
   },
 };
+const firstOnlyFooter: TestCase = {
+  id: 'first-only', lookup: ['North inspection.', 1], requirePassageEvidence: true,
+  oldBody: [[firstFragment, 1, 635], [lastFragment, 2, 105]],
+  newBody: [[`${firstFragment} ${lastFragment}`, 2, 105]],
+  reflowedFooters: [
+    [[['Page 1', 1, 770], ['of 2', 1, 800]], [['Page 1 of 2', 1, 770]]],
+    [[['Page 2', 2, 770], ['of 2', 2, 800]], [['Page 2', 2, 770], ['of 2', 2, 800]]],
+  ],
+};
+const bothPagesFooterDiagnostic: TestCase = {
+  ...firstOnlyFooter, id: 'both-pages',
+  reflowedFooters: [
+    [[['Page 1', 1, 770], ['of 2', 1, 800]], [['Page 1 of 2', 1, 770]]],
+    [[['Page 2', 2, 770], ['of 2', 2, 800]], [['Page 2 of 2', 2, 770]]],
+  ],
+};
 const cases: TestCase[] = [
   near, footer, reversed(footer),
   { ...near, id: 'one-wide', oldBody: body('old', 130) },
@@ -408,6 +426,7 @@ const cases: TestCase[] = [
   ...roleFollowups.flatMap(sample => [sample, reversed(sample)]),
   ...fontAndCopyFollowups.flatMap(sample => [sample, reversed(sample)]),
   ...wrappedHeadingFollowups.flatMap(sample => [sample, reversed(sample)]),
+  firstOnlyFooter, reversed(firstOnlyFooter),
 ];
 
 async function extractSources(paths: string[], sample: TestCase) {
@@ -549,6 +568,38 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
       }
     }
   }
+  if (sample.reflowedFooters) {
+    assert.deepEqual(result.unresolved, [], 'Reflowed running footer must not trigger a body order conflict');
+    await page.getByRole('checkbox', {name: 'Synchronized scrolling'}).uncheck();
+    for (const [pageIdx, [leftSources, rightSources]] of sample.reflowedFooters.entries()) {
+      if (leftSources.length === rightSources.length) continue;
+      const joinedFooter = `Page ${pageIdx + 1} of 2`;
+      const footerPair = result.differences.find(d => !d.hasTextChange &&
+        d.oldText === joinedFooter && d.newText === joinedFooter);
+      assert.ok(footerPair, `Missing Page ${pageIdx + 1} reflowed footer correspondence`);
+      leftSources.forEach((src, i) => assertSource(footerPair.left[i], src));
+      rightSources.forEach((src, i) => assertSource(footerPair.right[i], src));
+      const footerCard = page.locator(`[data-change-id="${footerPair.id}"]`);
+      await footerCard.getByRole('button', {name: 'View both sources', exact: true}).click();
+      for (const [i, side] of [[0, 'left'], [1, 'right']] as const) {
+        const loc = footerPair[side][0];
+        const polygon = page.locator('.document').nth(i)
+          .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first();
+        await expect(polygon).toBeInViewport();
+      }
+    }
+    await page.getByLabel('Search source text').fill('Page 2');
+    await page.getByRole('button', {name: 'Search', exact: true}).click();
+    for (const [i, label] of [[0, 'Baseline'], [1, 'Revised']] as const) {
+      await page.getByRole('button', {name: `${label} P2 · Page 2`, exact: true}).click();
+      const glyph = page.locator('.document').nth(i).locator('[data-ready-page="1"] polygon').first();
+      await expect(glyph).toBeInViewport();
+      const points = (await glyph.getAttribute('points'))!.split(/[ ,]+/).map(Number);
+      assert.equal(points[0], 40);
+      assert.ok(Math.min(points[1], points[3], points[5], points[7]) < 770 &&
+        Math.max(points[1], points[3], points[5], points[7]) > 770);
+    }
+  }
   for (const [old, revised] of sample.retainedRows ?? []) {
     for (const [index, [text, pageNumber, y]] of [old, revised].entries()) {
       const pdfPage = docs[index].pages[pageNumber - 1];
@@ -680,6 +731,12 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
         const [q] = loc.quads;
         await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
       }
+      await returnToItem(page, item);
+    }
+    if (sample.reflowedFooters && sample.lookup) {
+      await page.getByLabel('Search source text').fill(sample.lookup[0]);
+      await page.getByRole('button', {name: 'Search', exact: true}).click();
+      await page.getByRole('button', {name: `Baseline P${sample.lookup[1]} · ${sample.lookup[0]}`, exact: true}).click();
       await returnToItem(page, item);
     }
     if (sample.requirePassageEvidence || sample.pageNumbers) {
@@ -1020,7 +1077,8 @@ const replayCases = process.env.POLICY_REPLAY_KNOWN_GAP === '1'
   : process.env.POLICY_REPLAY_COVER_DIAGNOSTIC === '1' ? coverDiagnostics.flatMap(s => [s, reversed(s)])
   : process.env.POLICY_REPLAY_ROLE_DIAGNOSTIC === '1' ? roleDiagnostics.flatMap(s => [s, reversed(s)])
   : process.env.POLICY_REPLAY_ISOLATION_DIAGNOSTIC === '1' ? isolationDiagnostics.flatMap(s => [s, reversed(s)])
-  : process.env.POLICY_REPLAY_WRAP_DIAGNOSTIC === '1' ? [wrappedHeadingDiagnostic, reversed(wrappedHeadingDiagnostic)] : cases;
+  : process.env.POLICY_REPLAY_WRAP_DIAGNOSTIC === '1' ? [wrappedHeadingDiagnostic, reversed(wrappedHeadingDiagnostic)]
+  : process.env.POLICY_REPLAY_FOOTER_UNWRAP_DIAGNOSTIC === '1' ? [bothPagesFooterDiagnostic, reversed(bothPagesFooterDiagnostic)] : cases;
 const selectedCases = replayCases.filter(sample => filter.test(sample.id));
 assert.ok(selectedCases.length, 'POLICY_REPLAY_FILTER did not select any cases');
 let browser: Browser | undefined;

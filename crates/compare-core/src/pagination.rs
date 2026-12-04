@@ -189,16 +189,24 @@ fn bounded_edit(old: &str, new: &str, seams: [Option<usize>; 2]) -> bool {
     }
 }
 
+struct RunningMatter {
+    spans: Set<[usize; 2]>,
+    units: Set<usize>,
+    edge_units: Set<usize>,
+}
+
 // Identify running matter only for order checks. Keep the source rows and
 // their text comparisons. A recurring outer slot is backed by the same text
-// on an adjacent page, or by a page counter with a consistent offset.
-fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> Set<usize> {
-    #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-    enum Wording<'a> {
-        Literal(&'a str),
-        Counter(i128, &'a str, &'a str),
+// on an adjacent page, or by a page counter with a consistent offset, across
+// either a single row or a same-page reflowed edge stack.
+fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> RunningMatter {
+    #[derive(Clone, PartialEq, Eq, Hash)]
+    enum Wording {
+        Literal(String),
+        Counter(i128, String, String),
     }
-    let mut slots = Map::new();
+    let mut edge_units = Set::new();
+    let mut slots: Map<(usize, [u64; 2], Wording), Vec<[usize; 2]>> = Map::new();
     for p in 0..doc.pages.len() {
         crate::checkpoint();
         let rows = page_range(source.units, p);
@@ -211,47 +219,82 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> S
             let y = ch.origin[1];
             y.min(doc.pages[p].height - y) <= 8. * ch.size
         };
-        for i in rows.clone() {
-            let unit = &source.units[i];
-            if !prose(unit, doc) {
-                continue;
-            }
-            let connected_edge = near_edge(i)
-                || (rows.start..i).rev().take_while(|&k| boundaries[k]).any(near_edge)
-                || (i..rows.end.saturating_sub(1))
-                    .take_while(|&k| boundaries[k])
-                    .any(|k| near_edge(k + 1));
-            if !connected_edge {
-                continue;
-            }
-            let ch = unit.m.refs.iter().flatten().next().unwrap().ch(doc);
-            let origin = ch.origin.map(f64::to_bits);
-            let raw = &unit.m.raw;
-            slots.insert((p, origin, Wording::Literal(raw)), i);
-            let mut offset = 0;
-            for part in raw.split_inclusive(|c: char| !c.is_ascii_digit()) {
-                let start = offset;
-                offset += part.len();
-                let digits = part.trim_end_matches(|c: char| !c.is_ascii_digit());
-                let Ok(number) = digits.parse::<usize>() else { continue };
-                let suffix = &raw[start + digits.len()..];
-                // A terminal counter, or a counter followed by a total, can
-                // be running matter. A numbered title followed by prose
-                // retains its own reading-order evidence at the same slot.
-                if !suffix.chars().any(char::is_alphabetic)
-                    || suffix.trim_end().ends_with(|c: char| c.is_ascii_digit())
-                {
-                    let count = Wording::Counter(number as i128 - p as i128, &raw[..start], suffix);
-                    slots.insert((p, origin, count), i);
+        let page_edge: Set<usize> = rows
+            .clone()
+            .filter(|&i| {
+                prose(&source.units[i], doc)
+                    && (near_edge(i)
+                        || (rows.start..i).rev().take_while(|&k| boundaries[k]).any(near_edge)
+                        || (i..rows.end.saturating_sub(1))
+                            .take_while(|&k| boundaries[k])
+                            .any(|k| near_edge(k + 1)))
+            })
+            .collect();
+        edge_units.extend(page_edge.iter().copied());
+        for i in rows.clone().filter(|i| page_edge.contains(i)) {
+            let origin = source.units[i]
+                .m
+                .refs
+                .iter()
+                .flatten()
+                .next()
+                .unwrap()
+                .ch(doc)
+                .origin
+                .map(f64::to_bits);
+            for end in i..(i + MAX_REFLOW).min(rows.end) {
+                if end > i && (!boundaries[end - 1] || !page_edge.contains(&end)) {
+                    break;
+                }
+                let raw = if end == i {
+                    source.units[i].m.raw.clone()
+                } else {
+                    joined(&source.units[i..=end]).m.raw
+                };
+                let span = [i, end + 1];
+                slots
+                    .entry((p, origin, Wording::Literal(raw.clone())))
+                    .or_default()
+                    .push(span);
+                let mut offset = 0;
+                for part in raw.split_inclusive(|c: char| !c.is_ascii_digit()) {
+                    let start = offset;
+                    offset += part.len();
+                    let digits = part.trim_end_matches(|c: char| !c.is_ascii_digit());
+                    let Ok(number) = digits.parse::<usize>() else { continue };
+                    let suffix = &raw[start + digits.len()..];
+                    // A terminal counter, or a counter followed by a total, can
+                    // be running matter. A numbered title followed by prose
+                    // retains its own reading-order evidence at the same slot.
+                    if !suffix.chars().any(char::is_alphabetic)
+                        || suffix.trim_end().ends_with(|c: char| c.is_ascii_digit())
+                    {
+                        let count = Wording::Counter(
+                            number as i128 - p as i128,
+                            raw[..start].to_owned(),
+                            suffix.to_owned(),
+                        );
+                        slots.entry((p, origin, count)).or_default().push(span);
+                    }
                 }
             }
         }
     }
-    slots.iter().filter_map(|(&(page, origin, wording), &i)| {
-        let adjacent = page.checked_sub(1).is_some_and(|p| slots.contains_key(&(p, origin, wording)))
-            || slots.contains_key(&(page + 1, origin, wording));
-        adjacent.then_some(i)
-    }).collect()
+    let mut spans = Set::new();
+    let mut units = Set::new();
+    for ((page, origin, wording), ranges) in &slots {
+        let adjacent = page
+            .checked_sub(1)
+            .is_some_and(|p| slots.contains_key(&(p, *origin, wording.clone())))
+            || slots.contains_key(&(page + 1, *origin, wording.clone()));
+        if adjacent {
+            for &range in ranges {
+                spans.insert(range);
+                units.extend(range[0]..range[1]);
+            }
+        }
+    }
+    RunningMatter { spans, units, edge_units }
 }
 
 pub struct WordSpan {
@@ -315,24 +358,27 @@ impl SourceOrder {
         let slot_origin = |unit: &Unit, doc: &Doc| {
             unit.m.refs.iter().flatten().next().unwrap().ch(doc).origin.map(f64::to_bits)
         };
+        let is_running = |s: usize, r: [usize; 2]| running[s].spans.contains(&r);
+        let in_edge = |s: usize, r: [usize; 2]| {
+            (r[0]..r[1]).all(|i| running[s].edge_units.contains(&i))
+        };
         let mut old: Vec<_> = rows.filter(|&[r0, r1]| {
             let a = &sources[0].units[r0[0]];
             let b = &sources[1].units[r1[0]];
             let same_page = a.page() == sources[0].units[r0[1] - 1].page()
                 && b.page() == sources[1].units[r1[1] - 1].page()
                 && a.page() == b.page();
-            let both_running = (r0[0]..r0[1]).all(|i| running[0].contains(&i))
-                && (r1[0]..r1[1]).all(|j| running[1].contains(&j));
-            let same_running_slot = r0[1] - r0[0] == 1
-                && r1[1] - r1[0] == 1
-                && slot_origin(a, docs[0]) == slot_origin(b, docs[1])
-                && (running[0].contains(&r0[0]) || running[1].contains(&r1[0]));
+            let both_running = is_running(0, r0) && is_running(1, r1);
+            let same_running_slot = slot_origin(a, docs[0]) == slot_origin(b, docs[1])
+                && ((is_running(0, r0) && in_edge(1, r1))
+                    || (is_running(1, r1) && in_edge(0, r0)));
             !(same_page && (both_running || same_running_slot))
         }).collect();
         old.sort_unstable();
         let mut revised = old.clone();
         revised.sort_unstable_by_key(|row| [row[1], row[0]]);
-        Self { by_side: [old, revised], one_sided_edits, running }
+        let running_units = running.map(|r| r.units);
+        Self { by_side: [old, revised], one_sided_edits, running: running_units }
     }
 
     pub fn conflicts(

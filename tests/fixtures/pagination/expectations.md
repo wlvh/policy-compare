@@ -132,3 +132,11 @@ Five isolation controls (`font-pure`, `font-note`, `footer-above`, `copy-none`, 
 | `wrap-pure` | Uses the same revised PDF as `wrap-cross`. Old p. 1 has `Workers must report observed faults` at y=635, and old p. 2 has `to their supervisor.` at y=105 followed by `South` (y=220) and `inspection.` (y=250). Zero text edits and zero order conflicts; retain both the adopted cross-page passage and the reflowed heading correspondence. |
 
 The 15-point control `tight-cross` (`South` at y=710 and `inspection.` at y=725 on old p. 1) runs separately in both directions under `POLICY_REPLAY_WRAP_DIAGNOSTIC=1`.
+
+## Reflowed page-counter footers
+
+| Pair | Authored result and sources |
+| --- | --- |
+| `first-only` | Two 612×850 pages in 10-point type at x=40. Old p. 1 has `Workers must report observed faults` at y=635 and old p. 2 has `to their supervisor.` at y=105; revised p. 2 has the full sentence at y=105. Old p. 1 and p. 2 print `Page 1` / `Page 2` at y=770 followed by `of 2` at y=800; revised p. 1 prints single-line `Page 1 of 2` at y=770 while revised p. 2 retains two-line `Page 2` (y=770) and `of 2` (y=800). Zero text edits and zero order conflicts; retain the complete adopted body correspondence and keep both pages' footer locations inspectable. |
+
+The control `both-pages` (where both revised pages unwrap their footers to single-line `Page 1 of 2` and `Page 2 of 2` at y=770) runs separately in both directions under `POLICY_REPLAY_FOOTER_UNWRAP_DIAGNOSTIC=1`.

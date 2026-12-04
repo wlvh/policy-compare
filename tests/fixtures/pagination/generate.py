@@ -720,3 +720,33 @@ for name, old_pages in wrapped_old.items():
                 pdf.drawString(40, 850 - y, text)
             pdf.showPage()
         pdf.save()
+
+
+def write_footer_control(path: Path, key: str) -> None:
+    doc = canvas.Canvas(str(path), pagesize=(612, 850), invariant=1)
+    for page in (1, 2):
+        def line(y: int, text: str) -> None:
+            doc.setFont("Helvetica", 10)
+            doc.drawString(40, 850 - y, text)
+
+        if page == 1:
+            line(180, "North inspection.")
+            if key == "old":
+                line(635, first)
+        else:
+            line(105, last if key == "old" else first + " " + last)
+            line(410, "Retain inspection records.")
+        if key == "old" or (key == "first-only" and page == 2):
+            line(770, f"Page {page}")
+            line(800, "of 2")
+        else:
+            line(770, f"Page {page} of 2")
+        doc.showPage()
+    doc.save()
+
+
+for name in ("first-only", "both-pages"):
+    folder = out / name
+    folder.mkdir()
+    write_footer_control(folder / "old.pdf", "old")
+    write_footer_control(folder / "new.pdf", name)

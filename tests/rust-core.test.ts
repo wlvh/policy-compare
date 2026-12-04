@@ -447,3 +447,55 @@ it('uses the full source range of an established reflowed heading when checking 
   expect(pure.differences.every(d => !d.hasTextChange)).toBe(true);
   expect(pure.alignment.some(entry => entry.passage)).toBe(true);
 });
+
+it('treats a reflowed page counter as running matter without exempting wrapped numbered headings', () => {
+  const first = 'Workers must report observed faults';
+  const last = 'to their supervisor.';
+  const oldDoc = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: first, y: 635},
+    {text: 'Page 1', y: 770},
+    {text: 'of 2', y: 800},
+    {text: last, y: 105, page: 1},
+    {text: 'Retain inspection records.', y: 410, page: 1},
+    {text: 'Page 2', y: 770, page: 1},
+    {text: 'of 2', y: 800, page: 1},
+  ]);
+  const firstOnly = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: 'Page 1 of 2', y: 770},
+    {text: `${first} ${last}`, y: 105, page: 1},
+    {text: 'Retain inspection records.', y: 410, page: 1},
+    {text: 'Page 2', y: 770, page: 1},
+    {text: 'of 2', y: 800, page: 1},
+  ]);
+  for (const [left, right] of [[oldDoc, firstOnly], [firstOnly, oldDoc]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('complete_for_scope');
+    expect(res.unresolved).toEqual([]);
+    expect(res.differences.every(d => !d.hasTextChange)).toBe(true);
+    expect(res.alignment.some(entry => entry.passage)).toBe(true);
+  }
+
+  const numberedOld = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: first, y: 635},
+    {text: 'Section 1.', y: 770},
+    {text: 'Coverage.', y: 800},
+    {text: last, y: 105, page: 1},
+    {text: 'Retain inspection records.', y: 410, page: 1},
+    {text: 'Section 2.', y: 770, page: 1},
+    {text: 'Coverage.', y: 800, page: 1},
+  ]);
+  const numberedNew = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: `${first} ${last}`, y: 635},
+    {text: 'Section 1. Coverage.', y: 770},
+    {text: 'Retain inspection records.', y: 410, page: 1},
+    {text: 'Section 2.', y: 770, page: 1},
+    {text: 'Coverage.', y: 800, page: 1},
+  ]);
+  const numbered = compare(numberedOld, numberedNew);
+  expect(numbered.status).toBe('partial');
+  expect(numbered.unresolved[0]?.message).toContain('“Section 1. Coverage.”');
+});
