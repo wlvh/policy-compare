@@ -611,3 +611,72 @@ it('reports order inversion across a bounded passage for a single long paragraph
     expect(res.unresolved[0]?.message).toContain('“South inspection.”');
   }
 });
+
+it('recognizes capitalized multi-row running footers without exempting mid-page body clauses', () => {
+  const a = 'The operator must log each inspection and report any observed defects';
+  const b = 'within two working days';
+  const c = 'to the designated supervisor.';
+  const makeFooterDoc = (old: boolean, capitalRows: readonly number[]) => {
+    const rows: Parameters<typeof textDoc>[0] = [];
+    for (const [page, lines] of (old ? [[0, [a]], [1, [b, c]]] : [[0, []], [1, [a, b, c]]]) as [number, string[]][]) {
+      rows.push({text: page === 0 ? 'Inspection procedure.' : 'Record retention.', x: 108, y: page === 0 ? 182 : 252, size: 11, page});
+      const start = page === 0 ? 780 - 15 * Math.max(0, lines.length - 1) : 62;
+      lines.forEach((line, i) => rows.push({text: line, x: 108, y: start + 15 * i, size: 11, page}));
+      for (let i = 0; i < 3; i++) {
+        const label = capitalRows.includes(i + 1) ? 'Archive' : 'archive';
+        rows.push({text: `Page ${page + 1} ${label} marker ${i + 1}`, x: 45, y: 784 + 18 * i, size: 8, page});
+      }
+    }
+    return textDoc(rows);
+  };
+  for (const caps of [[1], [1, 2, 3]] as const) {
+    const oldFooter = makeFooterDoc(true, caps);
+    const newFooter = makeFooterDoc(false, caps);
+    for (const [left, right] of [[oldFooter, newFooter], [newFooter, oldFooter]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.alignment.some(entry => entry.passage)).toBe(true);
+    }
+  }
+  const editedFooter = compare(makeFooterDoc(true, []), makeFooterDoc(false, [1]));
+  expect(editedFooter.status).toBe('complete_for_scope');
+  expect(editedFooter.unresolved).toEqual([]);
+  expect(editedFooter.differences.filter(d => d.hasTextChange).map(d => [d.oldText, d.newText])).toEqual([
+    ['Page 1 archive marker 1', 'Page 1 Archive marker 1'],
+    ['Page 2 archive marker 1', 'Page 2 Archive marker 1'],
+  ]);
+
+  const first = 'Workers must report observed faults';
+  const last = 'to their supervisor.';
+  const lead = [
+    ['Inspection schedule.', 'The insurer reviews the policy annually.', 'Inspections take place at the named sites.',
+      'The operator keeps a record.', 'The supervisor signs the record.', 'North inspection.'],
+    ['Retain inspection records.', 'Reports are held on site.', 'Copies may be stored electronically.',
+      'Reports must remain legible.', 'The records office reviews the copies.', 'Keep the originals.', 'Archive the signed register.'],
+  ];
+  for (const top of [72, 50]) {
+    const makeBodyDoc = (revised: boolean) => {
+      const rows: Parameters<typeof textDoc>[0] = [];
+      for (const page of [0, 1]) {
+        if (page === 1 && !revised) rows.push({text: last, x: 108, y: 40, size: 10, page});
+        lead[page].forEach((text, i) => rows.push({text, x: 108, y: i === 0 ? top : 72 + 30 * i, size: 10, page}));
+        if (page === 0) rows.push({text: revised ? `${first} ${last}` : first, x: 108, y: 252, size: 10, page});
+        rows.push({text: `Risk ${page + 1} covers scheduled inspections.`, x: 108, y: 282, size: 10, page});
+        rows.push({text: `Risk ${page + 1} excludes unscheduled repairs.`, x: 108, y: 312, size: 10, page});
+        rows.push({text: `Page ${page + 1} of 2`, x: 280, y: 830, size: 9, page});
+      }
+      return textDoc(rows);
+    };
+    const oldBody = makeBodyDoc(false);
+    const newBody = makeBodyDoc(true);
+    for (const [left, right] of [[oldBody, newBody], [newBody, oldBody]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.unresolved).toHaveLength(1);
+      expect(res.unresolved[0]?.message).toContain('“Risk 1 covers scheduled inspections.”');
+      expect(res.unresolved[0]?.message).toContain('“Risk 1 excludes unscheduled repairs.”');
+    }
+  }
+});

@@ -215,56 +215,106 @@ fn is_counter_suffix(suffix: &str, number: usize, continues: bool) -> bool {
 }
 
 // Identify running matter only for order checks. Keep the source rows and
-// their text comparisons. A recurring outer slot is backed by the same text
-// on an adjacent page, or by a page counter with a consistent offset, across
-// either a single row or a same-page reflowed edge stack.
+// their text comparisons. A fixed page-edge group is backed by corresponding
+// origins across adjacent physical pages, a compact edge-anchored stack (not
+// propagating through non-recurring body lines), and literal or consistent
+// page-counter wording.
 fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> RunningMatter {
     #[derive(Clone, PartialEq, Eq, Hash)]
     enum Wording {
         Literal(String),
         Counter(i128, String, String),
     }
-    let mut edge_units = Set::new();
-    let mut slots: Map<(usize, [u64; 2], Wording), Vec<[usize; 2]>> = Map::new();
-    let mut counter_candidates: Map<(usize, [u64; 2], i128, String, String), (bool, Vec<[usize; 2]>)> =
-        Map::new();
+    struct MatchedSlot {
+        span_p: [usize; 2],
+        span_q: [usize; 2],
+        origin: [u64; 2],
+        shift: Option<i128>,
+        direct: bool,
+        touches_edge: bool,
+    }
+    let first_char = |unit: &Unit| unit.m.refs.iter().flatten().next().unwrap().ch(doc);
+    let last_char = |unit: &Unit| unit.m.refs.iter().flatten().last().unwrap().ch(doc);
+    let near_top = |k: usize| {
+        let unit = &source.units[k];
+        prose(unit, doc) && {
+            let ch = first_char(unit);
+            ch.origin[1] <= 8. * ch.size
+        }
+    };
+    let near_bottom = |p: usize, k: usize| {
+        let unit = &source.units[k];
+        prose(unit, doc) && {
+            let ch = last_char(unit);
+            doc.pages[p].height - ch.origin[1] <= 8. * ch.size
+        }
+    };
+    let aligned_lane = |a: &Unit, b: &Unit| {
+        if !prose(a, doc) || !prose(b, doc) {
+            return false;
+        }
+        let tol = size(a, doc).max(size(b, doc));
+        let [a0, a1] = a.spans[0];
+        let [b0, b1] = b.spans[0];
+        (a0 - b0).abs() <= tol
+            || (a1 - b1).abs() <= tol
+            || ((a0 + a1) - (b0 + b1)).abs() <= 2. * tol
+    };
+    let stack_step = |a: usize, b: usize| {
+        if a >= b || source.units[a].page() != source.units[b].page() {
+            return false;
+        }
+        let (ua, ub) = (&source.units[a], &source.units[b]);
+        if !aligned_lane(ua, ub) {
+            return false;
+        }
+        let (end, start) = (last_char(ua), first_char(ub));
+        let dy = start.origin[1] - end.origin[1];
+        dy > 2.
+            && dy <= 4. * end.size.max(start.size)
+            && !(a + 1..b).any(|m| {
+                aligned_lane(ua, &source.units[m]) || aligned_lane(ub, &source.units[m])
+            })
+    };
+
+    let n_units = source.units.len();
+    let mut top_steps = vec![None::<usize>; n_units];
+    let mut bottom_steps = vec![None::<usize>; n_units];
+    let mut page_slots: Vec<Map<([u64; 2], Wording), Vec<(bool, [usize; 2])>>> =
+        Vec::with_capacity(doc.pages.len());
+
     for p in 0..doc.pages.len() {
         crate::checkpoint();
         let rows = page_range(source.units, p);
-        let near_edge = |k: usize| {
-            let unit = &source.units[k];
-            if !prose(unit, doc) {
-                return false;
-            }
-            let ch = unit.m.refs.iter().flatten().next().unwrap().ch(doc);
-            let y = ch.origin[1];
-            y.min(doc.pages[p].height - y) <= 8. * ch.size
-        };
-        let page_edge: Set<usize> = rows
-            .clone()
-            .filter(|&i| {
-                prose(&source.units[i], doc)
-                    && (near_edge(i)
-                        || (rows.start..i).rev().take_while(|&k| boundaries[k]).any(near_edge)
-                        || (i..rows.end.saturating_sub(1))
-                            .take_while(|&k| boundaries[k])
-                            .any(|k| near_edge(k + 1)))
-            })
-            .collect();
-        edge_units.extend(page_edge.iter().copied());
-        for i in rows.clone().filter(|i| page_edge.contains(i)) {
-            let origin = source.units[i]
-                .m
-                .refs
-                .iter()
-                .flatten()
-                .next()
-                .unwrap()
-                .ch(doc)
-                .origin
-                .map(f64::to_bits);
+        for k in rows.clone() {
+            top_steps[k] = if near_top(k) {
+                Some(0)
+            } else {
+                (rows.start..k)
+                    .rev()
+                    .find(|&prev| stack_step(prev, k))
+                    .and_then(|prev| top_steps[prev])
+                    .map(|d| d + 1)
+                    .filter(|&d| d <= MAX_REFLOW)
+            };
+        }
+        for k in rows.clone().rev() {
+            bottom_steps[k] = if near_bottom(p, k) {
+                Some(0)
+            } else {
+                (k + 1..rows.end)
+                    .find(|&next| stack_step(k, next))
+                    .and_then(|next| bottom_steps[next])
+                    .map(|d| d + 1)
+                    .filter(|&d| d <= MAX_REFLOW)
+            };
+        }
+        let cand = |k: usize| top_steps[k].is_some() || bottom_steps[k].is_some();
+        let mut entries: Map<([u64; 2], Wording), Vec<(bool, [usize; 2])>> = Map::new();
+        for i in rows.clone().filter(|&i| cand(i)) {
+            let origin = first_char(&source.units[i]).origin.map(f64::to_bits);
             for end in i..(i + MAX_REFLOW).min(rows.end) {
-                if end > i && (!boundaries[end - 1] || !page_edge.contains(&end)) {
+                if end > i && (!boundaries[end - 1] || !cand(end)) {
                     break;
                 }
                 let raw = if end == i {
@@ -273,12 +323,11 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                     joined(&source.units[i..=end]).m.raw
                 };
                 let span = [i, end + 1];
-                slots
-                    .entry((p, origin, Wording::Literal(raw.clone())))
+                entries
+                    .entry((origin, Wording::Literal(raw.clone())))
                     .or_default()
-                    .push(span);
-                let continues =
-                    end + 1 < rows.end && boundaries[end] && page_edge.contains(&(end + 1));
+                    .push((true, span));
+                let continues = end + 1 < rows.end && boundaries[end];
                 let mut offset = 0;
                 for part in raw.split_inclusive(|c: char| !c.is_ascii_digit()) {
                     let start = offset;
@@ -287,73 +336,152 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                     let Ok(number) = digits.parse::<usize>() else { continue };
                     let suffix = &raw[start + digits.len()..];
                     let direct = is_counter_suffix(suffix, number, continues);
-                    // A terminal counter or counter+total qualifies directly.
-                    // Multiple distinct edge slots stacked at the same x on one
-                    // page that share a labelled page number and increment
-                    // together on an adjacent page also witness a page stamp.
-                    let stacked_stamp = !raw[..start].trim().is_empty()
-                        && !suffix.trim_start().starts_with(['.', ':', ')'])
-                        && !suffix.chars().any(char::is_uppercase);
-                    if direct || stacked_stamp {
-                        let entry = counter_candidates
+                    let labelled = !raw[..start].trim().is_empty()
+                        && !suffix.trim_start().starts_with(['.', ':', ')']);
+                    if direct || labelled {
+                        entries
                             .entry((
-                                p,
                                 origin,
-                                number as i128 - p as i128,
-                                raw[..start].to_owned(),
-                                suffix.to_owned(),
+                                Wording::Counter(
+                                    number as i128 - p as i128,
+                                    raw[..start].to_owned(),
+                                    suffix.to_owned(),
+                                ),
                             ))
-                            .or_default();
-                        entry.0 |= direct;
-                        entry.1.push(span);
+                            .or_default()
+                            .push((direct, span));
+                    }
+                }
+            }
+        }
+        page_slots.push(entries);
+    }
+
+    let mut spans = Set::new();
+    let mut units = Set::new();
+    for p in 0..doc.pages.len().saturating_sub(1) {
+        crate::checkpoint();
+        let q = p + 1;
+        let mut nodes = Vec::new();
+        for ((origin, wording), left_list) in &page_slots[p] {
+            let Some(right_list) = page_slots[q].get(&(*origin, wording.clone())) else {
+                continue;
+            };
+            let shift = match wording {
+                Wording::Literal(_) => None,
+                Wording::Counter(s, _, _) => Some(*s),
+            };
+            for &(d_p, span_p) in left_list {
+                for &(d_q, span_q) in right_list {
+                    let touches_top =
+                        (span_p[0]..span_p[1]).any(near_top) && (span_q[0]..span_q[1]).any(near_top);
+                    let touches_bottom = (span_p[0]..span_p[1]).any(|k| near_bottom(p, k))
+                        && (span_q[0]..span_q[1]).any(|k| near_bottom(q, k));
+                    nodes.push(MatchedSlot {
+                        span_p,
+                        span_q,
+                        origin: *origin,
+                        shift,
+                        direct: d_p && d_q,
+                        touches_edge: touches_top || touches_bottom,
+                    });
+                }
+            }
+        }
+        let mut visited = vec![false; nodes.len()];
+        for start in 0..nodes.len() {
+            if visited[start] {
+                continue;
+            }
+            let mut comp = vec![start];
+            visited[start] = true;
+            let mut head = 0;
+            while head < comp.len() {
+                let a = comp[head];
+                head += 1;
+                for b in 0..nodes.len() {
+                    if visited[b] {
+                        continue;
+                    }
+                    let linked = (stack_step(nodes[a].span_p[1] - 1, nodes[b].span_p[0])
+                        && stack_step(nodes[a].span_q[1] - 1, nodes[b].span_q[0]))
+                        || (stack_step(nodes[b].span_p[1] - 1, nodes[a].span_p[0])
+                            && stack_step(nodes[b].span_q[1] - 1, nodes[a].span_q[0]));
+                    if linked {
+                        visited[b] = true;
+                        comp.push(b);
+                    }
+                }
+            }
+            if !comp.iter().any(|&idx| nodes[idx].touches_edge) {
+                continue;
+            }
+            let all_origins: Set<[u64; 2]> = comp.iter().map(|&idx| nodes[idx].origin).collect();
+            for &idx in &comp {
+                let node = &nodes[idx];
+                let supported = if node.direct {
+                    node.touches_edge || all_origins.len() <= MAX_REFLOW
+                } else {
+                    all_origins.len() <= MAX_REFLOW
+                        && comp
+                            .iter()
+                            .filter(|&&other| {
+                                nodes[other].shift.is_none() || nodes[other].shift == node.shift
+                            })
+                            .map(|&other| nodes[other].origin)
+                            .collect::<Set<_>>()
+                            .len()
+                            >= 2
+                };
+                if supported {
+                    for span in [node.span_p, node.span_q] {
+                        spans.insert(span);
+                        units.extend(span[0]..span[1]);
                     }
                 }
             }
         }
     }
-    let adjacent_counters: Vec<_> = counter_candidates
-        .iter()
-        .filter(|((page, origin, shift, prefix, suffix), _)| {
-            page.checked_sub(1).is_some_and(|p| {
-                counter_candidates
-                    .contains_key(&(p, *origin, *shift, prefix.clone(), suffix.clone()))
-            }) || counter_candidates
-                .contains_key(&(page + 1, *origin, *shift, prefix.clone(), suffix.clone()))
-        })
-        .collect();
-    let mut page_folio_origins: Map<(usize, u64, i128, &str), Set<[u64; 2]>> = Map::new();
-    for ((page, origin, shift, prefix, _), _) in &adjacent_counters {
-        page_folio_origins
-            .entry((*page, origin[0], *shift, prefix.as_str()))
-            .or_default()
-            .insert(*origin);
-    }
-    for ((page, origin, shift, prefix, suffix), (direct, ranges)) in adjacent_counters {
-        if *direct || page_folio_origins[&(*page, origin[0], *shift, prefix.as_str())].len() > 1 {
-            slots
-                .entry((
-                    *page,
-                    *origin,
-                    Wording::Counter(*shift, prefix.clone(), suffix.clone()),
-                ))
-                .or_default()
-                .extend(ranges.iter().copied());
-        }
-    }
-    let mut spans = Set::new();
-    let mut units = Set::new();
-    for ((page, origin, wording), ranges) in &slots {
-        let adjacent = page
-            .checked_sub(1)
-            .is_some_and(|p| slots.contains_key(&(p, *origin, wording.clone())))
-            || slots.contains_key(&(page + 1, *origin, wording.clone()));
-        if adjacent {
-            for &range in ranges {
-                spans.insert(range);
-                units.extend(range[0]..range[1]);
+
+    let mut edge_units = Set::new();
+    for p in 0..doc.pages.len() {
+        for k in page_range(source.units, p) {
+            if near_top(k) || near_bottom(p, k) || units.contains(&k) {
+                edge_units.insert(k);
             }
         }
     }
+    for p in 0..doc.pages.len() {
+        let rows = page_range(source.units, p);
+        let base = rows.start;
+        if !rows.clone().any(|k| units.contains(&k)) {
+            continue;
+        }
+        let mut reach = vec![None::<usize>; rows.len()];
+        for k in rows.clone() {
+            if units.contains(&k) {
+                reach[k - base] = Some(0);
+            } else if let Some(prev) = (base..k).rev().find(|&prev| stack_step(prev, k)) {
+                reach[k - base] = reach[prev - base]
+                    .map(|d| d + 1)
+                    .filter(|&d| d < MAX_REFLOW);
+            }
+        }
+        for k in rows.clone().rev() {
+            if !units.contains(&k)
+                && let Some(next) = (k + 1..rows.end).find(|&next| stack_step(k, next))
+                && let Some(d) = reach[next - base].map(|d| d + 1).filter(|&d| d < MAX_REFLOW)
+            {
+                reach[k - base] = Some(reach[k - base].map_or(d, |cur| cur.min(d)));
+            }
+        }
+        for k in rows {
+            if reach[k - base].is_some() {
+                edge_units.insert(k);
+            }
+        }
+    }
+
     RunningMatter { spans, units, edge_units }
 }
 

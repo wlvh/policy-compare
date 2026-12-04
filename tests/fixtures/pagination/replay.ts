@@ -34,6 +34,7 @@ type TestCase = {
   offices?: OfficeRecord[];
   retainedCopy?: 'before' | 'after' | { placement: 'before' | 'after'; retainedY: number; copyY: number };
   footers?: number;
+  capitalFooterRows?: readonly number[];
   pageNumbers?: { x: number; y: number; sequence?: (number | null)[] };
   runningHeader?: {text: string; x: number; y: number};
   headingFontSize?: number;
@@ -439,6 +440,27 @@ const orderControlDiagnostics: TestCase[] = [
   headingOutdentCase('heading-40', true),
   headingOutdentCase('heading-41-pure', false),
 ];
+const riskClauses: readonly Source[] = [
+  ['Risk 1 covers scheduled inspections.', 1, 282],
+  ['Risk 1 excludes unscheduled repairs.', 1, 312],
+];
+function footerCapCase(id: string, capitalFooterRows: readonly number[]): TestCase {
+  return { ...near, id, footers: 3, capitalFooterRows, requirePassageEvidence: true };
+}
+function bodyConnectedCase(id: string): TestCase {
+  return {
+    id, lookup: ['North inspection.', 1],
+    oldBody: [[firstFragment, 1, 252], [lastFragment, 2, 40]],
+    newBody: [[`${firstFragment} ${lastFragment}`, 1, 252]],
+    headingOrder: { headings: [riskClauses, riskClauses], conflict: true },
+  };
+}
+const footerFirstCap = footerCapCase('footer-first-cap', [1]);
+const bodyConnected = bodyConnectedCase('body-connected');
+const marginRoleDiagnostics: TestCase[] = [
+  footerCapCase('footer-all-cap', [1, 2, 3]),
+  bodyConnectedCase('body-separated'),
+];
 const cases: TestCase[] = [
   near, footer, reversed(footer),
   { ...near, id: 'one-wide', oldBody: body('old', 130) },
@@ -480,6 +502,8 @@ const cases: TestCase[] = [
   scheduleSevenHeading, reversed(scheduleSevenHeading),
   paragraphLong, reversed(paragraphLong),
   heading41, reversed(heading41),
+  footerFirstCap, reversed(footerFirstCap),
+  bodyConnected, reversed(bodyConnected),
 ];
 
 async function extractSources(paths: string[], sample: TestCase) {
@@ -513,13 +537,15 @@ async function extractSources(paths: string[], sample: TestCase) {
     }
   }
   if (!sample.footers) return docs;
+  const caps = new Set(sample.capitalFooterRows ?? []);
   for (const doc of docs) {
     for (const [index, page] of doc.pages.entries()) {
       const markers = page.lines.filter(line => line.baseline[0] === 45);
       const chars = new Map(page.chars.map(ch => [ch.id, ch.text]));
       assert.equal(markers.length, sample.footers, `Page ${index + 1}`);
       assert.deepEqual(markers.map(line => [line.baseline[1], line.charIds.map(id => chars.get(id)).join('')]),
-        Array.from({length: sample.footers}, (_, i) => [726 + 18 * i, `Page ${index + 1} archive marker ${i + 1}`]));
+        Array.from({length: sample.footers}, (_, i) => [726 + 18 * i,
+          `Page ${index + 1} ${caps.has(i + 1) ? 'Archive' : 'archive'} marker ${i + 1}`]));
     }
   }
   return docs;
@@ -761,15 +787,28 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
       await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
     }
     if (sample.footers) {
-      const marker = `Page 1 archive marker ${sample.footers}`;
-      await page.getByLabel('Search source text').fill(marker);
-      await page.getByRole('button', { name: 'Search', exact: true }).click();
-      for (const [i, label] of [[0, 'Baseline'], [1, 'Revised']] as const) {
-        await page.getByRole('button', { name: `${label} P1 · ${marker}`, exact: true }).click();
-        const polygon = page.locator('.document').nth(i).locator('[data-ready-page="0"] polygon').first();
-        await expect(polygon).toBeInViewport();
-        const points = (await polygon.getAttribute('points'))!.split(/[ ,]+/).map(Number);
-        assert.equal(points[0], 45);
+      assert.deepEqual(result.unresolved, [], 'Fixed running footer must not trigger a body order conflict');
+      const caps = new Set(sample.capitalFooterRows ?? []);
+      const targets: [number, number][] = sample.capitalFooterRows?.length
+        ? [[1, 1], [2, 1], [1, sample.footers]]
+        : [[1, sample.footers]];
+      if (sample.capitalFooterRows?.length) {
+        await page.getByRole('checkbox', {name: 'Synchronized scrolling'}).uncheck();
+      }
+      for (const [pageNumber, row] of targets) {
+        const y = 726 + 18 * (row - 1);
+        const marker = `Page ${pageNumber} ${caps.has(row) ? 'Archive' : 'archive'} marker ${row}`;
+        await page.getByLabel('Search source text').fill(marker);
+        await page.getByRole('button', { name: 'Search', exact: true }).click();
+        for (const [i, label] of [[0, 'Baseline'], [1, 'Revised']] as const) {
+          await page.getByRole('button', { name: `${label} P${pageNumber} · ${marker}`, exact: true }).click();
+          const polygon = page.locator('.document').nth(i).locator(`[data-ready-page="${pageNumber - 1}"] polygon`).first();
+          await expect(polygon).toBeInViewport();
+          const points = (await polygon.getAttribute('points'))!.split(/[ ,]+/).map(Number);
+          assert.equal(points[0], 45);
+          assert.ok(Math.min(points[1], points[3], points[5], points[7]) < y
+            && Math.max(points[1], points[3], points[5], points[7]) > y);
+        }
       }
       await returnToItem(page, item);
     }
@@ -824,6 +863,8 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
     }
   };
   if (conflict) {
+    assert.ok(!result.unresolved.some(u => [...u.left, ...u.right].some(l => /^Page \d+ of \d+$/.test(l.text))),
+      'Printed page counters must not be reported as unresolved');
     if (headingSources[0].length !== headingSources[1].length) {
       const headingPair = result.differences.find(d => !d.hasTextChange &&
         headingSources[0].every(h => d.left.some(l => l.text === h[0] && l.pageIndex === h[1] - 1)));
@@ -1142,6 +1183,47 @@ async function inspectParagraphOrder(page: Page, result: CompareResultV2, change
       assertSource(loc, source);
     }
   };
+  const conflictIndex = crossed ? result.unresolved.findIndex(u => /order/i.test(u.message) &&
+    [u.left, u.right].every((side, i) => side.some(l => l.text === notes[i][0] && l.pageIndex === notes[i][1] - 1))) : -1;
+  if (conflictIndex >= 0) {
+    const notice = page.locator('.match-notices');
+    await notice.locator('summary').click();
+    const group = notice.locator(`#correspondence-${conflictIndex}`);
+    await expect(group).toContainText(notes[0][0]);
+    const {left, right} = result.unresolved[conflictIndex];
+    for (const [i, locations] of [left, right].entries()) {
+      checkSources(locations, [...bodies[i], notes[i]]);
+      for (const loc of locations.filter(l => l.text === notes[i][0] || l.text.includes(lastFragment))) {
+        const button = group.locator(`button[data-side="${loc.side}"][data-page="${loc.pageIndex}"]`)
+          .filter({has: page.getByText(loc.text, {exact: true})});
+        await button.click();
+        const polygon = page.locator('.document').nth(i)
+          .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first();
+        await expect(polygon).toBeInViewport();
+        const [q] = loc.quads;
+        await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
+        if (loc.text === notes[i][0]) {
+          assert.equal(q[0], 96);
+          assert.ok(Math.min(q[1], q[3], q[5], q[7]) < notes[i][2] && Math.max(q[1], q[3], q[5], q[7]) > notes[i][2]);
+        }
+        await expect(button).toBeFocused();
+        await expect(notice).toHaveAttribute('open', '');
+      }
+    }
+    await page.getByRole('checkbox', {name: 'Synchronized scrolling'}).uncheck();
+    for (const [clause, pageNumber] of [['North inspection.', 1], ['Retain inspection records.', 2]] as const) {
+      await page.getByLabel('Search source text').fill(clause);
+      await page.getByRole('button', {name: 'Search', exact: true}).click();
+      await page.getByRole('button', {name: `Baseline P${pageNumber} · ${clause}`, exact: true}).click();
+      await expect(page.locator('.document').nth(0).locator(`[data-ready-page="${pageNumber - 1}"] polygon`).first()).toBeInViewport();
+    }
+    const anchorBtn = group.locator('button[data-side="left"]').first();
+    await anchorBtn.click();
+    await expect(anchorBtn).toBeFocused();
+    await expect(notice).toHaveAttribute('open', '');
+    await page.screenshot({path: join(output, key + '.png')});
+    return;
+  }
   const accepted = result.alignment.find(entry => entry.passage)?.passage;
   assert.ok(accepted, 'Missing adopted cross-page passage sources');
   checkSources(accepted.left, bodies[0]);
@@ -1217,7 +1299,8 @@ const replayCases = process.env.POLICY_REPLAY_KNOWN_GAP === '1'
   : process.env.POLICY_REPLAY_WRAP_DIAGNOSTIC === '1' ? [wrappedHeadingDiagnostic, reversed(wrappedHeadingDiagnostic)]
   : process.env.POLICY_REPLAY_FOOTER_UNWRAP_DIAGNOSTIC === '1' ? [bothPagesFooterDiagnostic, reversed(bothPagesFooterDiagnostic)]
   : process.env.POLICY_REPLAY_SCHEDULE_DIAGNOSTIC === '1' ? [scheduleAHeadingDiagnostic, reversed(scheduleAHeadingDiagnostic)]
-  : process.env.POLICY_REPLAY_ORDER_CONTROL_DIAGNOSTIC === '1' ? orderControlDiagnostics.flatMap(s => [s, reversed(s)]) : cases;
+  : process.env.POLICY_REPLAY_ORDER_CONTROL_DIAGNOSTIC === '1' ? orderControlDiagnostics.flatMap(s => [s, reversed(s)])
+  : process.env.POLICY_REPLAY_MARGIN_ROLE_DIAGNOSTIC === '1' ? marginRoleDiagnostics.flatMap(s => [s, reversed(s)]) : cases;
 const selectedCases = replayCases.filter(sample => filter.test(sample.id));
 assert.ok(selectedCases.length, 'POLICY_REPLAY_FILTER did not select any cases');
 let browser: Browser | undefined;

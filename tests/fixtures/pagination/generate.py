@@ -820,3 +820,59 @@ for name, x, crossed in (("heading-40", 68, True),
                  [(108, 105, first + " " + last), (x, 240, "South inspection."),
                   (108, 390, "Retain inspection records.")]]
     write_order_control_pair(name, old_pages, new_pages)
+
+
+for name, capital_rows in (("footer-first-cap", (1,)), ("footer-all-cap", (1, 2, 3))):
+    folder = out / name
+    folder.mkdir()
+    for old in (True, False):
+        pdf = canvas.Canvas(str(folder / ("old.pdf" if old else "new.pdf")),
+                            pagesize=(612, 792), invariant=1)
+        pages = ([a], [b, c]) if old else ([], [a, b, c])
+        for page, lines in enumerate(pages, 1):
+            pdf.setFont("Helvetica", 11)
+            if page == 1:
+                pdf.drawString(108, 610, "Inspection procedure.")
+            else:
+                pdf.drawString(108, 540, "Record retention.")
+            start = 70 + 15 * (len(lines) - 1) if page == 1 else 730
+            for i, line in enumerate(lines):
+                pdf.drawString(108, start - 15 * i, line)
+            pdf.setFont("Helvetica", 9)
+            pdf.setFont("Helvetica", 8)
+            for i in range(3):
+                label = "Archive" if i + 1 in capital_rows else "archive"
+                pdf.drawString(45, 66 - 18 * i, f"Page {page} {label} marker {i + 1}")
+            pdf.showPage()
+        pdf.save()
+
+lead = [
+    ["Inspection schedule.", "The insurer reviews the policy annually.",
+     "Inspections take place at the named sites.", "The operator keeps a record.",
+     "The supervisor signs the record.", "North inspection."],
+    ["Retain inspection records.", "Reports are held on site.",
+     "Copies may be stored electronically.", "Reports must remain legible.",
+     "The records office reviews the copies.", "Keep the originals.", "Archive the signed register."],
+]
+for key, top in (("body-connected", 72), ("body-separated", 50)):
+    folder = out / key
+    folder.mkdir()
+    for new in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                            pagesize=(612, 850), invariant=1)
+        for page in (1, 2):
+            pdf.setFont("Helvetica", 10)
+            def line(y: int, text: str) -> None:
+                pdf.drawString(108, 850 - y, text)
+            if page == 2 and not new:
+                line(40, last)
+            for i, text in enumerate(lead[page - 1]):
+                line(top if i == 0 else 72 + 30 * i, text)
+            if page == 1:
+                line(252, first + " " + last if new else first)
+            line(282, f"Risk {page} covers scheduled inspections.")
+            line(312, f"Risk {page} excludes unscheduled repairs.")
+            pdf.setFont("Helvetica", 9)
+            pdf.drawCentredString(306, 20, f"Page {page} of 2")
+            pdf.showPage()
+        pdf.save()

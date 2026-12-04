@@ -157,3 +157,12 @@ The alphabetic control `schedule-A` (`Coverage under Schedule A` in place of `Co
 | `heading-41` | Two 612×850 pages in 10-point type. Body lines (`North inspection.` at p. 1 y=180, the cross-page sentence, and `Retain inspection records.` at p. 2 y=390) start at x=108; single-column heading `South inspection.` starts at x=67 (spanning across x=108 to 143.71) at old p. 1 y=730 before `to their supervisor.` (old p. 2 y=105) and at revised p. 2 y=240 after the full sentence (revised p. 2 y=105). Zero text edits; surface the order change or locatable order-conflict review group with both heading and tail sources. |
 
 Four companion controls (`paragraph-short`, `paragraph-pure`, `heading-40`, `heading-41-pure`) run separately in both directions under `POLICY_REPLAY_ORDER_CONTROL_DIAGNOSTIC=1`.
+
+## Multi-line running footer groups and mid-page body clauses
+
+| Pair | Authored result and sources |
+| --- | --- |
+| `footer-first-cap`, both directions | Two 612×792 pages with the `one-near` body passage at x=108 in 11-point type and three fixed 8-point footer lines at x=45, y=726, 744, and 762 (`Page {p} Archive marker 1`, `Page {p} archive marker 2`, `Page {p} archive marker 3`) identically capitalized in both PDFs. Zero text edits and zero false order-conflict notices; retain the complete adopted cross-page passage correspondence and keep every page's footer lines inspectable. |
+| `body-connected`, both directions | Two 612×850 pages in 10-point type at x=108, with centered 9-point `Page 1 of 2` / `Page 2 of 2` at x=306, y=830. Six 30-point-spaced lines lead from y=72 to `North inspection.` at y=222 on p. 1 (`Retain inspection records.` to `Archive the signed register.` on p. 2). Old p. 1 has `Workers must report observed faults` at y=252 before `Risk 1 covers scheduled inspections.` (y=282) and `Risk 1 excludes unscheduled repairs.` (y=312), with `to their supervisor.` at old p. 2 y=40; revised p. 1 joins the full sentence at y=252 before both `Risk 1` clauses. Zero fabricated text edits and zero unresolved page-counter notices; surface the relative order change between the sentence tail and both `Risk 1` clauses with complete bilateral source locations. |
+
+The all-lowercase counterpart reuses `three-footers`; `footer-all-cap` (all three footer rows using `Archive`) and `body-separated` (first line raised to y=50, creating a 52-point gap before y=102) run separately in both directions under `POLICY_REPLAY_MARGIN_ROLE_DIAGNOSTIC=1`.
