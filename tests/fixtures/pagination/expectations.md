@@ -123,3 +123,12 @@ Both directions retain the authored source positions and reverse the edit or ord
 | `footer-below` | Extends `footer-left` by adding unchanged 8-point `File copy.` at x=430, y=785 below `Page 1` / `Page 2` (x=108, y=774) on every page of both PDFs. Zero text edits, zero order conflicts, all printed page numbers and `File copy.` occurrences locatable, and complete adopted passage sources. |
 
 Five isolation controls (`font-pure`, `font-note`, `footer-above`, `copy-none`, `copy-tight`) run separately under `POLICY_REPLAY_ISOLATION_DIAGNOSTIC=1`. `font-pure` keeps the 12-point outdented heading after the sentence on both sides; `font-note` places the 12-point text in a separate column at x=430; `footer-above` places `File copy.` at x=430, y=760 above the page number; `copy-none` omits the extra copy so only the 30-point two-line reflow remains; `copy-tight` narrows the retained two-line spacing to 15 points (y=60 and y=75) before the y=195 copy.
+
+## Reflowed intervening headings
+
+| Pair | Authored result and sources |
+| --- | --- |
+| `wrap-cross` | All lines start at x=40 in 10-point type on a 612×850 page. Old p. 1 has `Workers must report observed faults` at y=635 followed by a two-line heading `South` (y=710) and `inspection.` (y=740), before `to their supervisor.` at old p. 2 y=105. Revised p. 2 has the full sentence at y=105 before single-line `South inspection.` at y=240. Zero text edits; retain the heading's reflow correspondence and present the relative order change or an order-conflict review group containing both lines of the wrapped heading, the unwrapped heading, and the sentence tail. |
+| `wrap-pure` | Uses the same revised PDF as `wrap-cross`. Old p. 1 has `Workers must report observed faults` at y=635, and old p. 2 has `to their supervisor.` at y=105 followed by `South` (y=220) and `inspection.` (y=250). Zero text edits and zero order conflicts; retain both the adopted cross-page passage and the reflowed heading correspondence. |
+
+The 15-point control `tight-cross` (`South` at y=710 and `inspection.` at y=725 on old p. 1) runs separately in both directions under `POLICY_REPLAY_WRAP_DIAGNOSTIC=1`.

@@ -291,21 +291,21 @@ fn passage_words<'a>(units: &'a [Unit], span: &[usize]) -> Vec<PassageWord<'a>> 
 }
 
 pub struct OrderConflict {
-    pub rows: [usize; 2],
+    pub rows: [ [usize; 2]; 2 ],
     pub words: Option<[WordSpan; 2]>,
 }
 
-// Use only established correspondences of original rows. Index both sides
-// once so a fragment can ask for its next witness in either reading order.
+// Use only established correspondences of original source ranges. Index both
+// sides once so a fragment can ask for its next witness in either reading order.
 pub struct SourceOrder {
-    by_side: [Vec<[usize; 2]>; 2],
+    by_side: [Vec<[[usize; 2]; 2]>; 2],
     one_sided_edits: [Set<usize>; 2],
     running: [Set<usize>; 2],
 }
 
 impl SourceOrder {
     pub fn new(
-        rows: impl Iterator<Item = [usize; 2]>,
+        rows: impl Iterator<Item = [[usize; 2]; 2]>,
         sources: [&SourceIndex; 2],
         boundaries: [&[bool]; 2],
         docs: [&Doc; 2],
@@ -315,17 +315,23 @@ impl SourceOrder {
         let slot_origin = |unit: &Unit, doc: &Doc| {
             unit.m.refs.iter().flatten().next().unwrap().ch(doc).origin.map(f64::to_bits)
         };
-        let mut old: Vec<_> = rows.filter(|&[i, j]| {
-            let a = &sources[0].units[i];
-            let b = &sources[1].units[j];
-            let both_running = running[0].contains(&i) && running[1].contains(&j);
-            let same_running_slot = slot_origin(a, docs[0]) == slot_origin(b, docs[1])
-                && (running[0].contains(&i) || running[1].contains(&j));
-            !(a.page() == b.page() && (both_running || same_running_slot))
+        let mut old: Vec<_> = rows.filter(|&[r0, r1]| {
+            let a = &sources[0].units[r0[0]];
+            let b = &sources[1].units[r1[0]];
+            let same_page = a.page() == sources[0].units[r0[1] - 1].page()
+                && b.page() == sources[1].units[r1[1] - 1].page()
+                && a.page() == b.page();
+            let both_running = (r0[0]..r0[1]).all(|i| running[0].contains(&i))
+                && (r1[0]..r1[1]).all(|j| running[1].contains(&j));
+            let same_running_slot = r0[1] - r0[0] == 1
+                && r1[1] - r1[0] == 1
+                && slot_origin(a, docs[0]) == slot_origin(b, docs[1])
+                && (running[0].contains(&r0[0]) || running[1].contains(&r1[0]));
+            !(same_page && (both_running || same_running_slot))
         }).collect();
         old.sort_unstable();
         let mut revised = old.clone();
-        revised.sort_unstable_by_key(|row| row[1]);
+        revised.sort_unstable_by_key(|row| [row[1], row[0]]);
         Self { by_side: [old, revised], one_sided_edits, running }
     }
 
@@ -339,9 +345,14 @@ impl SourceOrder {
         let mut candidates = Set::new();
         for side in 0..2 {
             let rows = &self.by_side[side];
-            let start = rows.partition_point(|row| row[side] <= span[side][0]);
-            candidates.extend(rows[start..].iter().copied()
-                .take_while(|row| row[side] < *span[side].last().unwrap()));
+            let start = rows.partition_point(|row| row[side][1] <= span[side][0]);
+            candidates.extend(
+                rows[start..]
+                    .iter()
+                    .copied()
+                    .filter(|row| row[side][0] > span[side][0])
+                    .take_while(|row| row[side][1] <= *span[side].last().unwrap()),
+            );
         }
         if candidates.is_empty() {
             return vec![];
@@ -362,42 +373,46 @@ impl SourceOrder {
             if !(0..2).all(|s| {
                 let units = sources[s].units;
                 let doc = docs[s];
-                let witness = &units[row[s]];
+                let range = row[s][0]..row[s][1];
                 let opening = &units[span[s][0]];
-                if same_column(witness, opening, doc) {
+                if range.clone().all(|k| same_column(&units[k], opening, doc)) {
                     return true;
                 }
-                if !prose(witness, doc) {
+                if !range.clone().all(|k| prose(&units[k], doc)) {
                     return false;
                 }
                 // An outdented or centered heading can differ in type size and
                 // origin while spanning the horizontal range of the body lane.
                 // Exclude lines belonging to an adjacent margin column whose
                 // same-page column neighbors sit outside that body range.
-                let [w0, w1] = witness.spans[0];
+                let w0 = range.clone().map(|k| units[k].spans[0][0]).fold(f64::INFINITY, f64::min);
+                let w1 = range.clone().map(|k| units[k].spans[0][1]).fold(f64::NEG_INFINITY, f64::max);
                 let body_rows = span[s].iter().copied().chain(crossing.bounds[s]);
                 let left = body_rows.clone().map(|i| units[i].spans[0][0]).fold(f64::INFINITY, f64::min);
                 let right = body_rows.map(|i| units[i].spans[0][1]).fold(f64::NEG_INFINITY, f64::max);
                 if w0 > right || w1 < left {
                     return false;
                 }
-                let page_rows = page_range(units, witness.page());
-                let back = (page_rows.start..row[s]).rev()
-                    .take_while(|&k| same_column(witness, &units[k], doc));
-                let forward = (row[s] + 1..page_rows.end)
-                    .take_while(|&k| same_column(witness, &units[k], doc));
+                let first_unit = &units[row[s][0]];
+                let last_unit = &units[row[s][1] - 1];
+                let first_page = page_range(units, first_unit.page());
+                let last_page = page_range(units, last_unit.page());
+                let back = (first_page.start..row[s][0]).rev()
+                    .take_while(|&k| same_column(first_unit, &units[k], doc));
+                let forward = (row[s][1]..last_page.end)
+                    .take_while(|&k| same_column(last_unit, &units[k], doc));
                 !back.chain(forward).any(|k| {
                     units[k].spans[0][1] < left || units[k].spans[0][0] > right
                 })
             }) {
                 continue;
             }
-            // Once the intervening row is paired, its position on either
+            // Once the intervening range is paired, its position on either
             // side is evidence even if it lies outside the discovery bounds.
-            // Compare common words on opposite sides of that row. A length
-            // change by itself cannot make any common word cross the row.
+            // Compare common words on opposite sides of that range. A length
+            // change by itself cannot make any common word cross the range.
             let mut switched = word_pairs().filter(|pair| {
-                (words[0][pair[0]].span.unit < row[0]) != (words[1][pair[1]].span.unit < row[1])
+                (words[0][pair[0]].span.unit < row[0][0]) != (words[1][pair[1]].span.unit < row[1][0])
             });
             let Some(first) = switched.next() else { continue };
             let exact_words = both_cross.then(|| {
@@ -435,36 +450,34 @@ impl SourceOrder {
             let end = crossing.bounds[side][1];
             let start = crossing.bounds[peer][0];
             let rows = &self.by_side[side];
-            let offset = rows.partition_point(|row| row[side] <= end);
+            let offset = rows.partition_point(|row| row[side][0] <= end);
             let mut previous = None;
-            let mut tail = crossing.bounds.map(|bounds| bounds[1]);
+            let mut tail = crossing.bounds.map(|bounds| [bounds[1], bounds[1] + 1]);
             for &row in &rows[offset..] {
                 crate::checkpoint();
                 *remaining = remaining.checked_sub(1)?;
-                let i = row[side];
-                let j = row[peer];
                 let here = sources[side].units;
                 let there = sources[peer].units;
-                if !same_column(&here[i], &here[end], docs[side]) {
+                if !(row[side][0]..row[side][1]).all(|k| same_column(&here[k], &here[end], docs[side])) {
                     continue;
                 }
-                if !same_column(&there[j], &there[start], docs[peer]) {
+                if !(row[peer][0]..row[peer][1]).all(|k| same_column(&there[k], &there[start], docs[peer])) {
                     break;
                 }
-                if j >= start {
+                if row[peer][0] >= start {
                     // The end of a discovered passage can still have local
                     // continuation lines. Extend through the next paired
-                    // row on the same page and lane on both sides.
+                    // range on the same or adjacent page and lane on both sides.
                     if previous.is_some() || !self.follows_tail(tail, row, sources, docs, remaining)? {
                         break;
                     }
                     tail = row;
                     continue;
                 }
-                if previous.is_some_and(|prior| prior < j) {
+                if previous.is_some_and(|prior| prior < row[peer][0]) {
                     return Some(true);
                 }
-                previous = Some(j);
+                previous = Some(row[peer][0]);
             }
         }
         Some(false)
@@ -472,23 +485,23 @@ impl SourceOrder {
 
     fn follows_tail(
         &self,
-        tail: [usize; 2],
-        row: [usize; 2],
+        tail: [[usize; 2]; 2],
+        row: [[usize; 2]; 2],
         sources: [&SourceIndex; 2],
         docs: [&Doc; 2],
         remaining: &mut u64,
     ) -> Option<bool> {
         for side in 0..2 {
             let units = sources[side].units;
-            let previous = &units[tail[side]];
-            let next = &units[row[side]];
-            if row[side] <= tail[side]
+            let previous = &units[tail[side][1] - 1];
+            let next = &units[row[side][0]];
+            if row[side][0] < tail[side][1]
                 || next.page() > previous.page() + 1
-                || !same_column(previous, next, docs[side])
+                || !(row[side][0]..row[side][1]).all(|k| same_column(previous, &units[k], docs[side]))
             {
                 return Some(false);
             }
-            for i in tail[side] + 1..row[side] {
+            for i in tail[side][1]..row[side][0] {
                 crate::checkpoint();
                 *remaining = remaining.checked_sub(1)?;
                 if !self.one_sided_edits[side].contains(&i)

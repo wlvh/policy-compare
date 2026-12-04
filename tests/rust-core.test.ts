@@ -404,3 +404,46 @@ it('identifies multiple independent running rows in the outer margin band withou
   expect(result.differences.every(d => !d.hasTextChange)).toBe(true);
   expect(result.alignment.some(entry => entry.passage)).toBe(true);
 });
+
+it('uses the full source range of an established reflowed heading when checking passage order', () => {
+  const first = 'Workers must report observed faults';
+  const last = 'to their supervisor.';
+  const revised = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: `${first} ${last}`, y: 105, page: 1},
+    {text: 'South inspection.', y: 240, page: 1},
+    {text: 'Retain inspection records.', y: 410, page: 1},
+  ]);
+  const wrapCross = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: first, y: 635},
+    {text: 'South', y: 710},
+    {text: 'inspection.', y: 740},
+    {text: last, y: 105, page: 1},
+    {text: 'Retain inspection records.', y: 410, page: 1},
+  ]);
+  const forward = compare(wrapCross, revised);
+  expect(forward.status).toBe('partial');
+  expect(forward.differences.every(d => !d.hasTextChange)).toBe(true);
+  expect(forward.unresolved[0]?.message).toContain('“South inspection.”');
+  expect(forward.unresolved[0]?.left.map(loc => loc.text)).toEqual([first, last, 'South', 'inspection.']);
+  expect(forward.unresolved[0]?.right.map(loc => loc.text)).toEqual([`${first} ${last}`, 'South inspection.']);
+
+  const reverse = compare(revised, wrapCross);
+  expect(reverse.status).toBe('partial');
+  expect(reverse.unresolved[0]?.right.map(loc => loc.text)).toEqual([first, last, 'South', 'inspection.']);
+
+  const wrapPure = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: first, y: 635},
+    {text: last, y: 105, page: 1},
+    {text: 'South', y: 220, page: 1},
+    {text: 'inspection.', y: 250, page: 1},
+    {text: 'Retain inspection records.', y: 410, page: 1},
+  ]);
+  const pure = compare(wrapPure, revised);
+  expect(pure.status).toBe('complete_for_scope');
+  expect(pure.unresolved).toEqual([]);
+  expect(pure.differences.every(d => !d.hasTextChange)).toBe(true);
+  expect(pure.alignment.some(entry => entry.passage)).toBe(true);
+});

@@ -14,6 +14,7 @@ const A = 'The operator must log each inspection and report any observed defects
 const B = 'within two working days';
 const C = 'to the designated supervisor.';
 type Source = readonly [text: string, page: number, y: number];
+type HeadingSource = Source | readonly Source[];
 type FixedEdit = {
   left?: Source;
   right?: Source;
@@ -42,7 +43,7 @@ type TestCase = {
   fixedEdits?: FixedEdit[];
   lookup?: readonly [text: string, page: number];
   horizontalAlignment?: { edge: "center" | "right"; x: number };
-  headingOrder?: { headings: [Source, Source]; conflict: boolean; crossedWords?: [Source, Source] };
+  headingOrder?: { headings: [HeadingSource, HeadingSource]; conflict: boolean; crossedWords?: [Source, Source] };
   retainedRows?: [Source, Source][];
   diagnostic?: boolean;
 };
@@ -342,6 +343,34 @@ const isolationDiagnostics: TestCase[] = [
     newBody: [[firstFragment, 2, 45], [lastFragment, 2, 75]]},
   {id: 'copy-tight', retainedCopy: {placement: 'after', retainedY: 60, copyY: 195}},
 ];
+const wrappedHeadingFollowups: TestCase[] = [
+  {
+    id: 'wrap-cross', lookup: ['North inspection.', 1],
+    oldBody: [[firstFragment, 1, 635], [lastFragment, 2, 105]],
+    newBody: [[`${firstFragment} ${lastFragment}`, 2, 105]],
+    headingOrder: {
+      headings: [[['South', 1, 710], ['inspection.', 1, 740]], [reversedHeading, 2, 240]],
+      conflict: true,
+    },
+  },
+  {
+    id: 'wrap-pure', lookup: ['North inspection.', 1],
+    oldBody: [[firstFragment, 1, 635], [lastFragment, 2, 105]],
+    newBody: [[`${firstFragment} ${lastFragment}`, 2, 105]],
+    headingOrder: {
+      headings: [[['South', 2, 220], ['inspection.', 2, 250]], [reversedHeading, 2, 240]],
+      conflict: false,
+    },
+  },
+];
+const wrappedHeadingDiagnostic: TestCase = {
+  ...wrappedHeadingFollowups[0],
+  id: 'tight-cross',
+  headingOrder: {
+    headings: [[['South', 1, 710], ['inspection.', 1, 725]], [reversedHeading, 2, 240]],
+    conflict: true,
+  },
+};
 const cases: TestCase[] = [
   near, footer, reversed(footer),
   { ...near, id: 'one-wide', oldBody: body('old', 130) },
@@ -378,6 +407,7 @@ const cases: TestCase[] = [
   ...nextFollowups.flatMap(sample => [sample, reversed(sample)]),
   ...roleFollowups.flatMap(sample => [sample, reversed(sample)]),
   ...fontAndCopyFollowups.flatMap(sample => [sample, reversed(sample)]),
+  ...wrappedHeadingFollowups.flatMap(sample => [sample, reversed(sample)]),
 ];
 
 async function extractSources(paths: string[], sample: TestCase) {
@@ -401,7 +431,8 @@ async function extractSources(paths: string[], sample: TestCase) {
     }
   }
   if (sample.headingFontSize && sample.headingOrder) {
-    for (const [index, [expected, pageNumber, y]] of sample.headingOrder.headings.entries()) {
+    for (const [index, heading] of sample.headingOrder.headings.entries()) {
+      const [expected, pageNumber, y] = (Array.isArray(heading[0]) ? heading[0] : heading) as Source;
       const page = docs[index].pages[pageNumber - 1];
       const chars = new Map(page.chars.map(ch => [ch.id, ch]));
       const lines = page.lines.filter(line => line.baseline[1] === y);
@@ -672,8 +703,9 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
     await inspectEdit(page, edit, sample, key);
   }
   const {headings, conflict, crossedWords} = sample.headingOrder!;
+  const headingSources = headings.map(h => (Array.isArray(h[0]) ? h : [h]) as readonly Source[]);
   const bodies = [sample.oldBody!, sample.newBody!];
-  const checkSources = (locations: SourceLocation[], expected: Source[]) => {
+  const checkSources = (locations: SourceLocation[], expected: readonly Source[]) => {
     for (const source of expected) {
       const loc = locations.find(l => l.text === source[0] && l.pageIndex === source[1] - 1);
       assert.ok(loc, `Missing reviewed source ${source}`);
@@ -682,26 +714,37 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
   };
   if (conflict) {
     const index = result.unresolved.findIndex(u => /order/i.test(u.message) &&
-      [u.left, u.right].every((side, i) => side.some(l => l.text === headings[i][0])));
+      [u.left, u.right].every((side, i) => headingSources[i].every(h =>
+        side.some(l => l.text === h[0] && l.pageIndex === h[1] - 1))));
     assert.ok(index >= 0, 'Sentence tail and heading change order without a review notice');
     if (changes.length) {
       const card = page.locator(`[data-change-id="${changes[0].id}"]`);
       await card.getByRole('button', {name: 'Correspondence to review', exact: true}).click();
       await expect(page.locator('.location-hint')).toContainText('Source order differs');
       await returnToItem(page, card);
+    } else if (await page.locator('.cards .card').count()) {
+      const card = page.locator('.cards .card').first();
+      await card.getByRole('button', {name: 'View both sources'}).click();
+      await page.getByLabel('Search source text').fill(sample.lookup?.[0] ?? 'North inspection.');
+      await page.getByRole('button', {name: 'Search', exact: true}).click();
+      await page.getByRole('button', {name: `Baseline P${sample.lookup?.[1] ?? 1} · ${sample.lookup?.[0] ?? 'North inspection.'}`, exact: true}).click();
+      await returnToItem(page, card);
     }
     const notice = page.locator('.match-notices');
     await notice.locator('summary').click();
     const group = notice.locator(`#correspondence-${index}`);
-    await expect(group).toContainText(headings[0][0]);
-    await expect(group).toContainText(headings[1][0]);
+    for (const sideHeadings of headingSources) {
+      for (const [text] of sideHeadings) await expect(group).toContainText(text);
+    }
     const {left, right} = result.unresolved[index];
     for (const [i, locations] of [left, right].entries()) {
-      checkSources(locations, [...bodies[i], headings[i]]);
+      checkSources(locations, [...bodies[i], ...headingSources[i]]);
       const [phraseText, phrasePage, phraseY] = crossedWords?.[i] ?? ['to their'];
       const phrase = locations.find(l => l.text === phraseText && l.pageIndex === phrasePage! - 1);
       if (phrase) assertSource(phrase, [phraseText, phrasePage!, phraseY!]);
-      for (const loc of locations.filter(l => l.text === headings[i][0] ||
+      const headingTexts = new Set(headingSources[i].map(h => h[0]));
+      let headingShot = 0;
+      for (const loc of locations.filter(l => headingTexts.has(l.text) ||
         (phrase ? l === phrase : l.text.includes(phraseText)))) {
         const button = group.locator(`button[data-side="${loc.side}"][data-page="${loc.pageIndex}"]`)
           .filter({has: page.getByText(loc.text, {exact: true})});
@@ -713,7 +756,10 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
         await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
         await expect(button).toBeFocused();
         await expect(notice).toHaveAttribute('open', '');
-        await page.screenshot({path: join(output, `${key}-${loc.side}-${loc.text === headings[i][0] ? 'heading' : 'tail'}.png`)});
+        const tag = headingTexts.has(loc.text)
+          ? (headingSources[i].length > 1 ? `heading-${++headingShot}` : 'heading')
+          : 'tail';
+        await page.screenshot({path: join(output, `${key}-${loc.side}-${tag}.png`)});
       }
       if (crossedWords && !phrase) {
         await page.getByLabel('Search source text').fill(phraseText);
@@ -732,6 +778,13 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
   assert.ok(proof, 'Missing adopted passage and its sources');
   checkSources(proof.left, bodies[0]);
   checkSources(proof.right, bodies[1]);
+  if (headingSources[0].length !== headingSources[1].length) {
+    const headingPair = result.differences.find(d => !d.hasTextChange &&
+      headingSources[0].every(h => d.left.some(l => l.text === h[0] && l.pageIndex === h[1] - 1)));
+    assert.ok(headingPair, 'Missing established reflowed heading correspondence');
+    checkSources(headingPair.left, headingSources[0]);
+    checkSources(headingPair.right, headingSources[1]);
+  }
   const layout = result.differences.find(d => d.left.some(l => l.text.includes(firstFragment)));
   if (layout && !layout.hasTextChange) {
     const card = page.locator(`[data-change-id="${layout.id}"]`);
@@ -744,9 +797,10 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
       const [q] = loc.quads;
       await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
     }
-    await page.getByLabel('Search source text').fill(headings[0][0]);
+    const firstHeading = headingSources[0][0];
+    await page.getByLabel('Search source text').fill(firstHeading[0]);
     await page.getByRole('button', {name: 'Search', exact: true}).click();
-    await page.getByRole('button', {name: `Baseline P${headings[0][1]} · ${headings[0][0]}`, exact: true}).click();
+    await page.getByRole('button', {name: `Baseline P${firstHeading[1]} · ${firstHeading[0]}`, exact: true}).click();
     await returnToItem(page, card);
     await page.screenshot({path: join(output, key + '.png')});
   }
@@ -965,7 +1019,8 @@ const replayCases = process.env.POLICY_REPLAY_KNOWN_GAP === '1'
   : process.env.POLICY_REPLAY_HEADING_DIAGNOSTIC === '1' ? [headingCases[2], reversed(headingCases[2])]
   : process.env.POLICY_REPLAY_COVER_DIAGNOSTIC === '1' ? coverDiagnostics.flatMap(s => [s, reversed(s)])
   : process.env.POLICY_REPLAY_ROLE_DIAGNOSTIC === '1' ? roleDiagnostics.flatMap(s => [s, reversed(s)])
-  : process.env.POLICY_REPLAY_ISOLATION_DIAGNOSTIC === '1' ? isolationDiagnostics.flatMap(s => [s, reversed(s)]) : cases;
+  : process.env.POLICY_REPLAY_ISOLATION_DIAGNOSTIC === '1' ? isolationDiagnostics.flatMap(s => [s, reversed(s)])
+  : process.env.POLICY_REPLAY_WRAP_DIAGNOSTIC === '1' ? [wrappedHeadingDiagnostic, reversed(wrappedHeadingDiagnostic)] : cases;
 const selectedCases = replayCases.filter(sample => filter.test(sample.id));
 assert.ok(selectedCases.length, 'POLICY_REPLAY_FILTER did not select any cases');
 let browser: Browser | undefined;

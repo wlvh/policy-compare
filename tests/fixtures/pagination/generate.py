@@ -701,3 +701,22 @@ for name in ("copy-after", "copy-before", "copy-none", "copy-tight"):
         line("Retain inspection records.", 360)
         pdf.showPage()
         pdf.save()
+
+north, end = (180, "North inspection."), (410, "Retain inspection records.")
+wrapped_new = [[north], [(105, first + " " + last), (240, "South inspection."), end]]
+wrapped_old = {
+    "wrap-cross": [[north, (635, first), (710, "South"), (740, "inspection.")], [(105, last), end]],
+    "wrap-pure": [[north, (635, first)], [(105, last), (220, "South"), (250, "inspection."), end]],
+    "tight-cross": [[north, (635, first), (710, "South"), (725, "inspection.")], [(105, last), end]],
+}
+for name, old_pages in wrapped_old.items():
+    folder = out / name
+    folder.mkdir()
+    for filename, pages in (("old.pdf", old_pages), ("new.pdf", wrapped_new)):
+        pdf = canvas.Canvas(str(folder / filename), pagesize=(612, 850), invariant=1)
+        for rows in pages:
+            pdf.setFont("Helvetica", 10)
+            for y, text in rows:
+                pdf.drawString(40, 850 - y, text)
+            pdf.showPage()
+        pdf.save()

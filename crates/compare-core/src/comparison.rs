@@ -6,6 +6,7 @@ use std::{collections::BTreeSet, ops::Range};
 struct Pair {
     a: Unit,
     b: Unit,
+    spans: Option<[[usize; 2]; 2]>,
     method: &'static str,
     score: Option<f64>,
 }
@@ -211,6 +212,7 @@ fn bind(
     pairs.push(Pair {
         a: a[i].clone(),
         b: b[j].clone(),
+        spans: Some([[i, i + 1], [j, j + 1]]),
         method,
         score,
     });
@@ -786,6 +788,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             pairs.push(Pair {
                 a: pagination::passage(&a, old),
                 b: pagination::passage(&b, new),
+                spans: None,
                 method: PAGINATION,
                 score: None,
             });
@@ -827,7 +830,13 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             }
             candidates += 1;
             let method = if old.len() == 1 && new.len() == 1 { "exact-source-text" } else { "exact-text-reflow" };
-            pairs.push(Pair { a: joined(&a[old.clone()]), b: joined(&b[new.clone()]), method, score: None });
+            pairs.push(Pair {
+                a: joined(&a[old.clone()]),
+                b: joined(&b[new.clone()]),
+                spans: Some([[old.start, old.end], [new.start, new.end]]),
+                method,
+                score: None,
+            });
             ul.extend(old);
             ur.extend(new);
         }
@@ -1145,11 +1154,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     if !crossings.is_empty() {
         let sources = [&left, &right];
         let docs = [l, r];
-        let ordinary = pairs.iter().filter_map(|p| {
-            let (i, j) = (p.a.order, p.b.order);
-            (p.method != PAGINATION
-                && p.a.m.refs == a[i].m.refs && p.b.m.refs == b[j].m.refs).then_some([i, j])
-        });
+        let ordinary = pairs.iter().filter_map(|p| p.spans);
         let one_sided_edits = [(&al, &ambiguous_left), (&br, &ambiguous_right)].map(|(rows, ambiguous)| {
             rows.iter().copied().filter(|i| !exhausted && !ambiguous.contains(i)).collect()
         });
@@ -1187,11 +1192,16 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             let mut message = String::from(
                 "Source order differs between the passage fragments and the independently matched text listed here. Review which text changed position.",
             );
+            let span_unit = |units: &[Unit], [start, end]: [usize; 2]| {
+                if end - start == 1 { units[start].clone() } else { joined(&units[start..end]) }
+            };
             for conflict in &conflicts {
-                let [i, j] = conflict.rows;
-                message.push_str(&format!(" “{}”", a[i].m.raw));
-                aa.push(a[i].clone());
-                bb.push(b[j].clone());
+                let [old_span, new_span] = conflict.rows;
+                let left_witness = span_unit(&a, old_span);
+                let right_witness = span_unit(&b, new_span);
+                message.push_str(&format!(" “{}”", left_witness.m.raw));
+                aa.push(left_witness);
+                bb.push(right_witness);
             }
             let mut notice = issue("ambiguous_match", &message, &aa, &bb, l, r);
             for words in conflicts.into_iter().filter_map(|c| c.words) {
