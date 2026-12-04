@@ -226,6 +226,8 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
     }
     let mut edge_units = Set::new();
     let mut slots: Map<(usize, [u64; 2], Wording), Vec<[usize; 2]>> = Map::new();
+    let mut counter_candidates: Map<(usize, [u64; 2], i128, String, String), (bool, Vec<[usize; 2]>)> =
+        Map::new();
     for p in 0..doc.pages.len() {
         crate::checkpoint();
         let rows = page_range(source.units, p);
@@ -284,20 +286,58 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                     let digits = part.trim_end_matches(|c: char| !c.is_ascii_digit());
                     let Ok(number) = digits.parse::<usize>() else { continue };
                     let suffix = &raw[start + digits.len()..];
-                    // A terminal counter, or a counter followed by an explicit
-                    // total, can be running matter. A numbered title followed
-                    // by prose retains its own reading-order evidence even when
-                    // that prose ends with a clause or schedule number.
-                    if is_counter_suffix(suffix, number, continues) {
-                        let count = Wording::Counter(
-                            number as i128 - p as i128,
-                            raw[..start].to_owned(),
-                            suffix.to_owned(),
-                        );
-                        slots.entry((p, origin, count)).or_default().push(span);
+                    let direct = is_counter_suffix(suffix, number, continues);
+                    // A terminal counter or counter+total qualifies directly.
+                    // Multiple distinct edge slots stacked at the same x on one
+                    // page that share a labelled page number and increment
+                    // together on an adjacent page also witness a page stamp.
+                    let stacked_stamp = !raw[..start].trim().is_empty()
+                        && !suffix.trim_start().starts_with(['.', ':', ')'])
+                        && !suffix.chars().any(char::is_uppercase);
+                    if direct || stacked_stamp {
+                        let entry = counter_candidates
+                            .entry((
+                                p,
+                                origin,
+                                number as i128 - p as i128,
+                                raw[..start].to_owned(),
+                                suffix.to_owned(),
+                            ))
+                            .or_default();
+                        entry.0 |= direct;
+                        entry.1.push(span);
                     }
                 }
             }
+        }
+    }
+    let adjacent_counters: Vec<_> = counter_candidates
+        .iter()
+        .filter(|((page, origin, shift, prefix, suffix), _)| {
+            page.checked_sub(1).is_some_and(|p| {
+                counter_candidates
+                    .contains_key(&(p, *origin, *shift, prefix.clone(), suffix.clone()))
+            }) || counter_candidates
+                .contains_key(&(page + 1, *origin, *shift, prefix.clone(), suffix.clone()))
+        })
+        .collect();
+    let mut page_folio_origins: Map<(usize, u64, i128, &str), Set<[u64; 2]>> = Map::new();
+    for ((page, origin, shift, prefix, _), _) in &adjacent_counters {
+        page_folio_origins
+            .entry((*page, origin[0], *shift, prefix.as_str()))
+            .or_default()
+            .insert(*origin);
+    }
+    for ((page, origin, shift, prefix, suffix), (direct, ranges)) in adjacent_counters {
+        if *direct || page_folio_origins[&(*page, origin[0], *shift, prefix.as_str())].len() > 1 {
+            slots
+                .entry((
+                    *page,
+                    *origin,
+                    Wording::Counter(*shift, prefix.clone(), suffix.clone()),
+                ))
+                .or_default()
+                .extend(ranges.iter().copied());
         }
     }
     let mut spans = Set::new();
@@ -453,11 +493,10 @@ impl SourceOrder {
                 // same-page column neighbors sit outside that body range.
                 let w0 = range.clone().map(|k| units[k].spans[0][0]).fold(f64::INFINITY, f64::min);
                 let w1 = range.clone().map(|k| units[k].spans[0][1]).fold(f64::NEG_INFINITY, f64::max);
-                let row_size = range.clone().map(|k| size(&units[k], doc)).fold(0., f64::max);
                 let body_rows = span[s].iter().copied().chain(crossing.bounds[s]);
                 let left = body_rows.clone().map(|i| units[i].spans[0][0]).fold(f64::INFINITY, f64::min);
                 let right = body_rows.map(|i| units[i].spans[0][1]).fold(f64::NEG_INFINITY, f64::max);
-                if w0 > right || w1 < left || left - w0 > 4. * size(opening, doc).max(row_size) {
+                if w0 > right || w1 < left {
                     return false;
                 }
                 let first_unit = &units[row[s][0]];
@@ -510,15 +549,15 @@ impl SourceOrder {
         docs: [&Doc; 2],
         remaining: &mut u64,
     ) -> Option<bool> {
-        // Consecutive witnesses in the matched sequence can surround a real
-        // insertion or deletion. Their source ordinals need not be consecutive.
+        // An established same-lane correspondence after the closing bound on
+        // one side and before the opening bound on the other witnesses an
+        // order inversion across the bounded passage.
         for side in 0..2 {
             let peer = 1 - side;
             let end = crossing.bounds[side][1];
             let start = crossing.bounds[peer][0];
             let rows = &self.by_side[side];
             let offset = rows.partition_point(|row| row[side][0] <= end);
-            let mut previous = None;
             let mut tail = crossing.bounds.map(|bounds| [bounds[1], bounds[1] + 1]);
             for &row in &rows[offset..] {
                 crate::checkpoint();
@@ -531,20 +570,16 @@ impl SourceOrder {
                 if !(row[peer][0]..row[peer][1]).all(|k| same_column(&there[k], &there[start], docs[peer])) {
                     break;
                 }
-                if row[peer][0] >= start {
-                    // The end of a discovered passage can still have local
-                    // continuation lines. Extend through the next paired
-                    // range on the same or adjacent page and lane on both sides.
-                    if previous.is_some() || !self.follows_tail(tail, row, sources, docs, remaining)? {
-                        break;
-                    }
-                    tail = row;
-                    continue;
-                }
-                if previous.is_some_and(|prior| prior < row[peer][0]) {
+                if row[peer][1] <= start {
                     return Some(true);
                 }
-                previous = Some(row[peer][0]);
+                // The end of a discovered passage can still have local
+                // continuation lines. Extend through the next paired
+                // range on the same or adjacent page and lane on both sides.
+                if !self.follows_tail(tail, row, sources, docs, remaining)? {
+                    break;
+                }
+                tail = row;
             }
         }
         Some(false)

@@ -541,3 +541,58 @@ it('retains reading-order evidence when a numbered heading ends with a schedule 
     expect(bothWrapped.unresolved[0]?.message).toContain('“Section 1.”');
   }
 });
+
+it('reports order inversion across a bounded passage for a single long paragraph and a 41-point outdented heading', () => {
+  const h = 'North inspection.';
+  const t = 'Retain inspection records.';
+  const a = 'Workers must report observed faults';
+  const b = 'to their supervisor.';
+  const whole = `${a} ${b}`;
+  const note = 'Keep all original inspection records with the signed policy and give a copy to the issuing office for review.';
+
+  const oldSwap = textDoc([
+    {text: h, x: 96, y: 240},
+    {text: a, x: 96, y: 790},
+    {text: b, x: 96, y: 65, page: 1},
+    {text: t, x: 96, y: 400, page: 1},
+    {text: note, x: 96, y: 590, page: 1},
+  ]);
+  const newSwap = textDoc([
+    {text: note, x: 96, y: 95},
+    {text: h, x: 96, y: 240},
+    {text: whole, x: 96, y: 65, page: 1},
+    {text: t, x: 96, y: 400, page: 1},
+  ]);
+  const oldPure = textDoc([
+    {text: note, x: 96, y: 95},
+    {text: h, x: 96, y: 240},
+    {text: a, x: 96, y: 790},
+    {text: b, x: 96, y: 65, page: 1},
+    {text: t, x: 96, y: 400, page: 1},
+  ]);
+  for (const [left, right] of [[oldSwap, newSwap], [newSwap, oldSwap]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('complete_for_scope');
+    expect(res.differences.some(d => d.kind === 'Moved' && d.oldText === whole)).toBe(true);
+  }
+  expect(compare(oldPure, newSwap).differences.every(d => d.kind !== 'Moved')).toBe(true);
+
+  const oldHeading41 = textDoc([
+    {text: h, x: 108, y: 180},
+    {text: a, x: 108, y: 660},
+    {text: 'South inspection.', x: 67, y: 730},
+    {text: b, x: 108, y: 105, page: 1},
+    {text: t, x: 108, y: 390, page: 1},
+  ]);
+  const newHeading41 = textDoc([
+    {text: h, x: 108, y: 180},
+    {text: whole, x: 108, y: 105, page: 1},
+    {text: 'South inspection.', x: 67, y: 240, page: 1},
+    {text: t, x: 108, y: 390, page: 1},
+  ]);
+  for (const [left, right] of [[oldHeading41, newHeading41], [newHeading41, oldHeading41]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.unresolved[0]?.message).toContain('“South inspection.”');
+  }
+});

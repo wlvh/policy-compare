@@ -777,3 +777,46 @@ for key, heading in (("schedule-A", "Coverage under Schedule A"),
         line(800, heading)
         pdf.showPage()
         pdf.save()
+
+
+short_note = "Keep a signed copy."
+long_note = "Keep all original inspection records with the signed policy and give a copy to the issuing office for review."
+
+
+def write_order_control_pair(name: str, old_pages: list[list[tuple[int, int, str]]],
+                             new_pages: list[list[tuple[int, int, str]]]) -> None:
+    folder = out / name
+    folder.mkdir()
+    for filename, pages in (("old.pdf", old_pages), ("new.pdf", new_pages)):
+        pdf = canvas.Canvas(str(folder / filename), pagesize=(612, 850), invariant=1)
+        for rows in pages:
+            pdf.setFont("Helvetica", 10)
+            for x, y, text in rows:
+                pdf.drawString(x, 850 - y, text)
+            pdf.showPage()
+        pdf.save()
+
+
+for name, note_text, crossed in (("paragraph-long", long_note, True),
+                                 ("paragraph-short", short_note, True),
+                                 ("paragraph-pure", long_note, False)):
+    old_pages = [[(96, 240, "North inspection."), (96, 790, first)],
+                 [(96, 65, last), (96, 400, "Retain inspection records.")]]
+    if crossed:
+        old_pages[1].append((96, 590, note_text))
+    else:
+        old_pages[0].insert(0, (96, 95, note_text))
+    new_pages = [[(96, 95, note_text), (96, 240, "North inspection.")],
+                 [(96, 65, first + " " + last), (96, 400, "Retain inspection records.")]]
+    write_order_control_pair(name, old_pages, new_pages)
+
+for name, x, crossed in (("heading-40", 68, True),
+                         ("heading-41", 67, True),
+                         ("heading-41-pure", 67, False)):
+    old_pages = [[(108, 180, "North inspection."), (108, 660, first)], [(108, 105, last)]]
+    old_pages[0 if crossed else 1].append((x, 730 if crossed else 240, "South inspection."))
+    old_pages[1].append((108, 390, "Retain inspection records."))
+    new_pages = [[(108, 180, "North inspection.")],
+                 [(108, 105, first + " " + last), (x, 240, "South inspection."),
+                  (108, 390, "Retain inspection records.")]]
+    write_order_control_pair(name, old_pages, new_pages)
