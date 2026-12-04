@@ -278,3 +278,266 @@ it.each([
     expect(budget.right.some(loc => loc.text === added)).toBe(true);
   }
 });
+
+it('combines proven page fragments without changing the count of repeated passages', () => {
+  const a = 'The operator must report every observed defect';
+  const b = 'within two working days to the designated supervisor.';
+  const north = {text: 'North inspection.', y: 155};
+  const tail = {text: 'Retain inspection records.', y: 310, page: 1};
+  const south = [
+    {text: 'South inspection.', y: 450, page: 1},
+    {text: `${a} ${b}`, y: 475, page: 1},
+  ];
+  const left = textDoc([north, {text: a, y: 700}, {text: b, page: 1, y: 60}, tail, ...south]);
+  const right = textDoc([north, {text: `${a} ${b}`, page: 1, y: 60}, tail, ...south]);
+  const result = compare(left, right);
+  expect(result.unresolved).toEqual([]);
+  expect(result.differences.every(d => !d.hasTextChange && d.repeat === null)).toBe(true);
+  const passage = result.differences.find(d => d.oldText === `${a} ${b}`);
+  expect(passage?.left.map(loc => [loc.text, loc.pageIndex])).toEqual([[a, 0], [b, 1]]);
+  expect(passage?.right.map(loc => [loc.text, loc.pageIndex])).toEqual([[`${a} ${b}`, 1]]);
+  // Final pairing evidence can be checked even with no difference cards.
+  const adopted = result.alignment.find(entry => entry.passage)?.passage;
+  expect(adopted?.left).toEqual(passage?.left);
+  expect(adopted?.right).toEqual(passage?.right);
+  expect(adopted?.left.every(loc => resolveLocation(loc, [left, right]))).toBe(true);
+  expect(adopted?.right.every(loc => resolveLocation(loc, [left, right]))).toBe(true);
+});
+
+it('keeps a cross-page pair unresolved when the candidate budget does not cover its rivals', () => {
+  const a = 'The operator must report every observed defect';
+  const b = 'within two working days to the designated supervisor.';
+  const before = {text: 'Inspection procedure.', y: 155};
+  const after = {text: 'Retain inspection records.', y: 310, page: 1};
+  const left = textDoc([before, {text: a, y: 700}, {text: b, page: 1, y: 60}, after]);
+  const whole = `${a} ${b}`;
+  const right = textDoc([before, {text: whole, page: 1, y: 60}, {text: whole, page: 1, y: 135}, after]);
+  const result = compare(left, right, aviationProfile, {...aviationProfile.budget, candidates: 1});
+  expect(result.stats.candidates).toBe(1);
+  expect(result.status).toBe('partial');
+  expect(result.differences).toEqual([]);
+  expect(result.alignment.every(entry => !entry.passage)).toBe(true);
+  const incomplete = result.unresolved.find(u => u.reason === 'budget');
+  expect(incomplete?.left.map(loc => loc.text)).toEqual([a, b]);
+  expect(incomplete?.right.map(loc => loc.text)).toEqual([whole, whole]);
+});
+
+it('leaves a labelled page-edge row with no preceding source to the ordinary matcher', () => {
+  const head = {text: 'Inspection procedure.', y: 155};
+  const a = 'The operator must report every observed defect';
+  const b = 'within two working days to the designated supervisor.';
+  const tail = {text: 'Retain inspection records.', page: 1, y: 310};
+  const left = textDoc([{text: 'Reference: ID-004', x: 20, y: 25}, head,
+    {text: a, y: 700}, {text: b, page: 1, y: 60}, tail]);
+  const right = textDoc([{text: 'Reference: ID-005', x: 20, y: 25}, head,
+    {text: `${a} ${b}`, page: 1, y: 60}, tail]);
+  const result = compare(left, right);
+  expect(result.alignment.some(entry => entry.passage)).toBe(true);
+  const edit = result.differences.find(d => d.hasTextChange);
+  expect([edit?.oldText, edit?.newText]).toEqual(['Reference: ID-004', 'Reference: ID-005']);
+  expect(edit?.matchEvidence.method).toBe('literal-label-and-local-context');
+});
+
+it('retains an outdented heading of a different font size as an order witness while ignoring a side note', () => {
+  const first = 'Workers must report observed faults';
+  const last = 'to their supervisor.';
+  const make = (headingX: number, crossed: boolean, revised: boolean) => textDoc([
+    {text: 'North inspection.', x: 40, y: 180},
+    ...(!revised ? [
+      {text: first, x: 40, y: 680},
+      ...(crossed ? [{text: 'South inspection.', x: headingX, y: 730, size: 12}] : []),
+    ] : []),
+    {text: revised ? `${first} ${last}` : last, x: 40, y: 105, page: 1},
+    ...(revised || !crossed ? [{text: 'South inspection.', x: headingX, y: 240, size: 12, page: 1}] : []),
+    {text: 'Retain inspection records.', x: 40, y: 360, page: 1},
+  ]);
+  const crossed = compare(make(15, true, false), make(15, true, true));
+  expect(crossed.status).toBe('partial');
+  expect(crossed.differences).toEqual([]);
+  expect(crossed.unresolved[0]?.message).toContain('“South inspection.”');
+  expect(compare(make(15, false, false), make(15, false, true)).unresolved).toEqual([]);
+  expect(compare(make(430, true, false), make(430, true, true)).unresolved).toEqual([]);
+});
+
+it('includes same-page reflow chains when a duplicate passage is added nearby', () => {
+  const first = 'Workers must report observed faults';
+  const last = 'to their supervisor.';
+  const left = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: first, y: 790},
+    {text: last, y: 75, page: 1},
+    {text: 'Retain inspection records.', y: 360, page: 1},
+  ]);
+  const right = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: first, y: 45, page: 1},
+    {text: last, y: 75, page: 1},
+    {text: `${first} ${last}`, y: 195, page: 1},
+    {text: 'Retain inspection records.', y: 360, page: 1},
+  ]);
+  const forward = compare(left, right);
+  expect(forward.status).toBe('partial');
+  expect(forward.differences).toEqual([]);
+  expect(forward.unresolved[0]?.message).toContain('Occurrences in these sources: baseline 1, revised 2.');
+  expect(forward.unresolved[0]?.right.map(loc => loc.text)).toEqual([first, last, `${first} ${last}`]);
+  const reverse = compare(right, left);
+  expect(reverse.differences).toEqual([]);
+  expect(reverse.unresolved[0]?.message).toContain('Occurrences in these sources: baseline 2, revised 1.');
+});
+
+it('identifies multiple independent running rows in the outer margin band without masking body order', () => {
+  const first = 'The operator must report every observed defect';
+  const last = 'within two working days to the designated supervisor.';
+  const make = (revised: boolean) => textDoc([
+    {text: 'Inspection procedure.', x: 108, y: 180},
+    ...(!revised ? [{text: first, x: 108, y: 720}] : []),
+    {text: 'Page 1', x: 108, y: 832},
+    {text: 'File copy.', x: 430, y: 843, size: 8},
+    {text: revised ? `${first} ${last}` : last, x: 108, y: 60, page: 1},
+    {text: 'Record retention.', x: 108, y: 310, page: 1},
+    {text: 'Page 2', x: 108, y: 832, page: 1},
+    {text: 'File copy.', x: 430, y: 843, size: 8, page: 1},
+  ]);
+  const result = compare(make(false), make(true));
+  expect(result.status).toBe('complete_for_scope');
+  expect(result.unresolved).toEqual([]);
+  expect(result.differences.every(d => !d.hasTextChange)).toBe(true);
+  expect(result.alignment.some(entry => entry.passage)).toBe(true);
+});
+
+it('uses the full source range of an established reflowed heading when checking passage order', () => {
+  const first = 'Workers must report observed faults';
+  const last = 'to their supervisor.';
+  const revised = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: `${first} ${last}`, y: 105, page: 1},
+    {text: 'South inspection.', y: 240, page: 1},
+    {text: 'Retain inspection records.', y: 410, page: 1},
+  ]);
+  const wrapCross = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: first, y: 635},
+    {text: 'South', y: 710},
+    {text: 'inspection.', y: 740},
+    {text: last, y: 105, page: 1},
+    {text: 'Retain inspection records.', y: 410, page: 1},
+  ]);
+  const forward = compare(wrapCross, revised);
+  expect(forward.status).toBe('partial');
+  expect(forward.differences.every(d => !d.hasTextChange)).toBe(true);
+  expect(forward.unresolved[0]?.message).toContain('“South inspection.”');
+  expect(forward.unresolved[0]?.left.map(loc => loc.text)).toEqual([first, last, 'South', 'inspection.']);
+  expect(forward.unresolved[0]?.right.map(loc => loc.text)).toEqual([`${first} ${last}`, 'South inspection.']);
+
+  const reverse = compare(revised, wrapCross);
+  expect(reverse.status).toBe('partial');
+  expect(reverse.unresolved[0]?.right.map(loc => loc.text)).toEqual([first, last, 'South', 'inspection.']);
+
+  const wrapPure = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: first, y: 635},
+    {text: last, y: 105, page: 1},
+    {text: 'South', y: 220, page: 1},
+    {text: 'inspection.', y: 250, page: 1},
+    {text: 'Retain inspection records.', y: 410, page: 1},
+  ]);
+  const pure = compare(wrapPure, revised);
+  expect(pure.status).toBe('complete_for_scope');
+  expect(pure.unresolved).toEqual([]);
+  expect(pure.differences.every(d => !d.hasTextChange)).toBe(true);
+  expect(pure.alignment.some(entry => entry.passage)).toBe(true);
+});
+
+it('treats a reflowed page counter as running matter without exempting wrapped numbered headings', () => {
+  const first = 'Workers must report observed faults';
+  const last = 'to their supervisor.';
+  const oldDoc = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: first, y: 635},
+    {text: 'Page 1', y: 770},
+    {text: 'of 2', y: 800},
+    {text: last, y: 105, page: 1},
+    {text: 'Retain inspection records.', y: 410, page: 1},
+    {text: 'Page 2', y: 770, page: 1},
+    {text: 'of 2', y: 800, page: 1},
+  ]);
+  const firstOnly = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: 'Page 1 of 2', y: 770},
+    {text: `${first} ${last}`, y: 105, page: 1},
+    {text: 'Retain inspection records.', y: 410, page: 1},
+    {text: 'Page 2', y: 770, page: 1},
+    {text: 'of 2', y: 800, page: 1},
+  ]);
+  for (const [left, right] of [[oldDoc, firstOnly], [firstOnly, oldDoc]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('complete_for_scope');
+    expect(res.unresolved).toEqual([]);
+    expect(res.differences.every(d => !d.hasTextChange)).toBe(true);
+    expect(res.alignment.some(entry => entry.passage)).toBe(true);
+  }
+
+  const numberedOld = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: first, y: 635},
+    {text: 'Section 1.', y: 770},
+    {text: 'Coverage.', y: 800},
+    {text: last, y: 105, page: 1},
+    {text: 'Retain inspection records.', y: 410, page: 1},
+    {text: 'Section 2.', y: 770, page: 1},
+    {text: 'Coverage.', y: 800, page: 1},
+  ]);
+  const numberedNew = textDoc([
+    {text: 'North inspection.', y: 180},
+    {text: `${first} ${last}`, y: 635},
+    {text: 'Section 1. Coverage.', y: 770},
+    {text: 'Retain inspection records.', y: 410, page: 1},
+    {text: 'Section 2.', y: 770, page: 1},
+    {text: 'Coverage.', y: 800, page: 1},
+  ]);
+  const numbered = compare(numberedOld, numberedNew);
+  expect(numbered.status).toBe('partial');
+  expect(numbered.unresolved[0]?.message).toContain('“Section 1. Coverage.”');
+});
+
+it('retains reading-order evidence when a numbered heading ends with a schedule or clause number', () => {
+  const first = 'Workers must report observed faults';
+  const last = 'to their supervisor.';
+  for (const heading of ['Coverage under Schedule A', 'Coverage under Schedule 7']) {
+    const oldDoc = textDoc([
+      {text: 'North inspection.', y: 180},
+      {text: first, y: 635},
+      {text: 'Section 1.', y: 770},
+      {text: heading, y: 800},
+      {text: last, y: 105, page: 1},
+      {text: 'Retain inspection records.', y: 410, page: 1},
+      {text: 'Section 2.', y: 770, page: 1},
+      {text: heading, y: 800, page: 1},
+    ]);
+    const newSingleLine = textDoc([
+      {text: 'North inspection.', y: 180},
+      {text: `${first} ${last}`, y: 635},
+      {text: `Section 1. ${heading}`, y: 770},
+      {text: 'Retain inspection records.', y: 410, page: 1},
+      {text: 'Section 2.', y: 770, page: 1},
+      {text: heading, y: 800, page: 1},
+    ]);
+    const newStillWrapped = textDoc([
+      {text: 'North inspection.', y: 180},
+      {text: `${first} ${last}`, y: 635},
+      {text: 'Section 1.', y: 770},
+      {text: heading, y: 800},
+      {text: 'Retain inspection records.', y: 410, page: 1},
+      {text: 'Section 2.', y: 770, page: 1},
+      {text: heading, y: 800, page: 1},
+    ]);
+    for (const [left, right] of [[oldDoc, newSingleLine], [newSingleLine, oldDoc]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.unresolved[0]?.message).toContain(`“Section 1. ${heading}”`);
+    }
+    const bothWrapped = compare(oldDoc, newStillWrapped);
+    expect(bothWrapped.status).toBe('partial');
+    expect(bothWrapped.unresolved[0]?.message).toContain('“Section 1.”');
+  }
+});

@@ -2,6 +2,7 @@ mod comparison;
 mod edits;
 mod match_index;
 mod model;
+mod pagination;
 mod structure;
 mod text;
 use model::*;

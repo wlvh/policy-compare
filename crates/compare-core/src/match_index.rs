@@ -1,7 +1,7 @@
 //! Indexes for the existing source-text matching rules. Positions in each
 //! posting list follow document order; duplicates remain separate occurrences.
 use crate::{
-    model::{Doc, Map},
+    model::{Doc, Map, Set},
     structure::Unit,
     text::{trim, ws},
 };
@@ -10,6 +10,9 @@ use std::ops::Range;
 pub fn label(unit: &Unit) -> Option<&str> {
     unit.m.text
         .split_once(':')
+        // A line containing only a name and delimiter can remain a textual
+        // anchor. A field candidate must also carry a value on that line.
+        .filter(|(_, value)| !trim(value).is_empty())
         .map(|(prefix, _)| prefix)
         .filter(|prefix| !prefix.is_empty() && prefix.len() < 100)
 }
@@ -133,7 +136,7 @@ impl WindowText {
     }
 }
 
-const MAX_REFLOW: usize = 8;
+pub(crate) const MAX_REFLOW: usize = 8;
 
 // Each extension must be a nearby continuation in the same column. Crossing
 // a page requires adjacent pages and evidence at both page edges.
@@ -206,10 +209,10 @@ fn scoped_reflows(
 }
 
 impl ReflowPlan {
-    pub fn new(sources: [&SourceIndex; 2], texts: [&WindowText; 2], boundaries: [&[bool]; 2]) -> Self {
+    pub fn new(sources: [&SourceIndex; 2], texts: [&WindowText; 2], boundaries: [&[bool]; 2], used: [&Set<usize>; 2]) -> Self {
         let mut singles: Map<_, [Vec<usize>; 2]> = Map::new();
         for (side, source) in sources.iter().enumerate() {
-            for (i, unit) in source.units.iter().enumerate().filter(|(_, u)| u.cells.len() == 1) {
+            for (i, unit) in source.units.iter().enumerate().filter(|(i, u)| u.cells.len() == 1 && !used[side].contains(i)) {
                 crate::checkpoint();
                 let text = texts[side].get(i, 1);
                 if !text.is_empty() {
@@ -220,11 +223,11 @@ impl ReflowPlan {
         }
         let mut groups: Map<_, Spans> = Map::new();
         for (side, source) in sources.iter().enumerate() {
-            for (i, unit) in source.units.iter().enumerate().filter(|(_, u)| u.cells.len() == 1) {
+            for (i, unit) in source.units.iter().enumerate().filter(|(i, u)| u.cells.len() == 1 && !used[side].contains(i)) {
                 crate::checkpoint();
                 let first = unit.m.text.split_whitespace().next();
                 for len in 2..=MAX_REFLOW.min(source.units.len() - i) {
-                    if !boundaries[side][i + len - 2] { break; }
+                    if !boundaries[side][i + len - 2] || used[side].contains(&(i + len - 1)) { break; }
                     let key = (texts[side].get(i, len), first);
                     if singles.contains_key(&key) {
                         groups.entry(key).or_default()[side].push(i..i + len);

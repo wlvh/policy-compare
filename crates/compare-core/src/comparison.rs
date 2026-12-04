@@ -1,4 +1,4 @@
-use crate::{edits::*, model::*, structure::*, text::*};
+use crate::{edits::*, model::*, pagination, structure::*, text::*};
 use crate::match_index::{label, reflow_boundaries, token_score, ReflowPlan, SourceIndex, TokenIndex, WindowText, MIN_SCORE};
 use serde_json::json;
 use std::{collections::BTreeSet, ops::Range};
@@ -6,9 +6,13 @@ use std::{collections::BTreeSet, ops::Range};
 struct Pair {
     a: Unit,
     b: Unit,
+    spans: Option<[[usize; 2]; 2]>,
     method: &'static str,
     score: Option<f64>,
 }
+const PAGE_ROW: &str = "same-source-slot-on-witnessed-pages";
+const PAGINATION: &str = "cross-page-text-and-clause-bounds";
+
 fn issue(reason: &str, message: &str, a: &[Unit], b: &[Unit], l: &Doc, r: &Doc) -> V {
     json!({"reason":reason,"message":message,"left":a.iter().flat_map(|u|u.loc(l,"left")).collect::<Vec<_>>(),"right":b.iter().flat_map(|u|u.loc(r,"right")).collect::<Vec<_>>(),"defaultVisible":true})
 }
@@ -208,6 +212,7 @@ fn bind(
     pairs.push(Pair {
         a: a[i].clone(),
         b: b[j].clone(),
+        spans: Some([[i, i + 1], [j, j + 1]]),
         method,
         score,
     });
@@ -240,7 +245,16 @@ fn emit(
         let last = u.m.refs.iter().flatten().last().unwrap();
         (first.p, first.l) != (last.p, last.l)
     };
-    let rewrapped = old == now && matches!((a, b), (Some(a), Some(b))
+    let breaks = |u: &Unit| {
+        let mut previous = u.page();
+        u.m.refs.iter().enumerate().filter_map(|(i, r)| {
+            let page = r.as_ref()?.p;
+            (std::mem::replace(&mut previous, page) != page).then_some(i)
+        }).collect::<Vec<_>>()
+    };
+    let repaginated = method == PAGINATION && old == now
+        && matches!((a, b), (Some(a), Some(b)) if breaks(a) != breaks(b));
+    let rewrapped = repaginated || old == now && matches!((a, b), (Some(a), Some(b))
         if a.cells.len() == 1 && b.cells.len() == 1 && (spans_lines(a) || spans_lines(b))
             && line_count(a, l) != line_count(b, r));
     if old == now && !moved && !rewrapped {
@@ -278,19 +292,35 @@ fn emit(
     } else {
         vec![]
     };
-    diffs.push(json!({"id":id,"kind":kind,"structurePath":a.or(b).unwrap().path,"left":left,"right":right,"oldText":old,"newText":now,"textOps":ops,"hasTextChange":old!=now,"facts":facts,"repeat":null,"defaultVisible":true,"matchEvidence":{"method":method,"score":score,"details":["Engineering correspondence from source text and local context; no business identity or probability is asserted",method]},"reviewReasons":if rewrapped {vec!["Same text, different line wrapping."]} else {vec![]},"occurrences":[],"correspondence":if a.is_none() || b.is_none() {"unmatched"} else {"established"}}));
+    let mut review_reasons = vec![];
+    if moved && method == PAGINATION {
+        review_reasons.push("Order changed relative to neighboring clauses.");
+    }
+    if repaginated {
+        review_reasons.push("Same text, different page breaks.");
+    } else if rewrapped {
+        review_reasons.push("Same text, different line wrapping.");
+    }
+    diffs.push(json!({"id":id,"kind":kind,"structurePath":a.or(b).unwrap().path,"left":left,"right":right,"oldText":old,"newText":now,"textOps":ops,"hasTextChange":old!=now,"facts":facts,"repeat":null,"defaultVisible":true,"matchEvidence":{"method":method,"score":score,"details":["Engineering correspondence from source text and local context; no business identity or probability is asserted",method]},"reviewReasons":review_reasons,"occurrences":[],"correspondence":if a.is_none() || b.is_none() {"unmatched"} else {"established"}}));
 }
+struct IntervalScoring<'a> {
+    completed: Option<&'a CompletedRegions>,
+    edges: &'a [(usize, usize, f64)],
+    by_source: [&'a [Vec<usize>]; 2],
+}
+
 fn bind_local_intervals(
     left: &SourceIndex,
     right: &SourceIndex,
+    docs: [&Doc; 2],
     pairs: &mut Vec<Pair>,
     ul: &mut Set<usize>,
     ur: &mut Set<usize>,
-    completed: Option<&CompletedRegions>,
+    scoring: Option<IntervalScoring<'_>>,
 ) {
     let (a, b) = (left.units, right.units);
     let anchors = monotone(
-        &(0..pairs.len()).collect::<Vec<_>>(),
+        &(0..pairs.len()).filter(|&i| pairs[i].method != PAGE_ROW).collect::<Vec<_>>(),
         |i| pairs[*i].a.order as f64,
         |i| pairs[*i].b.order as f64,
         |i| pairs[*i].a.m.raw.len() as f64,
@@ -302,19 +332,123 @@ fn bind_local_intervals(
             .map(|i| (pairs[*i].a.order as isize, pairs[*i].b.order as isize)),
     );
     bounds.push((a.len() as isize, b.len() as isize));
-    for w in bounds.windows(2) {
+    for (interval, w) in bounds.windows(2).enumerate() {
+        crate::checkpoint();
         let left_range = (w[0].0 + 1) as usize..w[1].0 as usize;
         let right_range = (w[0].1 + 1) as usize..w[1].1 as usize;
-        if completed.is_some_and(|r| r.left[left_range.clone()].contains(&false)
+        if scoring.as_ref().and_then(|s| s.completed).is_some_and(|r| r.left[left_range.clone()].contains(&false)
             || r.right[right_range.clone()].contains(&false))
         {
             continue;
         }
+        let adjacent_sources = left_range.len() == 1 && right_range.len() == 1;
         let aa: Vec<_> = left_range.filter(|i| !ul.contains(i)).take(2).collect();
         let bb: Vec<_> = right_range.filter(|j| !ur.contains(j)).take(2).collect();
         if aa.len() == 1 && bb.len() == 1 && left.permits_table_pair(aa[0], right, bb[0]) {
             let i = aa[0];
             let j = bb[0];
+            if a[i].cells.len() == 1 && b[j].cells.len() == 1 && a[i].m.raw != b[j].m.raw {
+                let first = |unit: &Unit| *unit.m.refs.iter().flatten().next().unwrap();
+                let same_lane = |left: &Unit, xd: &Doc, right: &Unit, yd: &Doc, edge| {
+                    let (x, y) = (first(left).ch(xd), first(right).ch(yd));
+                    let position = |unit: &Unit, start| match edge {
+                        0 => start,
+                        1 => unit.spans[0][0].midpoint(unit.spans[0][1]),
+                        _ => unit.spans[0][1],
+                    };
+                    (position(left, x.origin[0]) - position(right, y.origin[0])).abs()
+                        <= if edge == 0 { x.size.max(y.size) } else { 1. }
+                };
+                let has_literal_peer = |unit: &Unit, other: &SourceIndex, used: &Set<usize>| {
+                    other.by_text.get(trim(&unit.m.text)).is_some_and(|matches| {
+                        matches.iter().any(|k| !used.contains(k) && other.units[*k].m.raw == unit.m.raw)
+                    })
+                };
+                // When the original wording is still present elsewhere,
+                // interval order alone cannot establish a replacement. Both
+                // bounds must identify the same local record on each side.
+                let bounds_same_lane = (0..3).any(|edge| {
+                    same_lane(&a[i], docs[0], &b[j], docs[1], edge) && w.iter().all(|&(x, y)| {
+                        a.get(x as usize).zip(b.get(y as usize)).is_some_and(|(old, new)| {
+                            old.page() == a[i].page() && new.page() == b[j].page()
+                                && same_lane(old, docs[0], &a[i], docs[0], edge)
+                                && same_lane(new, docs[1], &b[j], docs[1], edge)
+                        })
+                    })
+                });
+                let (old, new) = (first(&a[i]).ch(docs[0]), first(&b[j]).ch(docs[1]));
+                let same_slot = a[i].page() == b[j].page()
+                    && same_lane(&a[i], docs[0], &b[j], docs[1], 0)
+                    && (old.origin[1] - new.origin[1]).abs() <= old.size.max(new.size);
+                if !bounds_same_lane {
+                    if has_literal_peer(&a[i], right, ur) || has_literal_peer(&b[j], left, ul) {
+                        continue;
+                    }
+                    if !same_slot {
+                        // Give possible wording matches first use of these
+                        // sources. An unresolved alternative still competes.
+                        let Some(scoring) = &scoring else { continue };
+                        if scoring.by_source[0][i].iter().chain(&scoring.by_source[1][j]).any(|&edge| {
+                            let (p, q, _) = scoring.edges[edge];
+                            (p, q) != (i, j) && !ul.contains(&p) && !ur.contains(&q)
+                        }) {
+                            continue;
+                        }
+                        // These additional cases depend on the original source
+                        // sequence. A gap made singleton by other matches
+                        // cannot use them to infer a replacement.
+                        let single_line = |u: &Unit| {
+                            let head = first(u);
+                            let tail = u.m.refs.iter().flatten().last().unwrap();
+                            u.split_row_text.is_none() && head.p == tail.p && head.l == tail.l
+                        };
+                        if !adjacent_sources || !single_line(&a[i]) || !single_line(&b[j]) {
+                            continue;
+                        }
+                        let bound_ids = [interval.checked_sub(1).and_then(|k| anchors.get(k)),
+                            anchors.get(interval)];
+                        // A joined passage's first source is not an independent
+                        // bound for a nearby physical row. An independently
+                        // matched paragraph on one page keeps every source line.
+                        let paragraph = |u: &Unit| {
+                            u.cells.len() == 1 && u.split_row_text.is_none()
+                                && u.m.refs.iter().flatten().last().unwrap().p == u.page()
+                        };
+                        let [before, after] = bound_ids.map(|id| id.map(|&k| &pairs[k]).filter(|p| {
+                            p.method != PAGINATION && p.method != PAGE_ROW
+                                && p.a.m.refs == a[p.a.order].m.refs
+                                && p.b.m.refs == b[p.b.order].m.refs
+                                && paragraph(&p.a) && paragraph(&p.b)
+                        }));
+                        let pages = [a[i].page(), b[j].page()];
+                        let local = |bound: &Pair| [bound.a.page(), bound.b.page()] == pages;
+                        let aligned = (0..3).any(|edge| same_lane(&a[i], docs[0], &b[j], docs[1], edge));
+                        let both_local = before.is_some_and(local) && after.is_some_and(local);
+                        let at_page_boundary = (before.is_some_and(local)
+                            && (bound_ids[1].is_none() || after.is_some_and(|p| p.a.page() > pages[0] && p.b.page() > pages[1])))
+                            || (after.is_some_and(local)
+                                && (bound_ids[0].is_none() || before.is_some_and(|p| p.a.page() < pages[0] && p.b.page() < pages[1])));
+                        let split_interval = before.zip(after).is_some_and(|(start, end)| {
+                            // The two bounds establish the column of this
+                            // source interval. The corresponding value rows
+                            // have their own left, center, or right alignment.
+                            (start.a.page() == pages[0] && end.b.page() == pages[1]
+                                || end.a.page() == pages[0] && start.b.page() == pages[1])
+                                && end.a.page() == start.a.page() + 1
+                                && end.b.page() == start.b.page() + 1
+                                && (0..3).any(|edge| {
+                                    same_lane(&start.a, docs[0], &end.a, docs[0], edge)
+                                        && same_lane(&start.b, docs[1], &end.b, docs[1], edge)
+                                        && same_lane(&start.a, docs[0], &start.b, docs[1], edge)
+                                        && same_lane(&end.a, docs[0], &end.b, docs[1], edge)
+                                })
+                        });
+                        if !aligned || !(both_local || split_interval || at_page_boundary) {
+                            continue;
+                        }
+                    }
+                }
+            }
             let repeated = left.count(&a[i].m.text) > 1
                 || right.count(&b[j].m.text) > 1;
             // Repeated page lines can use explicit adjacent anchors on each page;
@@ -619,15 +753,66 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     let mut exhausted = false;
     let left = SourceIndex::new(&a);
     let right = SourceIndex::new(&b);
-    // Reflow: compare small consecutive groups before any occurrence is consumed.
+    let left_boundaries = reflow_boundaries(&a, l);
+    let right_boundaries = reflow_boundaries(&b, r);
+    let mut paginated = [Set::new(), Set::new()];
+    let mut crossings = Vec::new();
+    if let Some(plan) = pagination::plan(
+        [&left, &right],
+        [&left_boundaries, &right_boundaries],
+        [l, r],
+        &mut candidates,
+        candidate_limit,
+    ) {
+        for [old, new] in plan.uncertain {
+            let aa: Vec<_> = old.iter().map(|span| pagination::passage(&a, span)).collect();
+            let bb: Vec<_> = new.iter().map(|span| pagination::passage(&b, span)).collect();
+            let mut message = "The same nearby clauses support competing cross-page passages. Candidate source locations are retained.".to_owned();
+            let disjoint = |spans: &[Vec<usize>]| {
+                let mut units = Set::new();
+                spans.iter().flatten().all(|i| units.insert(*i))
+            };
+            let first = words(&aa[0].m.raw);
+            if aa.len() != bb.len() && disjoint(&old) && disjoint(&new)
+                && aa.iter().chain(&bb).all(|u| words(&u.m.raw) == first)
+            {
+                message.push_str(&format!(" Occurrences in these sources: baseline {}, revised {}.", aa.len(), bb.len()));
+            }
+            un.push(issue("ambiguous_match", &message, &aa, &bb, l, r));
+            ul.extend(old.into_iter().flatten());
+            ur.extend(new.into_iter().flatten());
+        }
+        for crossing in plan.confirmed {
+            let [old, new] = &crossing.spans;
+            let index = pairs.len();
+            pairs.push(Pair {
+                a: pagination::passage(&a, old),
+                b: pagination::passage(&b, new),
+                spans: None,
+                method: PAGINATION,
+                score: None,
+            });
+            paginated[0].extend(old.iter().copied());
+            paginated[1].extend(new.iter().copied());
+            ul.extend(old.iter().copied());
+            ur.extend(new.iter().copied());
+            crossings.push((index, crossing));
+        }
+        for [i, j] in plan.page_rows {
+            if !ul.contains(&i) && !ur.contains(&j) {
+                bind(&mut pairs, &mut ul, &mut ur, &a, &b, i, j, PAGE_ROW, None);
+            }
+        }
+    } else {
+        exhausted = true;
+    }
+    // Reflow: compare small consecutive groups from the remaining source.
     // This is exact text equivalence only, with raw whitespace retained in ops.
     {
         let left_text = WindowText::from_raw(a.iter().map(|u| u.m.raw.as_str()));
         let right_text = WindowText::from_raw(b.iter().map(|u| u.m.raw.as_str()));
-        let left_boundaries = reflow_boundaries(&a, l);
-        let right_boundaries = reflow_boundaries(&b, r);
         let plan = ReflowPlan::new([&left, &right], [&left_text, &right_text],
-            [&left_boundaries, &right_boundaries]);
+            [&left_boundaries, &right_boundaries], [&ul, &ur]);
         // Reserve competing source spans together. Later one-row matching and
         // scrolling must not turn their fragments back into established pairs.
         for [old, new] in plan.uncertain {
@@ -645,7 +830,13 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             }
             candidates += 1;
             let method = if old.len() == 1 && new.len() == 1 { "exact-source-text" } else { "exact-text-reflow" };
-            pairs.push(Pair { a: joined(&a[old.clone()]), b: joined(&b[new.clone()]), method, score: None });
+            pairs.push(Pair {
+                a: joined(&a[old.clone()]),
+                b: joined(&b[new.clone()]),
+                spans: Some([[old.start, old.end], [new.start, new.end]]),
+                method,
+                score: None,
+            });
             ul.extend(old);
             ur.extend(new);
         }
@@ -778,7 +969,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     // Unique remaining units between stable source anchors support arbitrary
     // local replacements, including words with no shared tokens. Repeated
     // source rows do not gain an invented identity from their order.
-    bind_local_intervals(&left, &right, &mut pairs, &mut ul, &mut ur, None);
+    bind_local_intervals(&left, &right, [l, r], &mut pairs, &mut ul, &mut ur, None);
     let mut scored = vec![];
     let mut scored_by_left = vec![Vec::new(); a.len()];
     let mut scored_by_right = vec![Vec::new(); b.len()];
@@ -909,7 +1100,11 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         }
     }
     let regions = exhausted.then(|| completed_regions(&pairs, &scored, &open_left, &open_right, has_unscored));
-    bind_local_intervals(&left, &right, &mut pairs, &mut ul, &mut ur, regions.as_ref());
+    bind_local_intervals(&left, &right, [l, r], &mut pairs, &mut ul, &mut ur, Some(IntervalScoring {
+        completed: regions.as_ref(),
+        edges: &scored,
+        by_source: [&scored_by_left, &scored_by_right],
+    }));
 
     // In an unfinished interval, still show both sides of fully scored
     // ambiguity. A lone row there may still gain a local counterpart.
@@ -954,9 +1149,78 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         ambiguous_left.extend(aa);
         ambiguous_right.extend(bb);
     }
+    let mut order_conflicts = Set::new();
+    let mut reordered = Set::new();
+    if !crossings.is_empty() {
+        let sources = [&left, &right];
+        let docs = [l, r];
+        let ordinary = pairs.iter().filter_map(|p| p.spans);
+        let one_sided_edits = [(&al, &ambiguous_left), (&br, &ambiguous_right)].map(|(rows, ambiguous)| {
+            rows.iter().copied().filter(|i| !exhausted && !ambiguous.contains(i)).collect()
+        });
+        let order = pagination::SourceOrder::new(
+            ordinary,
+            sources,
+            [&left_boundaries, &right_boundaries],
+            docs,
+            one_sided_edits,
+        );
+        let mut remaining = candidate_limit - candidates;
+        for (index, crossing) in &crossings {
+            let conflicts = order.conflicts(crossing, sources, docs);
+            if conflicts.is_empty() {
+                match order.reordered(crossing, sources, docs, &mut remaining) {
+                    Some(true) => { reordered.insert(*index); }
+                    Some(false) => {}
+                    None => {
+                        let pair = &pairs[*index];
+                        un.push(issue(
+                            "budget",
+                            "Source-order verification reached its work limit. The passage wording and its source locations remain available.",
+                            std::slice::from_ref(&pair.a),
+                            std::slice::from_ref(&pair.b),
+                            l, r,
+                        ));
+                    }
+                }
+                continue;
+            }
+            order_conflicts.insert(*index);
+            let pair = &pairs[*index];
+            let mut aa = vec![pair.a.clone()];
+            let mut bb = vec![pair.b.clone()];
+            let mut message = String::from(
+                "Source order differs between the passage fragments and the independently matched text listed here. Review which text changed position.",
+            );
+            let span_unit = |units: &[Unit], [start, end]: [usize; 2]| {
+                if end - start == 1 { units[start].clone() } else { joined(&units[start..end]) }
+            };
+            for conflict in &conflicts {
+                let [old_span, new_span] = conflict.rows;
+                let left_witness = span_unit(&a, old_span);
+                let right_witness = span_unit(&b, new_span);
+                message.push_str(&format!(" “{}”", left_witness.m.raw));
+                aa.push(left_witness);
+                bb.push(right_witness);
+            }
+            let mut notice = issue("ambiguous_match", &message, &aa, &bb, l, r);
+            for words in conflicts.into_iter().filter_map(|c| c.words) {
+                for (side, units, doc, word) in [("left", &a, l, &words[0]), ("right", &b, r, &words[1])] {
+                    let sources = notice[side].as_array_mut().unwrap();
+                    for location in word.locations(units, doc, side) {
+                        if !sources.contains(&location) {
+                            sources.push(location);
+                        }
+                    }
+                }
+            }
+            un.push(notice);
+        }
+        candidates = candidate_limit - remaining;
+    }
     crate::notify(3);
     let stable: Set<_> = monotone(
-        &(0..pairs.len()).collect::<Vec<_>>(),
+        &(0..pairs.len()).filter(|&i| pairs[i].method != PAGE_ROW && !order_conflicts.contains(&i)).collect::<Vec<_>>(),
         |i| pairs[*i].a.order as f64,
         |i| pairs[*i].b.order as f64,
         |i| pairs[*i].a.m.raw.len() as f64,
@@ -965,13 +1229,28 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     .collect();
     let mut alignment = vec![];
     for (i, pair) in pairs.iter().enumerate() {
+        let scroll_anchor = stable.contains(&i);
+        let conflict = order_conflicts.contains(&i);
+        if conflict && pair.a.m.raw == pair.b.m.raw {
+            continue;
+        }
+        let adopted_passage = pair.method == PAGINATION && pair.a.m.raw == pair.b.m.raw;
         let row_moved = !stable.contains(&i)
             || (pair.a.order != pair.b.order
                 && left.contexts[pair.a.order] != right.contexts[pair.b.order]);
-        if stable.contains(&i) {
+        if scroll_anchor || adopted_passage {
             let aa = pair.a.m.refs.iter().flatten().next().unwrap();
             let bb = pair.b.m.refs.iter().flatten().next().unwrap();
-            alignment.push(json!({"leftPage":aa.p,"leftY":aa.ch(l).origin[1],"rightPage":bb.p,"rightY":bb.ch(r).origin[1]}));
+            let mut anchor = json!({"leftPage":aa.p,"leftY":aa.ch(l).origin[1],"rightPage":bb.p,"rightY":bb.ch(r).origin[1]});
+            // Record the adopted passage at final comparison emission. A
+            // scroll anchor alone only identifies its first glyph on each side.
+            if adopted_passage {
+                anchor["passage"] = json!({"left":pair.a.loc(l, "left"),"right":pair.b.loc(r, "right")});
+            }
+            if !scroll_anchor {
+                anchor["scroll"] = json!(false);
+            }
+            alignment.push(anchor);
         }
         if let (Some(ha), Some(hb)) = (
             left.headers[pair.a.order],
@@ -1033,18 +1312,28 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             }
             continue;
         }
+        let first_diff = diffs.len();
         emit(
             Some(&pair.a),
             Some(&pair.b),
             pair.method,
             pair.score,
-            !stable.contains(&i),
+            // A bounded passage already has its own before/after source
+            // evidence. Its placement in the scroll chain is independent.
+            reordered.contains(&i) || (!scroll_anchor && pair.method != PAGE_ROW && pair.method != PAGINATION),
             l,
             r,
             budget,
             &mut diffs,
             &mut un,
         );
+        if conflict {
+            for diff in &mut diffs[first_diff..] {
+                diff["reviewReasons"].as_array_mut().unwrap().push(json!(
+                    "The passage also has a source-order conflict. See Correspondence to review."
+                ));
+            }
+        }
     }
     for i in al {
         let start = diffs.len();
@@ -1103,6 +1392,14 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             continue;
         };
         if aa.len() == bb.len() || aa.len().max(bb.len()) < 2 {
+            continue;
+        }
+        // Layout changes alter the count of physical comparison units.
+        // Confirmed fragments already belong to a passage; keep any remaining
+        // occurrences as individual results instead of folding these counts.
+        if aa.iter().any(|u| paginated[0].contains(&u.order))
+            || bb.iter().any(|u| paginated[1].contains(&u.order))
+        {
             continue;
         }
         if pairs

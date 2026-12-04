@@ -276,6 +276,11 @@ export const DifferenceSchemaV2 = DifferenceSchema.omit({ category: true }).exte
 export const ResultSchemaV2 = ResultSchema.extend({
   schemaVersion: z.literal(RESULT_VERSION),
   differences: z.array(DifferenceSchemaV2),
+  alignment: z.array(ResultSchema.shape.alignment.element.extend({
+    // Final adopted sources for a cross-page passage with unchanged wording.
+    passage: z.object({ left: z.array(LocationSchema), right: z.array(LocationSchema) }).optional(),
+    scroll: z.literal(false).optional(),
+  })),
 });
 export type Fact = z.infer<typeof FactSchema>;
 export type DifferenceV2 = z.infer<typeof DifferenceSchemaV2>;

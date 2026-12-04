@@ -49,7 +49,14 @@ const countDelta = (d: Difference) => {
   const delta = d.repeat!.right - d.repeat!.left;
   return `${Math.abs(delta)} ${delta > 0 ? "more" : "fewer"} occurrence${Math.abs(delta) === 1 ? "" : "s"}`;
 };
+const paginationMatch = "cross-page-text-and-clause-bounds";
+const pageBreakChanged = (d: Difference) =>
+  d.kind !== "Moved" && !d.hasTextChange && d.matchEvidence.method === paginationMatch;
 const change = (d: Difference) =>
+  pageBreakChanged(d) ? "Page break changed" :
+  d.kind === "Moved" && d.matchEvidence.method === paginationMatch
+    ? d.hasTextChange ? "Moved with text changes" : "Moved, text unchanged"
+    :
   d.facts.includes("whitespace_only")
     ? "Only whitespace changed"
     : d.kind === "Added" || d.kind === "Removed"
@@ -64,6 +71,8 @@ const change = (d: Difference) =>
 const bases: Record<string, string> = {
   "exact-source-text": "Identical source text",
   "exact-text-reflow": "Same text across different blocks",
+  [paginationMatch]: "Matching wording and surrounding clauses",
+  "same-source-slot-on-witnessed-pages": "Same position on corresponding pages",
   "literal-label-and-local-context": "Same label and nearby text",
   "source-cells-and-column-text": "Matching cell text and columns",
   "source-column-text": "Corresponding source columns",
@@ -144,12 +153,23 @@ function RepeatCountSummary({ differences, onLocate }: {
     </details>;
 }
 
+function sourcePages(d: Difference) {
+  const edits = d.textOps.filter(op => op.kind !== 'equal');
+  return (['left', 'right'] as const).map(side => {
+    const selection = edits.flatMap(op => op[side]);
+    const pages = [...new Set((selection.length ? selection : d[side]).map(loc => loc.pageIndex + 1))];
+    const label = side === 'left' ? 'Baseline' : 'Revised';
+    return pages.length ? `${label} ${pages.length === 1 ? 'p.' : 'pp.'} ${pages.join(', ')}` : '';
+  }).filter(Boolean).join(' · ');
+}
 function reviewSelection(d: Difference, operations: Difference['textOps'], coarse: boolean): ReviewAnchor {
   const references = [...d.left, ...d.right];
   const edits = operations.flatMap(o => [...o.left, ...o.right]);
   const spacing = d.facts.includes('whitespace_only');
   const neutral = coarse || spacing || !d.hasTextChange || !d.left.length || !d.right.length || !edits.length;
-  const hint = spacing ? 'Only whitespace changed. The nearby text is marked in both PDFs.'
+  const hint = (!d.hasTextChange && d.matchEvidence.method === paginationMatch)
+    ? 'The matching passage is marked in both PDFs.'
+    : spacing ? 'Only whitespace changed. The nearby text is marked in both PDFs.'
     : coarse ? 'Word-level detail incomplete. This is the complete source range; highlighting is coarse.'
     : !edits.length && d.left.length && d.right.length && d.hasTextChange ? 'Full source range. Exact edit positions are unavailable.' : '';
   return {id:d.id, references, neutral, hint, sources:neutral ? references : edits};
@@ -626,7 +646,7 @@ function App() {
     // Use the existing text alignment, including across page boundaries.
     // Equal physical page numbers alone do not establish a correspondence.
     const ordered = result.alignment.flatMap(a => {
-      if ((side ? a.rightPage : a.leftPage) !== pageIndex) return [];
+      if (a.scroll === false || (side ? a.rightPage : a.leftPage) !== pageIndex) return [];
       const offset = to.pointOffset(side ? a.leftPage : a.rightPage, side ? a.leftY : a.rightY);
       return offset === null ? [] : [[side ? a.rightY : a.leftY, offset]];
     })
@@ -854,7 +874,7 @@ function App() {
           {hits.length > 0 && (
             <div className="hits">
               {hits.map((h, i) => (
-                <button key={i} onClick={() => locate(h)}>
+                <button key={i} onClick={() => {rememberChange();setSelectedId('');locate(h);}}>
                   {h[0]?.side === "left" ? "Baseline" : "Revised"} P
                   {(h[0]?.pageIndex ?? 0) + 1} · {h.map((x) => x.text).join("")}
                 </button>
@@ -916,8 +936,7 @@ function App() {
                 </h3>}
                 <DifferenceText difference={d} coarse={relatedWordDetail(d,result?.unresolved ?? []).length>0}
                   onLocate={operations=>selectDifference(d,operations)} />
-                <small className="source-pages">{[d.left.length ? `Baseline p. ${d.left[0].pageIndex + 1}` : '',
-                  d.right.length ? `Revised p. ${d.right[0].pageIndex + 1}` : ''].filter(Boolean).join(' · ')}</small>
+                <small className="source-pages">{sourcePages(d)}</small>
                 {countOnly(d) && <small>Occurrences: {d.repeat!.left} → {d.repeat!.right}; match unresolved. Please check attribution.</small>}
                 {d.reviewReasons.length > 0 && (
                   <small>{d.reviewReasons.join("; ")}</small>

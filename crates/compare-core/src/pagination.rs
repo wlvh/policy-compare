@@ -1,0 +1,839 @@
+//! Comparison candidates across a single physical page break.
+//! Source slots between fragments stay available to the normal matcher.
+use crate::{
+    match_index::{label, SourceIndex, MAX_REFLOW},
+    model::{locations, Doc, Map, Set, V},
+    structure::{joined, Unit},
+    text::{trim, words, ws},
+};
+use std::ops::Range;
+
+const MAX_SCOPE_SLOTS: usize = 16;
+
+type Span = Vec<usize>;
+type Scope = [[usize; 2]; 2];
+
+pub struct PaginationPlan {
+    pub confirmed: Vec<Crossing>,
+    pub uncertain: Vec<[Vec<Span>; 2]>,
+    pub page_rows: Vec<[usize; 2]>,
+}
+
+pub struct Crossing {
+    pub spans: [Span; 2],
+    bounds: Scope,
+}
+
+pub fn passage(units: &[Unit], span: &[usize]) -> Unit {
+    joined(&span.iter().map(|&i| units[i].clone()).collect::<Vec<_>>())
+}
+
+fn page_range(units: &[Unit], page: usize) -> Range<usize> {
+    units.partition_point(|u| u.page() < page)..units.partition_point(|u| u.page() <= page)
+}
+
+fn prose(unit: &Unit, doc: &Doc) -> bool {
+    unit.cells.len() == 1
+        && unit.split_row_text.is_none()
+        && unit
+            .m
+            .refs
+            .iter()
+            .flatten()
+            .all(|r| r.line(doc).direction[0] > 0.98)
+}
+
+fn size(unit: &Unit, doc: &Doc) -> f64 {
+    unit.m.refs.iter().flatten().next().unwrap().ch(doc).size
+}
+
+fn same_column(a: &Unit, b: &Unit, doc: &Doc) -> bool {
+    prose(a, doc)
+        && prose(b, doc)
+        && (a.spans[0][0] - b.spans[0][0]).abs() <= size(a, doc).max(size(b, doc))
+}
+
+fn completes_sentence(unit: &Unit) -> bool {
+    unit.m.raw.trim_end().ends_with(['.', '!', '?', ':', ';'])
+}
+
+fn peer_anchor(unit: &Unit, source: &SourceIndex, peer: &SourceIndex) -> Option<usize> {
+    if source.count(&unit.m.text) != 1 || !unit.m.raw.chars().any(char::is_alphabetic) {
+        return None;
+    }
+    let &[j] = peer.by_text.get(trim(&unit.m.text))?.as_slice() else {
+        return None;
+    };
+    (unit.m.raw == peer.units[j].m.raw).then_some(j)
+}
+
+fn collect_crossings(
+    scopes: &mut Map<Scope, [Vec<Span>; 2]>,
+    sources: [&SourceIndex; 2],
+    doc: &Doc,
+    side: usize,
+) {
+    let source = sources[side];
+    let peer = sources[1 - side];
+    let units = source.units;
+    for page in 1..doc.pages.len() {
+        crate::checkpoint();
+        let first = page_range(units, page - 1);
+        let second = page_range(units, page);
+        for i in first.start.max(first.end.saturating_sub(MAX_SCOPE_SLOTS))..first.end {
+            crate::checkpoint();
+            if completes_sentence(&units[i]) || label(&units[i]).is_some() {
+                continue;
+            }
+            // A nearby extra occurrence can sit between the shared clause
+            // and either fragment. Look for common bounds within the same
+            // page and slot limit in both directions.
+            let Some((before, peer_before)) = (i.saturating_sub(MAX_SCOPE_SLOTS).max(first.start)
+                ..i)
+                .rev()
+                .filter(|&k| same_column(&units[k], &units[i], doc))
+                .find_map(|k| peer_anchor(&units[k], source, peer).map(|peer| (k, peer)))
+            else {
+                continue;
+            };
+            for j in second.clone().take(MAX_SCOPE_SLOTS) {
+                crate::checkpoint();
+                if !same_column(&units[i], &units[j], doc) || label(&units[j]).is_some() {
+                    continue;
+                }
+                // Intervening rows may themselves be candidates, such as
+                // a second copy before the unchanged closing clause.
+                let Some((after, peer_after)) = (j + 1
+                    ..second.end.min(before + MAX_SCOPE_SLOTS + 1))
+                    .filter(|&k| same_column(&units[j], &units[k], doc))
+                    .find_map(|k| peer_anchor(&units[k], source, peer).map(|peer| (k, peer)))
+                else {
+                    continue;
+                };
+                if after - before > MAX_SCOPE_SLOTS
+                    || !(2..=MAX_SCOPE_SLOTS).contains(&peer_after.saturating_sub(peer_before))
+                {
+                    continue;
+                }
+                let mut scope = [[before, after], [peer_before, peer_after]];
+                if side == 1 {
+                    scope.swap(0, 1);
+                }
+                scopes.entry(scope).or_default()[side].push(vec![i, j]);
+            }
+        }
+    }
+}
+
+fn scope_passages(
+    source: &SourceIndex,
+    boundaries: &[bool],
+    doc: &Doc,
+    [before, after]: [usize; 2],
+    spans: &mut Vec<Span>,
+) {
+    let units = source.units;
+    if units[after].page() > units[before].page() + 1 {
+        return;
+    }
+    let eligible = |i: usize| {
+        label(&units[i]).is_none()
+            && same_column(&units[before], &units[i], doc)
+            && same_column(&units[after], &units[i], doc)
+    };
+    for i in (before + 1..after).filter(|&i| eligible(i)) {
+        spans.push(vec![i]);
+        let page = units[i].page();
+        for end in i + 1..(i + MAX_REFLOW).min(after) {
+            if !boundaries[end - 1] || units[end].page() != page || !eligible(end) {
+                break;
+            }
+            spans.push((i..=end).collect());
+        }
+    }
+    spans.sort_unstable();
+    spans.dedup();
+}
+
+fn shared_word_ends(a: &[&str], b: &[&str]) -> (usize, usize) {
+    let prefix = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    let suffix = a[prefix..].iter().rev().zip(b[prefix..].iter().rev())
+        .take_while(|(x, y)| x == y).count();
+    (prefix, suffix)
+}
+
+// The outside clauses are already established. An interior edit requires
+// shared wording on both sides, while a replacement at the sentence end can
+// use the shared prefix and sentence punctuation.
+fn bounded_edit(old: &str, new: &str, seams: [Option<usize>; 2]) -> bool {
+    let a: Vec<_> = old.split(' ').collect();
+    let b: Vec<_> = new.split(' ').collect();
+    let (prefix, suffix) = shared_word_ends(&a, &b);
+    if prefix < 3 {
+        return false;
+    }
+    let mut changed = [a.len() - prefix - suffix, b.len() - prefix - suffix];
+    changed.sort_unstable();
+    if let [Some(left), Some(right)] = seams {
+        // When both passages cross, only handle additions/deletions that
+        // reach a page seam. An edit inside an otherwise corresponding
+        // source row belongs to the ordinary matcher.
+        let touches_seam = (prefix..=a.len() - suffix).contains(&left)
+            || (prefix..=b.len() - suffix).contains(&right);
+        touches_seam && suffix >= 3 && changed[0] == 0 && (1..=4).contains(&changed[1])
+    } else {
+        let same_sentence_end = suffix == 0
+            && old.ends_with(['.', '!', '?'])
+            && old.chars().last() == new.chars().last();
+        changed == [1, 1] && (suffix >= 3 || same_sentence_end)
+    }
+}
+
+struct RunningMatter {
+    spans: Set<[usize; 2]>,
+    units: Set<usize>,
+    edge_units: Set<usize>,
+}
+
+fn is_counter_suffix(suffix: &str, number: usize, continues: bool) -> bool {
+    if !suffix.chars().any(char::is_alphabetic) {
+        return !(continues && suffix.trim_start().starts_with(['.', ':', ')']));
+    }
+    if !suffix.starts_with(ws) {
+        return false;
+    }
+    let trimmed = suffix.trim_end().trim_end_matches([')', ']', '.', '-']);
+    let rest = trimmed.trim_end_matches(|c: char| c.is_ascii_digit());
+    let Ok(total) = trimmed[rest.len()..].parse::<usize>() else {
+        return false;
+    };
+    let connector = rest.trim();
+    total > 0
+        && number <= total
+        && rest.ends_with(ws)
+        && (connector.eq_ignore_ascii_case("of") || connector.eq_ignore_ascii_case("out of"))
+}
+
+// Identify running matter only for order checks. Keep the source rows and
+// their text comparisons. A recurring outer slot is backed by the same text
+// on an adjacent page, or by a page counter with a consistent offset, across
+// either a single row or a same-page reflowed edge stack.
+fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> RunningMatter {
+    #[derive(Clone, PartialEq, Eq, Hash)]
+    enum Wording {
+        Literal(String),
+        Counter(i128, String, String),
+    }
+    let mut edge_units = Set::new();
+    let mut slots: Map<(usize, [u64; 2], Wording), Vec<[usize; 2]>> = Map::new();
+    for p in 0..doc.pages.len() {
+        crate::checkpoint();
+        let rows = page_range(source.units, p);
+        let near_edge = |k: usize| {
+            let unit = &source.units[k];
+            if !prose(unit, doc) {
+                return false;
+            }
+            let ch = unit.m.refs.iter().flatten().next().unwrap().ch(doc);
+            let y = ch.origin[1];
+            y.min(doc.pages[p].height - y) <= 8. * ch.size
+        };
+        let page_edge: Set<usize> = rows
+            .clone()
+            .filter(|&i| {
+                prose(&source.units[i], doc)
+                    && (near_edge(i)
+                        || (rows.start..i).rev().take_while(|&k| boundaries[k]).any(near_edge)
+                        || (i..rows.end.saturating_sub(1))
+                            .take_while(|&k| boundaries[k])
+                            .any(|k| near_edge(k + 1)))
+            })
+            .collect();
+        edge_units.extend(page_edge.iter().copied());
+        for i in rows.clone().filter(|i| page_edge.contains(i)) {
+            let origin = source.units[i]
+                .m
+                .refs
+                .iter()
+                .flatten()
+                .next()
+                .unwrap()
+                .ch(doc)
+                .origin
+                .map(f64::to_bits);
+            for end in i..(i + MAX_REFLOW).min(rows.end) {
+                if end > i && (!boundaries[end - 1] || !page_edge.contains(&end)) {
+                    break;
+                }
+                let raw = if end == i {
+                    source.units[i].m.raw.clone()
+                } else {
+                    joined(&source.units[i..=end]).m.raw
+                };
+                let span = [i, end + 1];
+                slots
+                    .entry((p, origin, Wording::Literal(raw.clone())))
+                    .or_default()
+                    .push(span);
+                let continues =
+                    end + 1 < rows.end && boundaries[end] && page_edge.contains(&(end + 1));
+                let mut offset = 0;
+                for part in raw.split_inclusive(|c: char| !c.is_ascii_digit()) {
+                    let start = offset;
+                    offset += part.len();
+                    let digits = part.trim_end_matches(|c: char| !c.is_ascii_digit());
+                    let Ok(number) = digits.parse::<usize>() else { continue };
+                    let suffix = &raw[start + digits.len()..];
+                    // A terminal counter, or a counter followed by an explicit
+                    // total, can be running matter. A numbered title followed
+                    // by prose retains its own reading-order evidence even when
+                    // that prose ends with a clause or schedule number.
+                    if is_counter_suffix(suffix, number, continues) {
+                        let count = Wording::Counter(
+                            number as i128 - p as i128,
+                            raw[..start].to_owned(),
+                            suffix.to_owned(),
+                        );
+                        slots.entry((p, origin, count)).or_default().push(span);
+                    }
+                }
+            }
+        }
+    }
+    let mut spans = Set::new();
+    let mut units = Set::new();
+    for ((page, origin, wording), ranges) in &slots {
+        let adjacent = page
+            .checked_sub(1)
+            .is_some_and(|p| slots.contains_key(&(p, *origin, wording.clone())))
+            || slots.contains_key(&(page + 1, *origin, wording.clone()));
+        if adjacent {
+            for &range in ranges {
+                spans.insert(range);
+                units.extend(range[0]..range[1]);
+            }
+        }
+    }
+    RunningMatter { spans, units, edge_units }
+}
+
+pub struct WordSpan {
+    unit: usize,
+    range: Range<usize>,
+}
+
+impl WordSpan {
+    pub fn locations(&self, source: &[Unit], doc: &Doc, side: &str) -> Vec<V> {
+        let unit = &source[self.unit];
+        locations(&unit.m.refs[self.range.clone()], doc, side, &unit.id)
+    }
+}
+
+struct PassageWord<'a> {
+    text: &'a str,
+    span: WordSpan,
+}
+
+fn passage_words<'a>(units: &'a [Unit], span: &[usize]) -> Vec<PassageWord<'a>> {
+    let mut result = Vec::new();
+    for &unit in span {
+        let mut offset = 0;
+        for part in units[unit].m.raw.split_inclusive(ws) {
+            let start = offset;
+            offset += part.chars().count();
+            let text = part.trim_end_matches(ws);
+            if !text.is_empty() {
+                result.push(PassageWord {
+                    text,
+                    span: WordSpan { unit, range: start..start + text.chars().count() },
+                });
+            }
+        }
+    }
+    result
+}
+
+pub struct OrderConflict {
+    pub rows: [ [usize; 2]; 2 ],
+    pub words: Option<[WordSpan; 2]>,
+}
+
+// Use only established correspondences of original source ranges. Index both
+// sides once so a fragment can ask for its next witness in either reading order.
+pub struct SourceOrder {
+    by_side: [Vec<[[usize; 2]; 2]>; 2],
+    one_sided_edits: [Set<usize>; 2],
+    running: [Set<usize>; 2],
+}
+
+impl SourceOrder {
+    pub fn new(
+        rows: impl Iterator<Item = [[usize; 2]; 2]>,
+        sources: [&SourceIndex; 2],
+        boundaries: [&[bool]; 2],
+        docs: [&Doc; 2],
+        one_sided_edits: [Set<usize>; 2],
+    ) -> Self {
+        let running = [0, 1].map(|s| running_page_slots(sources[s], boundaries[s], docs[s]));
+        let slot_origin = |unit: &Unit, doc: &Doc| {
+            unit.m.refs.iter().flatten().next().unwrap().ch(doc).origin.map(f64::to_bits)
+        };
+        let is_running = |s: usize, r: [usize; 2]| running[s].spans.contains(&r);
+        let in_edge = |s: usize, r: [usize; 2]| {
+            (r[0]..r[1]).all(|i| running[s].edge_units.contains(&i))
+        };
+        let mut old: Vec<_> = rows.filter(|&[r0, r1]| {
+            let a = &sources[0].units[r0[0]];
+            let b = &sources[1].units[r1[0]];
+            let same_page = a.page() == sources[0].units[r0[1] - 1].page()
+                && b.page() == sources[1].units[r1[1] - 1].page()
+                && a.page() == b.page();
+            let both_running = is_running(0, r0) && is_running(1, r1);
+            let same_running_slot = slot_origin(a, docs[0]) == slot_origin(b, docs[1])
+                && ((is_running(0, r0) && in_edge(1, r1))
+                    || (is_running(1, r1) && in_edge(0, r0)));
+            !(same_page && (both_running || same_running_slot))
+        }).collect();
+        old.sort_unstable();
+        let mut revised = old.clone();
+        revised.sort_unstable_by_key(|row| [row[1], row[0]]);
+        let running_units = running.map(|r| r.units);
+        Self { by_side: [old, revised], one_sided_edits, running: running_units }
+    }
+
+    pub fn conflicts(
+        &self,
+        crossing: &Crossing,
+        sources: [&SourceIndex; 2],
+        docs: [&Doc; 2],
+    ) -> Vec<OrderConflict> {
+        let span = &crossing.spans;
+        let mut candidates = Set::new();
+        for side in 0..2 {
+            let rows = &self.by_side[side];
+            let start = rows.partition_point(|row| row[side][1] <= span[side][0]);
+            candidates.extend(
+                rows[start..]
+                    .iter()
+                    .copied()
+                    .filter(|row| row[side][0] > span[side][0])
+                    .take_while(|row| row[side][1] <= *span[side].last().unwrap()),
+            );
+        }
+        if candidates.is_empty() {
+            return vec![];
+        }
+        let words = [0, 1].map(|s| passage_words(sources[s].units, &span[s]));
+        let texts = words.each_ref().map(|items| items.iter().map(|w| w.text).collect::<Vec<_>>());
+        let (prefix, suffix) = shared_word_ends(&texts[0], &texts[1]);
+        let word_pairs = || (0..prefix).map(|i| [i, i]).chain(
+            (0..suffix).map(|i| [words[0].len() - suffix + i, words[1].len() - suffix + i]),
+        );
+        let both_cross = (0..2).all(|s| {
+            let units = sources[s].units;
+            units[span[s][0]].page() != units[*span[s].last().unwrap()].page()
+        });
+        let mut conflicts = Vec::new();
+        for row in candidates {
+            crate::checkpoint();
+            if !(0..2).all(|s| {
+                let units = sources[s].units;
+                let doc = docs[s];
+                let range = row[s][0]..row[s][1];
+                let opening = &units[span[s][0]];
+                if range.clone().all(|k| same_column(&units[k], opening, doc)) {
+                    return true;
+                }
+                if !range.clone().all(|k| prose(&units[k], doc)) {
+                    return false;
+                }
+                // An outdented or centered heading can differ in type size and
+                // origin while spanning the horizontal range of the body lane.
+                // Exclude lines belonging to an adjacent margin column whose
+                // same-page column neighbors sit outside that body range.
+                let w0 = range.clone().map(|k| units[k].spans[0][0]).fold(f64::INFINITY, f64::min);
+                let w1 = range.clone().map(|k| units[k].spans[0][1]).fold(f64::NEG_INFINITY, f64::max);
+                let row_size = range.clone().map(|k| size(&units[k], doc)).fold(0., f64::max);
+                let body_rows = span[s].iter().copied().chain(crossing.bounds[s]);
+                let left = body_rows.clone().map(|i| units[i].spans[0][0]).fold(f64::INFINITY, f64::min);
+                let right = body_rows.map(|i| units[i].spans[0][1]).fold(f64::NEG_INFINITY, f64::max);
+                if w0 > right || w1 < left || left - w0 > 4. * size(opening, doc).max(row_size) {
+                    return false;
+                }
+                let first_unit = &units[row[s][0]];
+                let last_unit = &units[row[s][1] - 1];
+                let first_page = page_range(units, first_unit.page());
+                let last_page = page_range(units, last_unit.page());
+                let back = (first_page.start..row[s][0]).rev()
+                    .take_while(|&k| same_column(first_unit, &units[k], doc));
+                let forward = (row[s][1]..last_page.end)
+                    .take_while(|&k| same_column(last_unit, &units[k], doc));
+                !back.chain(forward).any(|k| {
+                    units[k].spans[0][1] < left || units[k].spans[0][0] > right
+                })
+            }) {
+                continue;
+            }
+            // Once the intervening range is paired, its position on either
+            // side is evidence even if it lies outside the discovery bounds.
+            // Compare common words on opposite sides of that range. A length
+            // change by itself cannot make any common word cross the range.
+            let mut switched = word_pairs().filter(|pair| {
+                (words[0][pair[0]].span.unit < row[0][0]) != (words[1][pair[1]].span.unit < row[1][0])
+            });
+            let Some(first) = switched.next() else { continue };
+            let exact_words = both_cross.then(|| {
+                let mut last = first;
+                for next in switched {
+                    if !(0..2).all(|s| next[s] == last[s] + 1
+                        && words[s][next[s]].span.unit == words[s][first[s]].span.unit)
+                    {
+                        break;
+                    }
+                    last = next;
+                }
+                [0, 1].map(|s| {
+                    let beginning = &words[s][first[s]].span;
+                    WordSpan { unit: beginning.unit, range: beginning.range.start..words[s][last[s]].span.range.end }
+                })
+            });
+            conflicts.push(OrderConflict { rows: row, words: exact_words });
+        }
+        conflicts.sort_unstable_by_key(|conflict| conflict.rows);
+        conflicts
+    }
+
+    pub fn reordered(
+        &self,
+        crossing: &Crossing,
+        sources: [&SourceIndex; 2],
+        docs: [&Doc; 2],
+        remaining: &mut u64,
+    ) -> Option<bool> {
+        // Consecutive witnesses in the matched sequence can surround a real
+        // insertion or deletion. Their source ordinals need not be consecutive.
+        for side in 0..2 {
+            let peer = 1 - side;
+            let end = crossing.bounds[side][1];
+            let start = crossing.bounds[peer][0];
+            let rows = &self.by_side[side];
+            let offset = rows.partition_point(|row| row[side][0] <= end);
+            let mut previous = None;
+            let mut tail = crossing.bounds.map(|bounds| [bounds[1], bounds[1] + 1]);
+            for &row in &rows[offset..] {
+                crate::checkpoint();
+                *remaining = remaining.checked_sub(1)?;
+                let here = sources[side].units;
+                let there = sources[peer].units;
+                if !(row[side][0]..row[side][1]).all(|k| same_column(&here[k], &here[end], docs[side])) {
+                    continue;
+                }
+                if !(row[peer][0]..row[peer][1]).all(|k| same_column(&there[k], &there[start], docs[peer])) {
+                    break;
+                }
+                if row[peer][0] >= start {
+                    // The end of a discovered passage can still have local
+                    // continuation lines. Extend through the next paired
+                    // range on the same or adjacent page and lane on both sides.
+                    if previous.is_some() || !self.follows_tail(tail, row, sources, docs, remaining)? {
+                        break;
+                    }
+                    tail = row;
+                    continue;
+                }
+                if previous.is_some_and(|prior| prior < row[peer][0]) {
+                    return Some(true);
+                }
+                previous = Some(row[peer][0]);
+            }
+        }
+        Some(false)
+    }
+
+    fn follows_tail(
+        &self,
+        tail: [[usize; 2]; 2],
+        row: [[usize; 2]; 2],
+        sources: [&SourceIndex; 2],
+        docs: [&Doc; 2],
+        remaining: &mut u64,
+    ) -> Option<bool> {
+        for side in 0..2 {
+            let units = sources[side].units;
+            let previous = &units[tail[side][1] - 1];
+            let next = &units[row[side][0]];
+            if row[side][0] < tail[side][1]
+                || next.page() > previous.page() + 1
+                || !(row[side][0]..row[side][1]).all(|k| same_column(previous, &units[k], docs[side]))
+            {
+                return Some(false);
+            }
+            for i in tail[side][1]..row[side][0] {
+                crate::checkpoint();
+                *remaining = remaining.checked_sub(1)?;
+                if !self.one_sided_edits[side].contains(&i)
+                    && !self.running[side].contains(&i)
+                    && same_column(previous, &units[i], docs[side])
+                {
+                    return Some(false);
+                }
+            }
+        }
+        Some(true)
+    }
+}
+
+pub fn plan(
+    sources: [&SourceIndex; 2],
+    boundaries: [&[bool]; 2],
+    docs: [&Doc; 2],
+    candidates: &mut u64,
+    limit: u64,
+) -> Option<PaginationPlan> {
+    let mut scopes = Map::new();
+    for (side, doc) in docs.into_iter().enumerate() {
+        collect_crossings(&mut scopes, sources, doc, side);
+    }
+    let mut scopes: Vec<_> = scopes.into_iter().collect();
+    scopes.sort_unstable_by_key(|(scope, _)| *scope);
+    let mut hits = Vec::new();
+    let mut claims = [Map::<usize, usize>::new(), Map::new()];
+    let mut witnesses = [Set::new(), Set::new()];
+    for (scope, mut spans) in scopes {
+        for side in 0..2 {
+            scope_passages(
+                sources[side],
+                boundaries[side],
+                docs[side],
+                scope[side],
+                &mut spans[side],
+            );
+        }
+        let texts = [0, 1].map(|side| {
+            let units = sources[side].units;
+            spans[side]
+                .iter()
+                .map(|span| {
+                    let parts: Vec<_> = span
+                        .iter()
+                        .map(|&i| words(&units[i].m.raw))
+                        .collect();
+                    let crosses = units[span[0]].page() != units[*span.last().unwrap()].page();
+                    let seam = crosses.then(|| parts[0].split(' ').count());
+                    let wording = parts.join(" ");
+                    let length = wording.split(' ').count();
+                    (wording, seam, length)
+                })
+                .collect::<Vec<_>>()
+        });
+        let mut matches = [Set::new(), Set::new()];
+        let mut retained_splits = vec![];
+        let mut count = 0;
+        for (i, old) in spans[0].iter().enumerate() {
+            for (j, new) in spans[1].iter().enumerate() {
+                let (old_text, old_seam, old_len) = &texts[0][i];
+                let (new_text, new_seam, new_len) = &texts[1][j];
+                if old_seam.is_none() && new_seam.is_none() {
+                    continue;
+                }
+                crate::checkpoint();
+                let same_text = old_text == new_text;
+                if same_text && old_seam.is_some() && old_seam == new_seam {
+                    retained_splits.push((i, j));
+                    continue;
+                }
+                // Same-page multi-row chains participate as exact-wording reflow
+                // competitors; wording edits remain on single-row or cross-page spans.
+                if !same_text
+                    && ((old.len() > 1 && old_seam.is_none())
+                        || (new.len() > 1 && new_seam.is_none()))
+                {
+                    continue;
+                }
+                // Check the necessary length and prefix before spending a
+                // shared candidate on a possible wording correspondence.
+                if !same_text {
+                    let allowed_length = if old_seam.is_some() && new_seam.is_some() {
+                        (1..=4).contains(&old_len.abs_diff(*new_len))
+                    } else {
+                        old_len == new_len
+                    };
+                    if !allowed_length
+                        || !old_text.split(' ').take(3).eq(new_text.split(' ').take(3))
+                    {
+                        continue;
+                    }
+                }
+                if *candidates >= limit {
+                    return None;
+                }
+                *candidates += 1;
+                if same_text || bounded_edit(old_text, new_text, [*old_seam, *new_seam]) {
+                    matches[0].insert(i);
+                    matches[1].insert(j);
+                    count += 1;
+                }
+            }
+        }
+        if count == 0 {
+            continue;
+        }
+        // Ordinary matching handles a retained split in isolation. Include
+        // it here when one of its occurrences has another possible partner.
+        let competitors: Vec<_> = retained_splits
+            .into_iter()
+            .filter(|(i, j)| matches[0].contains(i) || matches[1].contains(j))
+            .collect();
+        count += competitors.len();
+        for (i, j) in competitors {
+            if *candidates >= limit {
+                return None;
+            }
+            *candidates += 1;
+            matches[0].insert(i);
+            matches[1].insert(j);
+        }
+        let supported = [0, 1].map(|side| {
+            witnesses[side].extend(scope[side]);
+            spans[side]
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| matches[side].contains(i))
+                .map(|(_, span)| {
+                    for &i in span {
+                        *claims[side].entry(i).or_default() += 1;
+                    }
+                    span.clone()
+                })
+                .collect::<Vec<_>>()
+        });
+        hits.push((scope, supported, count));
+    }
+    let mut result = PaginationPlan {
+        confirmed: vec![],
+        uncertain: vec![],
+        page_rows: vec![],
+    };
+    let mut forward = Map::<usize, Set<usize>>::new();
+    let mut backward = Map::<usize, Set<usize>>::new();
+    let mut joined_rows = [Set::new(), Set::new()];
+    for (scope, spans, count) in hits {
+        if count != 1
+            || (0..2).any(|s| {
+                spans[s][0]
+                    .iter()
+                    .any(|i| claims[s][i] > 1 || witnesses[s].contains(i))
+            })
+            || (0..2).any(|s| scope[s].iter().any(|i| claims[s].contains_key(i)))
+        {
+            result.uncertain.push(spans);
+            continue;
+        }
+        let pair = spans.map(|mut spans| spans.pop().unwrap());
+        for anchor in 0..2 {
+            let old = sources[0].units[scope[0][anchor]].page();
+            let new = sources[1].units[scope[1][anchor]].page();
+            forward.entry(old).or_default().insert(new);
+            backward.entry(new).or_default().insert(old);
+        }
+        for side in 0..2 {
+            joined_rows[side].extend(pair[side].iter().copied());
+        }
+        result.confirmed.push(Crossing { spans: pair, bounds: scope });
+    }
+
+    // Same-slot page text can have its own edit. Only use a one-to-one page
+    // relation witnessed by the passages' independent, unchanged bounds.
+    for (old, peers) in forward {
+        if peers.len() != 1 {
+            continue;
+        }
+        let new = *peers.iter().next().unwrap();
+        if backward[&new].len() != 1 {
+            continue;
+        }
+        let pages = [&docs[0].pages[old], &docs[1].pages[new]];
+        if pages[0].width != pages[1].width || pages[0].height != pages[1].height {
+            continue;
+        }
+        let rows = [
+            page_range(sources[0].units, old),
+            page_range(sources[1].units, new),
+        ];
+        let at_edge = |side: usize, i: usize| {
+            let unit = &sources[side].units[i];
+            let doc = docs[side];
+            let ch = unit.m.refs.iter().flatten().next().unwrap().ch(doc);
+            let y = ch.origin[1];
+            (prose(unit, doc)
+                && !claims[side].contains_key(&i)
+                && y.min(pages[side].height - y) <= 8. * ch.size)
+                .then_some(ch.origin)
+        };
+        let indexed: Vec<_> = rows[1]
+            .clone()
+            .filter_map(|j| at_edge(1, j).map(|p| (j, p)))
+            .collect();
+        for i in rows[0].clone() {
+            let Some(origin) = at_edge(0, i) else {
+                continue;
+            };
+            for &(j, position) in &indexed {
+                crate::checkpoint();
+                if *candidates >= limit {
+                    return None;
+                }
+                *candidates += 1;
+                if origin != position {
+                    continue;
+                }
+                let a = &sources[0].units[i];
+                let b = &sources[1].units[j];
+                let shared_label = label(a).filter(|key| label(b) == Some(*key));
+                if a.m.raw != b.m.raw && shared_label.is_none() {
+                    continue;
+                }
+                // Matching text at the same page slot still needs independent
+                // local context. Step past fragments already paired as body
+                // text, since repagination can move them past this row.
+                let preceding = [0, 1].map(|side| {
+                    (rows[side].start..[i, j][side])
+                        .rev()
+                        .find(|k| !joined_rows[side].contains(k))
+                });
+                // Identical text at the start of both pages can use a shared
+                // following source. Existing preceding text takes priority.
+                let context = if preceding == [None, None] && shared_label.is_none() {
+                    [0, 1].map(|side| {
+                        ([i, j][side] + 1..rows[side].end).find(|k| !joined_rows[side].contains(k))
+                    })
+                } else {
+                    preceding
+                };
+                let [Some(left), Some(right)] = context else {
+                    continue;
+                };
+                if claims[0].contains_key(&left)
+                    || claims[1].contains_key(&right)
+                    || peer_anchor(&sources[0].units[left], sources[0], sources[1]) != Some(right)
+                {
+                    continue;
+                }
+                let unique_label = shared_label.is_some_and(|key| {
+                    rows.iter().enumerate().all(|(side, row)| {
+                        row.clone()
+                            .filter(|&k| label(&sources[side].units[k]) == Some(key))
+                            .take(2)
+                            .count()
+                            == 1
+                    })
+                });
+                if a.m.raw == b.m.raw || unique_label {
+                    result.page_rows.push([i, j]);
+                }
+            }
+        }
+    }
+    result.page_rows.sort_unstable();
+    Some(result)
+}
