@@ -570,10 +570,25 @@ it('reports order inversion across a bounded passage for a single long paragraph
     {text: b, x: 96, y: 65, page: 1},
     {text: t, x: 96, y: 400, page: 1},
   ]);
-  for (const [left, right] of [[oldSwap, newSwap], [newSwap, oldSwap]] as const) {
-    const res = compare(left, right);
-    expect(res.status).toBe('complete_for_scope');
-    expect(res.differences.some(d => d.kind === 'Moved' && d.oldText === whole)).toBe(true);
+  for (const noteX of [96, 116]) {
+    const oldX = textDoc([
+      {text: h, x: 96, y: 240},
+      {text: a, x: 96, y: 790},
+      {text: b, x: 96, y: 65, page: 1},
+      {text: t, x: 96, y: 400, page: 1},
+      {text: note, x: noteX, y: 590, page: 1},
+    ]);
+    const newX = textDoc([
+      {text: note, x: noteX, y: 95},
+      {text: h, x: 96, y: 240},
+      {text: whole, x: 96, y: 65, page: 1},
+      {text: t, x: 96, y: 400, page: 1},
+    ]);
+    for (const [left, right] of [[oldX, newX], [newX, oldX]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.differences.some(d => d.kind === 'Moved' && d.oldText === whole)).toBe(true);
+    }
   }
   expect(compare(oldPure, newSwap).differences.every(d => d.kind !== 'Moved')).toBe(true);
 

@@ -406,6 +406,46 @@ pub struct SourceOrder {
     running: [Set<usize>; 2],
 }
 
+fn in_body_lane(
+    range: Range<usize>,
+    crossing: &Crossing,
+    side: usize,
+    units: &[Unit],
+    doc: &Doc,
+) -> bool {
+    let opening = &units[crossing.spans[side][0]];
+    if range.clone().all(|k| same_column(&units[k], opening, doc)) {
+        return true;
+    }
+    if !range.clone().all(|k| prose(&units[k], doc)) {
+        return false;
+    }
+    // An outdented, indented, or centered heading or paragraph can differ in
+    // type size and origin while spanning the horizontal range of the body
+    // lane. Exclude lines belonging to an adjacent margin column whose
+    // same-page column neighbors sit outside that body range.
+    let w0 = range.clone().map(|k| units[k].spans[0][0]).fold(f64::INFINITY, f64::min);
+    let w1 = range.clone().map(|k| units[k].spans[0][1]).fold(f64::NEG_INFINITY, f64::max);
+    let body_rows = crossing.spans[side].iter().copied().chain(crossing.bounds[side]);
+    let left = body_rows.clone().map(|i| units[i].spans[0][0]).fold(f64::INFINITY, f64::min);
+    let right = body_rows.map(|i| units[i].spans[0][1]).fold(f64::NEG_INFINITY, f64::max);
+    if w0 > right || w1 < left {
+        return false;
+    }
+    let first_unit = &units[range.start];
+    let last_unit = &units[range.end - 1];
+    let first_page = page_range(units, first_unit.page());
+    let last_page = page_range(units, last_unit.page());
+    let back = (first_page.start..range.start)
+        .rev()
+        .take_while(|&k| same_column(first_unit, &units[k], doc));
+    let forward = (range.end..last_page.end)
+        .take_while(|&k| same_column(last_unit, &units[k], doc));
+    !back.chain(forward).any(|k| {
+        units[k].spans[0][1] < left || units[k].spans[0][0] > right
+    })
+}
+
 impl SourceOrder {
     pub fn new(
         rows: impl Iterator<Item = [[usize; 2]; 2]>,
@@ -477,39 +517,7 @@ impl SourceOrder {
         for row in candidates {
             crate::checkpoint();
             if !(0..2).all(|s| {
-                let units = sources[s].units;
-                let doc = docs[s];
-                let range = row[s][0]..row[s][1];
-                let opening = &units[span[s][0]];
-                if range.clone().all(|k| same_column(&units[k], opening, doc)) {
-                    return true;
-                }
-                if !range.clone().all(|k| prose(&units[k], doc)) {
-                    return false;
-                }
-                // An outdented or centered heading can differ in type size and
-                // origin while spanning the horizontal range of the body lane.
-                // Exclude lines belonging to an adjacent margin column whose
-                // same-page column neighbors sit outside that body range.
-                let w0 = range.clone().map(|k| units[k].spans[0][0]).fold(f64::INFINITY, f64::min);
-                let w1 = range.clone().map(|k| units[k].spans[0][1]).fold(f64::NEG_INFINITY, f64::max);
-                let body_rows = span[s].iter().copied().chain(crossing.bounds[s]);
-                let left = body_rows.clone().map(|i| units[i].spans[0][0]).fold(f64::INFINITY, f64::min);
-                let right = body_rows.map(|i| units[i].spans[0][1]).fold(f64::NEG_INFINITY, f64::max);
-                if w0 > right || w1 < left {
-                    return false;
-                }
-                let first_unit = &units[row[s][0]];
-                let last_unit = &units[row[s][1] - 1];
-                let first_page = page_range(units, first_unit.page());
-                let last_page = page_range(units, last_unit.page());
-                let back = (first_page.start..row[s][0]).rev()
-                    .take_while(|&k| same_column(first_unit, &units[k], doc));
-                let forward = (row[s][1]..last_page.end)
-                    .take_while(|&k| same_column(last_unit, &units[k], doc));
-                !back.chain(forward).any(|k| {
-                    units[k].spans[0][1] < left || units[k].spans[0][0] > right
-                })
+                in_body_lane(row[s][0]..row[s][1], crossing, s, sources[s].units, docs[s])
             }) {
                 continue;
             }
@@ -564,10 +572,10 @@ impl SourceOrder {
                 *remaining = remaining.checked_sub(1)?;
                 let here = sources[side].units;
                 let there = sources[peer].units;
-                if !(row[side][0]..row[side][1]).all(|k| same_column(&here[k], &here[end], docs[side])) {
+                if !in_body_lane(row[side][0]..row[side][1], crossing, side, here, docs[side]) {
                     continue;
                 }
-                if !(row[peer][0]..row[peer][1]).all(|k| same_column(&there[k], &there[start], docs[peer])) {
+                if !in_body_lane(row[peer][0]..row[peer][1], crossing, peer, there, docs[peer]) {
                     break;
                 }
                 if row[peer][1] <= start {
@@ -576,7 +584,7 @@ impl SourceOrder {
                 // The end of a discovered passage can still have local
                 // continuation lines. Extend through the next paired
                 // range on the same or adjacent page and lane on both sides.
-                if !self.follows_tail(tail, row, sources, docs, remaining)? {
+                if !self.follows_tail(crossing, tail, row, sources, docs, remaining)? {
                     break;
                 }
                 tail = row;
@@ -587,6 +595,7 @@ impl SourceOrder {
 
     fn follows_tail(
         &self,
+        crossing: &Crossing,
         tail: [[usize; 2]; 2],
         row: [[usize; 2]; 2],
         sources: [&SourceIndex; 2],
@@ -599,7 +608,7 @@ impl SourceOrder {
             let next = &units[row[side][0]];
             if row[side][0] < tail[side][1]
                 || next.page() > previous.page() + 1
-                || !(row[side][0]..row[side][1]).all(|k| same_column(previous, &units[k], docs[side]))
+                || !in_body_lane(row[side][0]..row[side][1], crossing, side, units, docs[side])
             {
                 return Some(false);
             }
@@ -608,7 +617,7 @@ impl SourceOrder {
                 *remaining = remaining.checked_sub(1)?;
                 if !self.one_sided_edits[side].contains(&i)
                     && !self.running[side].contains(&i)
-                    && same_column(previous, &units[i], docs[side])
+                    && in_body_lane(i..i + 1, crossing, side, units, docs[side])
                 {
                     return Some(false);
                 }
