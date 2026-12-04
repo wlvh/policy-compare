@@ -679,4 +679,25 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
       expect(res.unresolved[0]?.message).toContain('“Risk 1 excludes unscheduled repairs.”');
     }
   }
+
+  const makeEdgeBodyClauses = (revised: boolean) => textDoc([
+    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+    {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+    {text: 'Risk 1 covers scheduled inspections.', x: 108, y: 760, size: 10, page: 0},
+    {text: 'Risk 1 excludes unscheduled repairs.', x: 108, y: 790, size: 10, page: 0},
+    ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+    {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+    {text: 'Risk 2 covers scheduled inspections.', x: 108, y: 760, size: 10, page: 1},
+    {text: 'Risk 2 excludes unscheduled repairs.', x: 108, y: 790, size: 10, page: 1},
+  ]);
+  const oldEdgeClauses = makeEdgeBodyClauses(false);
+  const newEdgeClauses = makeEdgeBodyClauses(true);
+  for (const [left, right] of [[oldEdgeClauses, newEdgeClauses], [newEdgeClauses, oldEdgeClauses]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+    expect(res.unresolved).toHaveLength(1);
+    expect(res.unresolved[0]?.message).toContain('“Risk 1 covers scheduled inspections.”');
+    expect(res.unresolved[0]?.message).toContain('“Risk 1 excludes unscheduled repairs.”');
+  }
 });

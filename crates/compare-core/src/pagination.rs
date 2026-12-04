@@ -214,6 +214,15 @@ fn is_counter_suffix(suffix: &str, number: usize, continues: bool) -> bool {
         && (connector.eq_ignore_ascii_case("of") || connector.eq_ignore_ascii_case("out of"))
 }
 
+fn same_stamp_template(a: &str, b: &str) -> bool {
+    let wa: Vec<String> = a.split_whitespace().map(|w| w.to_ascii_lowercase()).collect();
+    let wb: Vec<String> = b.split_whitespace().map(|w| w.to_ascii_lowercase()).collect();
+    let ra: Vec<&str> = wa.iter().map(String::as_str).collect();
+    let rb: Vec<&str> = wb.iter().map(String::as_str).collect();
+    let (pre, suf) = shared_word_ends(&ra, &rb);
+    pre + suf >= 1 && ra.len() - pre - suf <= 1 && rb.len() - pre - suf <= 1
+}
+
 // Identify running matter only for order checks. Keep the source rows and
 // their text comparisons. A fixed page-edge group is backed by corresponding
 // origins across adjacent physical pages, a compact edge-anchored stack (not
@@ -230,6 +239,8 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
         span_q: [usize; 2],
         origin: [u64; 2],
         shift: Option<i128>,
+        prefix: String,
+        suffix: String,
         direct: bool,
         touches_edge: bool,
     }
@@ -337,7 +348,8 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                     let suffix = &raw[start + digits.len()..];
                     let direct = is_counter_suffix(suffix, number, continues);
                     let labelled = !raw[..start].trim().is_empty()
-                        && !suffix.trim_start().starts_with(['.', ':', ')']);
+                        && !suffix.trim_start().starts_with(['.', ':', ')'])
+                        && !raw.trim_end().ends_with(['.', '!', '?', ':', ';']);
                     if direct || labelled {
                         entries
                             .entry((
@@ -367,9 +379,9 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
             let Some(right_list) = page_slots[q].get(&(*origin, wording.clone())) else {
                 continue;
             };
-            let shift = match wording {
-                Wording::Literal(_) => None,
-                Wording::Counter(s, _, _) => Some(*s),
+            let (shift, prefix, suffix) = match wording {
+                Wording::Literal(_) => (None, String::new(), String::new()),
+                Wording::Counter(s, pre, suf) => (Some(*s), pre.clone(), suf.clone()),
             };
             for &(d_p, span_p) in left_list {
                 for &(d_q, span_q) in right_list {
@@ -382,6 +394,8 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                         span_q,
                         origin: *origin,
                         shift,
+                        prefix: prefix.clone(),
+                        suffix: suffix.clone(),
                         direct: d_p && d_q,
                         touches_edge: touches_top || touches_bottom,
                     });
@@ -423,15 +437,13 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                     node.touches_edge || all_origins.len() <= MAX_REFLOW
                 } else {
                     all_origins.len() <= MAX_REFLOW
-                        && comp
-                            .iter()
-                            .filter(|&&other| {
-                                nodes[other].shift.is_none() || nodes[other].shift == node.shift
-                            })
-                            .map(|&other| nodes[other].origin)
-                            .collect::<Set<_>>()
-                            .len()
-                            >= 2
+                        && comp.iter().any(|&other| {
+                            nodes[other].origin != node.origin
+                                && (nodes[other].direct
+                                    || (nodes[other].shift == node.shift
+                                        && nodes[other].prefix.eq_ignore_ascii_case(&node.prefix)
+                                        && same_stamp_template(&nodes[other].suffix, &node.suffix)))
+                        })
                 };
                 if supported {
                     for span in [node.span_p, node.span_q] {
