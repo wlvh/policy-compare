@@ -140,3 +140,11 @@ The 15-point control `tight-cross` (`South` at y=710 and `inspection.` at y=725 
 | `first-only` | Two 612×850 pages in 10-point type at x=40. Old p. 1 has `Workers must report observed faults` at y=635 and old p. 2 has `to their supervisor.` at y=105; revised p. 2 has the full sentence at y=105. Old p. 1 and p. 2 print `Page 1` / `Page 2` at y=770 followed by `of 2` at y=800; revised p. 1 prints single-line `Page 1 of 2` at y=770 while revised p. 2 retains two-line `Page 2` (y=770) and `of 2` (y=800). Zero text edits and zero order conflicts; retain the complete adopted body correspondence and keep both pages' footer locations inspectable. |
 
 The control `both-pages` (where both revised pages unwrap their footers to single-line `Page 1 of 2` and `Page 2 of 2` at y=770) runs separately in both directions under `POLICY_REPLAY_FOOTER_UNWRAP_DIAGNOSTIC=1`.
+
+## Reflowed numbered headings with trailing schedule numbers
+
+| Pair | Authored result and sources |
+| --- | --- |
+| `schedule-7` | Two 612×850 pages in 10-point type at x=40. Old p. 1 has `Workers must report observed faults` at y=635 followed by `Section 1.` (y=770) and `Coverage under Schedule 7` (y=800), before `to their supervisor.` at old p. 2 y=105; old p. 2 also has `Section 2.` (y=770) and `Coverage under Schedule 7` (y=800). Revised p. 1 joins the full sentence at y=635 before single-line `Section 1. Coverage under Schedule 7` at y=770, while revised p. 2 retains `Section 2.` (y=770) and `Coverage under Schedule 7` (y=800). Zero text edits; retain the reflowed heading correspondence and present the relative order change or an order-conflict review group locating both lines of the wrapped heading, the unwrapped heading, and the sentence tail. |
+
+The alphabetic control `schedule-A` (`Coverage under Schedule A` in place of `Coverage under Schedule 7`) runs separately in both directions under `POLICY_REPLAY_SCHEDULE_DIAGNOSTIC=1`.

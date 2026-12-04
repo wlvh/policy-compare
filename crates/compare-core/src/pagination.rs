@@ -195,6 +195,25 @@ struct RunningMatter {
     edge_units: Set<usize>,
 }
 
+fn is_counter_suffix(suffix: &str, number: usize, continues: bool) -> bool {
+    if !suffix.chars().any(char::is_alphabetic) {
+        return !(continues && suffix.trim_start().starts_with(['.', ':', ')']));
+    }
+    if !suffix.starts_with(ws) {
+        return false;
+    }
+    let trimmed = suffix.trim_end().trim_end_matches([')', ']', '.', '-']);
+    let rest = trimmed.trim_end_matches(|c: char| c.is_ascii_digit());
+    let Ok(total) = trimmed[rest.len()..].parse::<usize>() else {
+        return false;
+    };
+    let connector = rest.trim();
+    total > 0
+        && number <= total
+        && rest.ends_with(ws)
+        && (connector.eq_ignore_ascii_case("of") || connector.eq_ignore_ascii_case("out of"))
+}
+
 // Identify running matter only for order checks. Keep the source rows and
 // their text comparisons. A recurring outer slot is backed by the same text
 // on an adjacent page, or by a page counter with a consistent offset, across
@@ -256,6 +275,8 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                     .entry((p, origin, Wording::Literal(raw.clone())))
                     .or_default()
                     .push(span);
+                let continues =
+                    end + 1 < rows.end && boundaries[end] && page_edge.contains(&(end + 1));
                 let mut offset = 0;
                 for part in raw.split_inclusive(|c: char| !c.is_ascii_digit()) {
                     let start = offset;
@@ -263,12 +284,11 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                     let digits = part.trim_end_matches(|c: char| !c.is_ascii_digit());
                     let Ok(number) = digits.parse::<usize>() else { continue };
                     let suffix = &raw[start + digits.len()..];
-                    // A terminal counter, or a counter followed by a total, can
-                    // be running matter. A numbered title followed by prose
-                    // retains its own reading-order evidence at the same slot.
-                    if !suffix.chars().any(char::is_alphabetic)
-                        || suffix.trim_end().ends_with(|c: char| c.is_ascii_digit())
-                    {
+                    // A terminal counter, or a counter followed by an explicit
+                    // total, can be running matter. A numbered title followed
+                    // by prose retains its own reading-order evidence even when
+                    // that prose ends with a clause or schedule number.
+                    if is_counter_suffix(suffix, number, continues) {
                         let count = Wording::Counter(
                             number as i128 - p as i128,
                             raw[..start].to_owned(),
@@ -433,10 +453,11 @@ impl SourceOrder {
                 // same-page column neighbors sit outside that body range.
                 let w0 = range.clone().map(|k| units[k].spans[0][0]).fold(f64::INFINITY, f64::min);
                 let w1 = range.clone().map(|k| units[k].spans[0][1]).fold(f64::NEG_INFINITY, f64::max);
+                let row_size = range.clone().map(|k| size(&units[k], doc)).fold(0., f64::max);
                 let body_rows = span[s].iter().copied().chain(crossing.bounds[s]);
                 let left = body_rows.clone().map(|i| units[i].spans[0][0]).fold(f64::INFINITY, f64::min);
                 let right = body_rows.map(|i| units[i].spans[0][1]).fold(f64::NEG_INFINITY, f64::max);
-                if w0 > right || w1 < left {
+                if w0 > right || w1 < left || left - w0 > 4. * size(opening, doc).max(row_size) {
                     return false;
                 }
                 let first_unit = &units[row[s][0]];

@@ -750,3 +750,30 @@ for name in ("first-only", "both-pages"):
     folder.mkdir()
     write_footer_control(folder / "old.pdf", "old")
     write_footer_control(folder / "new.pdf", name)
+
+
+for key, heading in (("schedule-A", "Coverage under Schedule A"),
+                     ("schedule-7", "Coverage under Schedule 7")):
+    folder = out / key
+    folder.mkdir()
+    for revised in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if revised else "old.pdf")),
+                            pagesize=(612, 850), invariant=1)
+
+        def line(y: int, text: str) -> None:
+            pdf.setFont("Helvetica", 10)
+            pdf.drawString(40, 850 - y, text)
+
+        line(180, "North inspection.")
+        line(635, first + " " + last if revised else first)
+        line(770, "Section 1. " + heading if revised else "Section 1.")
+        if not revised:
+            line(800, heading)
+        pdf.showPage()
+        if not revised:
+            line(105, last)
+        line(410, "Retain inspection records.")
+        line(770, "Section 2.")
+        line(800, heading)
+        pdf.showPage()
+        pdf.save()

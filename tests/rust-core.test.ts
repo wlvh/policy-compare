@@ -499,3 +499,45 @@ it('treats a reflowed page counter as running matter without exempting wrapped n
   expect(numbered.status).toBe('partial');
   expect(numbered.unresolved[0]?.message).toContain('“Section 1. Coverage.”');
 });
+
+it('retains reading-order evidence when a numbered heading ends with a schedule or clause number', () => {
+  const first = 'Workers must report observed faults';
+  const last = 'to their supervisor.';
+  for (const heading of ['Coverage under Schedule A', 'Coverage under Schedule 7']) {
+    const oldDoc = textDoc([
+      {text: 'North inspection.', y: 180},
+      {text: first, y: 635},
+      {text: 'Section 1.', y: 770},
+      {text: heading, y: 800},
+      {text: last, y: 105, page: 1},
+      {text: 'Retain inspection records.', y: 410, page: 1},
+      {text: 'Section 2.', y: 770, page: 1},
+      {text: heading, y: 800, page: 1},
+    ]);
+    const newSingleLine = textDoc([
+      {text: 'North inspection.', y: 180},
+      {text: `${first} ${last}`, y: 635},
+      {text: `Section 1. ${heading}`, y: 770},
+      {text: 'Retain inspection records.', y: 410, page: 1},
+      {text: 'Section 2.', y: 770, page: 1},
+      {text: heading, y: 800, page: 1},
+    ]);
+    const newStillWrapped = textDoc([
+      {text: 'North inspection.', y: 180},
+      {text: `${first} ${last}`, y: 635},
+      {text: 'Section 1.', y: 770},
+      {text: heading, y: 800},
+      {text: 'Retain inspection records.', y: 410, page: 1},
+      {text: 'Section 2.', y: 770, page: 1},
+      {text: heading, y: 800, page: 1},
+    ]);
+    for (const [left, right] of [[oldDoc, newSingleLine], [newSingleLine, oldDoc]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.unresolved[0]?.message).toContain(`“Section 1. ${heading}”`);
+    }
+    const bothWrapped = compare(oldDoc, newStillWrapped);
+    expect(bothWrapped.status).toBe('partial');
+    expect(bothWrapped.unresolved[0]?.message).toContain('“Section 1.”');
+  }
+});

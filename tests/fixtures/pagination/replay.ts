@@ -389,6 +389,20 @@ const bothPagesFooterDiagnostic: TestCase = {
     [[['Page 2', 2, 770], ['of 2', 2, 800]], [['Page 2 of 2', 2, 770]]],
   ],
 };
+function scheduleHeadingCase(id: string, suffix: string): TestCase {
+  const secondLine = `Coverage under Schedule ${suffix}`;
+  return {
+    id, lookup: ['North inspection.', 1],
+    oldBody: [[firstFragment, 1, 635], [lastFragment, 2, 105]],
+    newBody: [[`${firstFragment} ${lastFragment}`, 1, 635]],
+    headingOrder: {
+      headings: [[['Section 1.', 1, 770], [secondLine, 1, 800]], [`Section 1. ${secondLine}`, 1, 770]],
+      conflict: true,
+    },
+  };
+}
+const scheduleSevenHeading = scheduleHeadingCase('schedule-7', '7');
+const scheduleAHeadingDiagnostic = scheduleHeadingCase('schedule-A', 'A');
 const cases: TestCase[] = [
   near, footer, reversed(footer),
   { ...near, id: 'one-wide', oldBody: body('old', 130) },
@@ -427,6 +441,7 @@ const cases: TestCase[] = [
   ...fontAndCopyFollowups.flatMap(sample => [sample, reversed(sample)]),
   ...wrappedHeadingFollowups.flatMap(sample => [sample, reversed(sample)]),
   firstOnlyFooter, reversed(firstOnlyFooter),
+  scheduleSevenHeading, reversed(scheduleSevenHeading),
 ];
 
 async function extractSources(paths: string[], sample: TestCase) {
@@ -770,6 +785,13 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
     }
   };
   if (conflict) {
+    if (headingSources[0].length !== headingSources[1].length) {
+      const headingPair = result.differences.find(d => !d.hasTextChange &&
+        headingSources[0].every(h => d.left.some(l => l.text === h[0] && l.pageIndex === h[1] - 1)));
+      assert.ok(headingPair, 'Missing established reflowed heading correspondence');
+      checkSources(headingPair.left, headingSources[0]);
+      checkSources(headingPair.right, headingSources[1]);
+    }
     const index = result.unresolved.findIndex(u => /order/i.test(u.message) &&
       [u.left, u.right].every((side, i) => headingSources[i].every(h =>
         side.some(l => l.text === h[0] && l.pageIndex === h[1] - 1))));
@@ -1078,7 +1100,8 @@ const replayCases = process.env.POLICY_REPLAY_KNOWN_GAP === '1'
   : process.env.POLICY_REPLAY_ROLE_DIAGNOSTIC === '1' ? roleDiagnostics.flatMap(s => [s, reversed(s)])
   : process.env.POLICY_REPLAY_ISOLATION_DIAGNOSTIC === '1' ? isolationDiagnostics.flatMap(s => [s, reversed(s)])
   : process.env.POLICY_REPLAY_WRAP_DIAGNOSTIC === '1' ? [wrappedHeadingDiagnostic, reversed(wrappedHeadingDiagnostic)]
-  : process.env.POLICY_REPLAY_FOOTER_UNWRAP_DIAGNOSTIC === '1' ? [bothPagesFooterDiagnostic, reversed(bothPagesFooterDiagnostic)] : cases;
+  : process.env.POLICY_REPLAY_FOOTER_UNWRAP_DIAGNOSTIC === '1' ? [bothPagesFooterDiagnostic, reversed(bothPagesFooterDiagnostic)]
+  : process.env.POLICY_REPLAY_SCHEDULE_DIAGNOSTIC === '1' ? [scheduleAHeadingDiagnostic, reversed(scheduleAHeadingDiagnostic)] : cases;
 const selectedCases = replayCases.filter(sample => filter.test(sample.id));
 assert.ok(selectedCases.length, 'POLICY_REPLAY_FILTER did not select any cases');
 let browser: Browser | undefined;
