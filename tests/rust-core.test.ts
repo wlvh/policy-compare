@@ -824,4 +824,49 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
     expect(res.unresolved[0]?.message).toContain('“Page 2 covers Schedule 1.”');
     expect(res.unresolved[0]?.message).toContain('“Page 2 covers Schedule 2.”');
   }
+
+  const makePagePrefixedBoundClauses = (revised: boolean) => textDoc([
+    {text: 'Page 1 coverage conditions.', x: 98, y: 70, size: 10, page: 0},
+    {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+    {text: 'Page 1 covers Schedule 1.', x: 60, y: 760, size: 10, page: 0},
+    {text: 'Page 1 covers Schedule 2.', x: 60, y: 790, size: 10, page: 0},
+    ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+    {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+    {text: 'Page 2 covers Schedule 1.', x: 60, y: 760, size: 10, page: 1},
+    {text: 'Page 2 covers Schedule 2.', x: 60, y: 790, size: 10, page: 1},
+  ]);
+  const oldPageBound = makePagePrefixedBoundClauses(false);
+  const newPageBound = makePagePrefixedBoundClauses(true);
+  for (const [left, right] of [[oldPageBound, newPageBound], [newPageBound, oldPageBound]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+    expect(res.unresolved).toHaveLength(1);
+    expect(res.unresolved[0]?.message).toContain('“Page 1 covers Schedule 1.”');
+    expect(res.unresolved[0]?.message).toContain('“Page 1 covers Schedule 2.”');
+  }
+
+  const buildLargePassageDoc = (revised: boolean) => {
+    const rows: Parameters<typeof textDoc>[0] = [];
+    for (let page = 0; page < 42; page++) {
+      if (page === 0) {
+        rows.push({text: 'North inspection.', x: 108, y: 80, size: 10, page: 0});
+        rows.push({text: revised ? `${first} ${last}` : first, x: 108, y: 780, size: 10, page: 0});
+      } else if (page === 1) {
+        if (!revised) rows.push({text: last, x: 108, y: 60, size: 10, page: 1});
+        rows.push({text: 'Retain inspection records.', x: 108, y: 100, size: 10, page: 1});
+      } else {
+        for (let r = 0; r < 50; r++) {
+          rows.push({text: `Item_${page}_${r}.`, x: 108, y: 60 + 14 * r, size: 10, page});
+        }
+      }
+    }
+    return textDoc(rows);
+  };
+  const largeOld = buildLargePassageDoc(false);
+  const largeNew = buildLargePassageDoc(true);
+  const t0 = performance.now();
+  const largeRes = compare(largeOld, largeNew);
+  expect(performance.now() - t0).toBeLessThan(2000);
+  expect(largeRes.status).toBe('complete_for_scope');
 });
