@@ -432,11 +432,13 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                 let rows = page_range(source.units, page);
                 (span[0]..span[1]).all(|u| {
                     let uu = &source.units[u];
-                    let su = size(uu, doc);
                     rows.clone().any(|k| {
-                        interior_prose[k]
-                            && same_column(uu, &source.units[k], doc)
-                            && (su - size(&source.units[k], doc)).abs() < 0.5
+                        interior_prose[k] && {
+                            let body = &source.units[k];
+                            same_column(uu, body, doc)
+                                || (uu.spans[0][0] >= body.spans[0][0]
+                                    && uu.spans[0][0] <= body.spans[0][1])
+                        }
                     })
                 })
             };
