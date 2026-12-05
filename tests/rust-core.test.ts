@@ -850,7 +850,7 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
 it('avoids false Moved on repagination above fixed page-indexed footers while preserving repeated near-bottom body crossings', () => {
   const first = 'Workers must report observed faults';
   const last = 'to their supervisor.';
-  for (const footerX of [45, 75] as const) {
+  for (const footerX of [45, 75, 108] as const) {
     const oldRelocated = textDoc([
       {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
       {text: first, x: 108, y: 635, size: 10, page: 0},
@@ -872,6 +872,29 @@ it('avoids false Moved on repagination above fixed page-indexed footers while pr
       expect(res.status).toBe('complete_for_scope');
       expect(res.unresolved).toEqual([]);
       expect(res.alignment.some(entry => entry.passage)).toBe(true);
+      expect(res.differences.every(d => d.kind !== 'Moved')).toBe(true);
+    }
+  }
+
+  // The same smaller-type fixed footer can also interrupt the crossing itself.
+  // Sharing the body's left edge does not make it a body clause on either path.
+  for (const footerX of [45, 108] as const) {
+    const makeInteriorFooter = (revised: boolean) => textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+      {text: 'Page 1 archive printed copy', x: footerX, y: 800, size: 8, page: 0},
+      ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      {text: 'Page 2 archive printed copy', x: footerX, y: 800, size: 8, page: 1},
+    ]);
+    const oldInterior = makeInteriorFooter(false);
+    const newInterior = makeInteriorFooter(true);
+    for (const [left, right] of [[oldInterior, newInterior], [newInterior, oldInterior]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.alignment.some(entry => entry.passage)).toBe(true);
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
       expect(res.differences.every(d => d.kind !== 'Moved')).toBe(true);
     }
   }

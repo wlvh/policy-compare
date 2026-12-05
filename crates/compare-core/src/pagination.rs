@@ -669,6 +669,11 @@ pub struct SourceOrder {
     stamp_units: [Set<usize>; 2],
 }
 
+// A stamp row is already a page-indexed line at the same outer-band origin on
+// adjacent physical pages, clear of body text toward the page edge. Its own
+// type size is the remaining evidence about whether it belongs to the body's
+// reading order. A shared left edge is common page furniture alignment and
+// does not identify the row as a body clause.
 fn stamp_is_margin_caption(
     range: Range<usize>,
     crossing: &Crossing,
@@ -676,16 +681,12 @@ fn stamp_is_margin_caption(
     units: &[Unit],
     doc: &Doc,
 ) -> bool {
-    let body_rows = crossing.spans[side].iter().copied().chain(crossing.bounds[side]);
     let body_size = size(&units[crossing.spans[side][0]], doc);
     let row_size = range
         .clone()
         .map(|k| size(&units[k], doc))
         .fold(0.0_f64, f64::max);
     row_size + 0.5 < body_size
-        && !range
-            .clone()
-            .any(|k| body_rows.clone().any(|b| same_column(&units[k], &units[b], doc)))
 }
 
 fn in_body_lane(
@@ -793,7 +794,7 @@ impl SourceOrder {
 
     // A `Page {p} <prose>` outer-band row still carries non-counter wording, so
     // both interior-crossing and passage-reordering checks exempt it only when
-    // both sides separate it from the body column in smaller margin type.
+    // both sides set it in smaller type than the crossing passage body.
     fn exempt_stamp(
         &self,
         row: [[usize; 2]; 2],
