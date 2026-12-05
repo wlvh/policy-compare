@@ -802,4 +802,26 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
       expect(res.unresolved[0]?.message).toContain('“Schedule 1”');
     }
   }
+
+  const makeThreePageLaneClauses = (revised: boolean) => textDoc([
+    {text: 'North inspection.', x: 98, y: 180, size: 10, page: 0},
+    {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+    {text: 'Page 2 covers Schedule 1.', x: 60, y: 760, size: 10, page: 1},
+    {text: 'Page 2 covers Schedule 2.', x: 60, y: 790, size: 10, page: 1},
+    ...(revised ? [] : [{text: last, x: 108, y: 810, size: 10, page: 1}]),
+    {text: 'Retain inspection records.', x: 108, y: 840, size: 10, page: 1},
+    {text: 'Archive the signed register.', x: 108, y: 410, size: 10, page: 2},
+    {text: 'Page 3 covers Schedule 1.', x: 60, y: 760, size: 10, page: 2},
+    {text: 'Page 3 covers Schedule 2.', x: 60, y: 790, size: 10, page: 2},
+  ]);
+  const oldThreePage = makeThreePageLaneClauses(false);
+  const newThreePage = makeThreePageLaneClauses(true);
+  for (const [left, right] of [[oldThreePage, newThreePage], [newThreePage, oldThreePage]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+    expect(res.unresolved).toHaveLength(1);
+    expect(res.unresolved[0]?.message).toContain('“Page 2 covers Schedule 1.”');
+    expect(res.unresolved[0]?.message).toContain('“Page 2 covers Schedule 2.”');
+  }
 });

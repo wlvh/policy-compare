@@ -375,6 +375,47 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
         page_slots.push(entries);
     }
 
+    let mut body_lanes: Vec<(Vec<usize>, f64, f64, f64)> = Vec::new();
+    let mut lane_seen = vec![false; n_units];
+    for start in 0..n_units {
+        if lane_seen[start] || !body_prose[start] {
+            continue;
+        }
+        crate::checkpoint();
+        lane_seen[start] = true;
+        let mut members = vec![start];
+        let mut head = 0;
+        let mut left = f64::INFINITY;
+        let mut right = f64::NEG_INFINITY;
+        let mut bsize = 0.0_f64;
+        while head < members.len() {
+            let cur = members[head];
+            head += 1;
+            let uc = &source.units[cur];
+            left = left.min(uc.spans[0][0]);
+            right = right.max(uc.spans[0][1]);
+            bsize = bsize.max(size(uc, doc));
+            for m in 0..n_units {
+                if !lane_seen[m] && body_prose[m] && same_column(uc, &source.units[m], doc) {
+                    lane_seen[m] = true;
+                    members.push(m);
+                }
+            }
+        }
+        body_lanes.push((members, left, right, bsize));
+    }
+    let in_prose_lane = |span: [usize; 2]| {
+        (span[0]..span[1]).all(|u| {
+            let uu = &source.units[u];
+            let [u0, u1] = uu.spans[0];
+            let su = size(uu, doc);
+            body_lanes.iter().any(|(members, left, right, bsize)| {
+                (u1 >= *left && u0 <= *right && *left - u0 <= 4. * bsize.max(su))
+                    || members.iter().any(|&m| same_column(uu, &source.units[m], doc))
+            })
+        })
+    };
+
     let mut spans = Set::new();
     let mut units = Set::new();
     for p in 0..doc.pages.len().saturating_sub(1) {
@@ -437,34 +478,6 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                 continue;
             }
             let all_origins: Set<[u64; 2]> = comp.iter().map(|&idx| nodes[idx].origin).collect();
-            let pq_rows = page_range(source.units, p).start..page_range(source.units, q).end;
-            let mut body_lanes: Vec<(usize, f64, f64, f64)> = Vec::new();
-            for k in pq_rows.clone().filter(|&k| body_prose[k]) {
-                let uk = &source.units[k];
-                if body_lanes.iter().any(|&(rep, _, _, _)| same_column(&source.units[rep], uk, doc)) {
-                    continue;
-                }
-                let mut left = f64::INFINITY;
-                let mut right = f64::NEG_INFINITY;
-                let mut bsize = 0.0_f64;
-                for m in pq_rows.clone().filter(|&m| body_prose[m] && same_column(uk, &source.units[m], doc)) {
-                    left = left.min(source.units[m].spans[0][0]);
-                    right = right.max(source.units[m].spans[0][1]);
-                    bsize = bsize.max(size(&source.units[m], doc));
-                }
-                body_lanes.push((k, left, right, bsize));
-            }
-            let in_prose_lane = |span: [usize; 2]| {
-                (span[0]..span[1]).all(|u| {
-                    let uu = &source.units[u];
-                    let [u0, u1] = uu.spans[0];
-                    let su = size(uu, doc);
-                    body_lanes.iter().any(|&(rep, left, right, bsize)| {
-                        same_column(uu, &source.units[rep], doc)
-                            || (u1 >= left && u0 <= right && left - u0 <= 4. * bsize.max(su))
-                    })
-                })
-            };
             let body_style = |node: &MatchedSlot| {
                 in_prose_lane(node.span_p) || in_prose_lane(node.span_q)
             };
