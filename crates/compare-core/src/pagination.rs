@@ -667,9 +667,9 @@ impl SourceOrder {
         let mut old: Vec<_> = rows.filter(|&[r0, r1]| {
             let a = &sources[0].units[r0[0]];
             let b = &sources[1].units[r1[0]];
-            let same_page = a.page() == sources[0].units[r0[1] - 1].page()
-                && b.page() == sources[1].units[r1[1] - 1].page()
-                && a.page() == b.page();
+            let single_page = a.page() == sources[0].units[r0[1] - 1].page()
+                && b.page() == sources[1].units[r1[1] - 1].page();
+            let same_page = single_page && a.page() == b.page();
             let same_origin = slot_origin(a, docs[0]) == slot_origin(b, docs[1]);
             let both_running = is_running(0, r0) && is_running(1, r1);
             let same_running_slot = same_origin
@@ -679,9 +679,10 @@ impl SourceOrder {
                 return false;
             }
             let both_stamp = is_stamp(0, r0) && is_stamp(1, r1);
-            let same_stamp_slot =
-                (is_stamp(0, r0) && in_stamp_edge(1, r1)) || (is_stamp(1, r1) && in_stamp_edge(0, r0));
-            if same_page && same_origin && (both_stamp || same_stamp_slot) {
+            let same_stamp_slot = same_origin
+                && ((is_stamp(0, r0) && in_stamp_edge(1, r1))
+                    || (is_stamp(1, r1) && in_stamp_edge(0, r0)));
+            if (single_page && both_stamp) || (same_page && same_stamp_slot) {
                 stamp_pairs.insert([r0, r1]);
             }
             true

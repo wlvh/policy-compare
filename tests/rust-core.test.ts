@@ -725,6 +725,26 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
     }
   }
 
+  const makeShiftedStampFooter = (old: boolean, footerX: number) => {
+    const rows: Parameters<typeof textDoc>[0] = [];
+    for (const [page, lines] of (old ? [[0, [a]], [1, [b, c]]] : [[0, []], [1, [a, b, c]]]) as [number, string[]][]) {
+      rows.push({text: page === 0 ? 'Inspection procedure.' : 'Record retention.', x: 108, y: page === 0 ? 182 : 252, size: 10, page});
+      const start = page === 0 ? 740 - 15 * Math.max(0, lines.length - 1) : 62;
+      lines.forEach((line, i) => rows.push({text: line, x: 108, y: start + 15 * i, size: 10, page}));
+      rows.push({text: `Page ${page + 1} archive marker 1`, x: footerX, y: 786, size: 8, page});
+      rows.push({text: `Page ${page + 1} archive marker 2`, x: footerX, y: 804, size: 8, page});
+    }
+    return textDoc(rows);
+  };
+  const oldShiftedStamp = makeShiftedStampFooter(true, 45);
+  const newShiftedStamp = makeShiftedStampFooter(false, 46);
+  for (const [left, right] of [[oldShiftedStamp, newShiftedStamp], [newShiftedStamp, oldShiftedStamp]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('complete_for_scope');
+    expect(res.unresolved).toEqual([]);
+    expect(res.alignment.some(entry => entry.passage)).toBe(true);
+  }
+
   for (const folioX of [280, 108] as const) {
     const makeFolioSchedule = (revised: boolean) => textDoc([
       {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
