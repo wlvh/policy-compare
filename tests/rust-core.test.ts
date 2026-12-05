@@ -850,7 +850,7 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
 it('avoids false Moved on repagination above fixed page-indexed footers while preserving repeated near-bottom body crossings', () => {
   const first = 'Workers must report observed faults';
   const last = 'to their supervisor.';
-  for (const footerX of [45, 75, 108] as const) {
+  for (const footerX of [45, 75] as const) {
     const oldRelocated = textDoc([
       {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
       {text: first, x: 108, y: 635, size: 10, page: 0},
@@ -874,6 +874,32 @@ it('avoids false Moved on repagination above fixed page-indexed footers while pr
       expect(res.alignment.some(entry => entry.passage)).toBe(true);
       expect(res.differences.every(d => d.kind !== 'Moved')).toBe(true);
     }
+  }
+
+  const oldRelocatedClauses = textDoc([
+    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+    {text: first, x: 108, y: 635, size: 10, page: 0},
+    {text: last, x: 108, y: 105, size: 10, page: 1},
+    {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+    {text: 'Page 2 covers Schedule 1.', x: 108, y: 760, size: 10, page: 1},
+    {text: 'Page 2 covers Schedule 2.', x: 108, y: 790, size: 10, page: 1},
+    {text: 'Page 3 covers Schedule 1.', x: 108, y: 760, size: 10, page: 2},
+    {text: 'Page 3 covers Schedule 2.', x: 108, y: 790, size: 10, page: 2},
+  ]);
+  const newRelocatedClauses = textDoc([
+    {text: 'Cover sheet.', x: 108, y: 180, size: 10, page: 0},
+    {text: 'Page 2 covers Schedule 1.', x: 108, y: 760, size: 10, page: 1},
+    {text: 'Page 2 covers Schedule 2.', x: 108, y: 790, size: 10, page: 1},
+    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 2},
+    {text: `${first} ${last}`, x: 108, y: 260, size: 10, page: 2},
+    {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 2},
+    {text: 'Page 3 covers Schedule 1.', x: 108, y: 760, size: 10, page: 2},
+    {text: 'Page 3 covers Schedule 2.', x: 108, y: 790, size: 10, page: 2},
+  ]);
+  for (const [left, right] of [[oldRelocatedClauses, newRelocatedClauses], [newRelocatedClauses, oldRelocatedClauses]] as const) {
+    const res = compare(left, right);
+    expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+    expect(res.differences.some(d => d.kind === 'Moved') || res.unresolved.length > 0).toBe(true);
   }
 
   const repeatSentence = 'Original logs remain on site.';

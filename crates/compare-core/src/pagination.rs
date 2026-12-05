@@ -669,6 +669,25 @@ pub struct SourceOrder {
     stamp_units: [Set<usize>; 2],
 }
 
+fn stamp_is_margin_caption(
+    range: Range<usize>,
+    crossing: &Crossing,
+    side: usize,
+    units: &[Unit],
+    doc: &Doc,
+) -> bool {
+    let body_rows = crossing.spans[side].iter().copied().chain(crossing.bounds[side]);
+    let body_size = size(&units[crossing.spans[side][0]], doc);
+    let row_size = range
+        .clone()
+        .map(|k| size(&units[k], doc))
+        .fold(0.0_f64, f64::max);
+    row_size + 0.5 < body_size
+        && !range
+            .clone()
+            .any(|k| body_rows.clone().any(|b| same_column(&units[k], &units[b], doc)))
+}
+
 fn in_body_lane(
     range: Range<usize>,
     crossing: &Crossing,
@@ -773,10 +792,9 @@ impl SourceOrder {
     }
 
     // A `Page {p} <prose>` outer-band row still carries non-counter wording, so
-    // when a sentence fragment crosses it across a page break, only exempt it
-    // if both sides also separate it from the body column and set it in smaller
-    // margin type; otherwise retain the order-conflict review notice.
-    fn exempt_stamp_from_conflict(
+    // both interior-crossing and passage-reordering checks exempt it only when
+    // both sides separate it from the body column in smaller margin type.
+    fn exempt_stamp(
         &self,
         row: [[usize; 2]; 2],
         crossing: &Crossing,
@@ -785,18 +803,13 @@ impl SourceOrder {
     ) -> bool {
         self.stamp_pairs.contains(&row)
             && (0..2).all(|s| {
-                let units = sources[s].units;
-                let range = row[s][0]..row[s][1];
-                let body_rows = crossing.spans[s].iter().copied().chain(crossing.bounds[s]);
-                let body_size = size(&units[crossing.spans[s][0]], docs[s]);
-                let row_size = range
-                    .clone()
-                    .map(|k| size(&units[k], docs[s]))
-                    .fold(0.0_f64, f64::max);
-                row_size + 0.5 < body_size
-                    && !range
-                        .clone()
-                        .any(|k| body_rows.clone().any(|b| same_column(&units[k], &units[b], docs[s])))
+                stamp_is_margin_caption(
+                    row[s][0]..row[s][1],
+                    crossing,
+                    s,
+                    sources[s].units,
+                    docs[s],
+                )
             })
     }
 
@@ -835,7 +848,7 @@ impl SourceOrder {
         let mut conflicts = Vec::new();
         for row in candidates {
             crate::checkpoint();
-            if self.exempt_stamp_from_conflict(row, crossing, sources, docs)
+            if self.exempt_stamp(row, crossing, sources, docs)
                 || !(0..2).all(|s| {
                     in_body_lane(row[s][0]..row[s][1], crossing, s, sources[s].units, docs[s])
                 })
@@ -890,10 +903,7 @@ impl SourceOrder {
             let mut tail = crossing.bounds.map(|bounds| [bounds[1], bounds[1] + 1]);
             for &row in &rows[offset..] {
                 crate::checkpoint();
-                // Same-page outer-band `Page {p}` slots stay on physical page p
-                // by construction when body clauses repaginate; they cannot
-                // prove that neighboring body clauses swapped reading order.
-                if self.stamp_pairs.contains(&row) {
+                if self.exempt_stamp(row, crossing, sources, docs) {
                     continue;
                 }
                 *remaining = remaining.checked_sub(1)?;
@@ -942,9 +952,11 @@ impl SourceOrder {
             for i in tail[side][1]..row[side][0] {
                 crate::checkpoint();
                 *remaining = remaining.checked_sub(1)?;
+                let exempt_stamp_unit = self.stamp_units[side].contains(&i)
+                    && stamp_is_margin_caption(i..i + 1, crossing, side, units, docs[side]);
                 if !self.one_sided_edits[side].contains(&i)
                     && !self.running[side].contains(&i)
-                    && !self.stamp_units[side].contains(&i)
+                    && !exempt_stamp_unit
                     && in_body_lane(i..i + 1, crossing, side, units, docs[side])
                 {
                     return Some(false);
