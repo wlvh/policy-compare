@@ -887,7 +887,6 @@ it('avoids false Moved on repagination above fixed page-indexed footers while pr
     {text: 'Page 3 covers Schedule 2.', x: 108, y: 790, size: 10, page: 2},
   ]);
   const newRelocatedClauses = textDoc([
-    {text: 'Cover sheet.', x: 108, y: 180, size: 10, page: 0},
     {text: 'Page 2 covers Schedule 1.', x: 108, y: 760, size: 10, page: 1},
     {text: 'Page 2 covers Schedule 2.', x: 108, y: 790, size: 10, page: 1},
     {text: 'North inspection.', x: 108, y: 180, size: 10, page: 2},
@@ -899,7 +898,7 @@ it('avoids false Moved on repagination above fixed page-indexed footers while pr
   for (const [left, right] of [[oldRelocatedClauses, newRelocatedClauses], [newRelocatedClauses, oldRelocatedClauses]] as const) {
     const res = compare(left, right);
     expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
-    expect(res.differences.some(d => d.kind === 'Moved') || res.unresolved.length > 0).toBe(true);
+    expect(res.differences.some(d => d.kind === 'Moved' && d.oldText.includes(first))).toBe(true);
   }
 
   const repeatSentence = 'Original logs remain on site.';
