@@ -282,10 +282,18 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
             && source.units[a].page() == source.units[b].page()
     };
 
+    let starts_with_page_num = |raw: &str| {
+        let t = raw.trim_start_matches(ws);
+        t.len() > 4
+            && t.as_bytes()[..4].eq_ignore_ascii_case(b"page")
+            && t[4..].starts_with(ws)
+            && t[4..].trim_start_matches(ws).starts_with(|c: char| c.is_ascii_digit())
+    };
+
     let n_units = source.units.len();
     let mut top_steps = vec![None::<usize>; n_units];
     let mut bottom_steps = vec![None::<usize>; n_units];
-    let mut interior_prose = vec![false; n_units];
+    let mut body_prose = vec![false; n_units];
     let mut page_slots: Vec<Map<([u64; 2], Wording), Vec<(bool, [usize; 2])>>> =
         Vec::with_capacity(doc.pages.len());
 
@@ -317,7 +325,8 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
         }
         let cand = |k: usize| top_steps[k].is_some() || bottom_steps[k].is_some();
         for k in rows.clone() {
-            interior_prose[k] = !cand(k) && prose(&source.units[k], doc);
+            body_prose[k] = prose(&source.units[k], doc)
+                && (!cand(k) || !starts_with_page_num(&source.units[k].m.raw));
         }
         let mut entries: Map<([u64; 2], Wording), Vec<(bool, [usize; 2])>> = Map::new();
         for i in rows.clone().filter(|&i| cand(i)) {
@@ -428,22 +437,36 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                 continue;
             }
             let all_origins: Set<[u64; 2]> = comp.iter().map(|&idx| nodes[idx].origin).collect();
-            let matches_interior_body = |page: usize, span: [usize; 2]| {
-                let rows = page_range(source.units, page);
+            let pq_rows = page_range(source.units, p).start..page_range(source.units, q).end;
+            let mut body_lanes: Vec<(usize, f64, f64, f64)> = Vec::new();
+            for k in pq_rows.clone().filter(|&k| body_prose[k]) {
+                let uk = &source.units[k];
+                if body_lanes.iter().any(|&(rep, _, _, _)| same_column(&source.units[rep], uk, doc)) {
+                    continue;
+                }
+                let mut left = f64::INFINITY;
+                let mut right = f64::NEG_INFINITY;
+                let mut bsize = 0.0_f64;
+                for m in pq_rows.clone().filter(|&m| body_prose[m] && same_column(uk, &source.units[m], doc)) {
+                    left = left.min(source.units[m].spans[0][0]);
+                    right = right.max(source.units[m].spans[0][1]);
+                    bsize = bsize.max(size(&source.units[m], doc));
+                }
+                body_lanes.push((k, left, right, bsize));
+            }
+            let in_prose_lane = |span: [usize; 2]| {
                 (span[0]..span[1]).all(|u| {
                     let uu = &source.units[u];
-                    rows.clone().any(|k| {
-                        interior_prose[k] && {
-                            let body = &source.units[k];
-                            same_column(uu, body, doc)
-                                || (uu.spans[0][0] >= body.spans[0][0]
-                                    && uu.spans[0][0] <= body.spans[0][1])
-                        }
+                    let [u0, u1] = uu.spans[0];
+                    let su = size(uu, doc);
+                    body_lanes.iter().any(|&(rep, left, right, bsize)| {
+                        same_column(uu, &source.units[rep], doc)
+                            || (u1 >= left && u0 <= right && left - u0 <= 4. * bsize.max(su))
                     })
                 })
             };
             let body_style = |node: &MatchedSlot| {
-                matches_interior_body(p, node.span_p) || matches_interior_body(q, node.span_q)
+                in_prose_lane(node.span_p) || in_prose_lane(node.span_q)
             };
             for &idx in &comp {
                 let node = &nodes[idx];

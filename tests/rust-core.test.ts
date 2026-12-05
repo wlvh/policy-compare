@@ -750,7 +750,7 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
     }
   }
 
-  for (const clauseSize of [10, 12] as const) {
+  for (const [clauseX, clauseSize] of [[108, 10], [108, 12], [90, 12], [68, 10]] as const) {
     for (const [clauseA, clauseB] of [
       [(p: number) => `Risk ${p} covers Schedule A.`, (p: number) => `Risk ${p} covers Schedule B.`],
       [(p: number) => `Risk ${p} covers Schedule 1.`, (p: number) => `Risk ${p} covers Schedule 2.`],
@@ -761,12 +761,12 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
       const makeNearTemplateClauses = (revised: boolean) => textDoc([
         {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
         {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
-        {text: clauseA(1), x: 108, y: 760, size: clauseSize, page: 0},
-        {text: clauseB(1), x: 108, y: 790, size: clauseSize, page: 0},
+        {text: clauseA(1), x: clauseX, y: 760, size: clauseSize, page: 0},
+        {text: clauseB(1), x: clauseX, y: 790, size: clauseSize, page: 0},
         ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
         {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
-        {text: clauseA(2), x: 108, y: 760, size: clauseSize, page: 1},
-        {text: clauseB(2), x: 108, y: 790, size: clauseSize, page: 1},
+        {text: clauseA(2), x: clauseX, y: 760, size: clauseSize, page: 1},
+        {text: clauseB(2), x: clauseX, y: 790, size: clauseSize, page: 1},
       ]);
       const oldClauses = makeNearTemplateClauses(false);
       const newClauses = makeNearTemplateClauses(true);
