@@ -843,7 +843,11 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
       expect(res.unresolved[0]?.message).toContain('“Schedule 1”');
     }
   }
+});
 
+it('avoids false Moved on repagination above fixed page-indexed footers while preserving repeated near-bottom body crossings', () => {
+  const first = 'Workers must report observed faults';
+  const last = 'to their supervisor.';
   for (const footerX of [45, 75, 108] as const) {
     const oldRelocated = textDoc([
       {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
@@ -915,7 +919,11 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
     expect(res.unresolved[0]?.message).toContain('“Page 2 covers Schedule 1.”');
     expect(res.unresolved[0]?.message).toContain('“Page 2 covers Schedule 2.”');
   }
+});
 
+it('scales linearly in core checkpoints and candidate pairs across 12, 22, and 42 pages', { timeout: 30_000 }, () => {
+  const first = 'Workers must report observed faults';
+  const last = 'to their supervisor.';
   const measurePassageScale = (trailingPages: number) => {
     const buildDoc = (revised: boolean) => {
       const rows: Parameters<typeof textDoc>[0] = [
