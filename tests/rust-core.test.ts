@@ -3,6 +3,7 @@ import {compare} from '../packages/compare-core/index';
 import {CoreSession,loadCore,coreArtifact} from '../packages/rust-core/index';
 import {coreOptions as aviationProfile} from '../packages/compare-core/options';
 import {textDoc} from './helpers';
+import {assertPassageScaling} from './fixtures/pagination/scaling';
 import {digest,snapshotDigest,resolveLocation} from '../packages/contracts/index';
 const module=await loadCore();
 it('Rust validates page order, character ownership and UTF-16 source mapping before comparing',()=>{
@@ -798,6 +799,7 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
       [(p: number) => `Risk ${p} covers Schedule 1.`, (p: number) => `Risk ${p} covers Schedule 2.`],
       [(p: number) => `See Page ${p} for Schedule A.`, (p: number) => `See Page ${p} for Schedule B.`],
       [(p: number) => `See Page ${p} for Schedule 1.`, (p: number) => `See Page ${p} for Schedule 2.`],
+      [(p: number) => `Page ${p} covers Schedule 1.`, (p: number) => `Page ${p} covers Schedule 2.`],
     ] as const) {
       const makeNearTemplateClauses = (revised: boolean) => textDoc([
         {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
@@ -898,6 +900,50 @@ it('avoids false Moved on repagination above fixed page-indexed footers while pr
     }
   }
 
+  for (const folioX of [280, 108] as const) {
+    const makeRepeatAboveFolio = (revised: boolean) => textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: revised ? `${first} ${last}` : first, x: 108, y: 750, size: 10, page: 0},
+      {text: repeatSentence, x: 108, y: 780, size: 10, page: 0},
+      {text: 'Page 1 of 2', x: folioX, y: 810, size: 9, page: 0},
+      ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+      {text: 'Retain inspection records.', x: 108, y: 250, size: 10, page: 1},
+      {text: 'South inspection.', x: 108, y: 750, size: 10, page: 1},
+      {text: repeatSentence, x: 108, y: 780, size: 10, page: 1},
+      {text: 'Page 2 of 2', x: folioX, y: 810, size: 9, page: 1},
+    ]);
+    const oldFolioRepeat = makeRepeatAboveFolio(false);
+    const newFolioRepeat = makeRepeatAboveFolio(true);
+    for (const [left, right] of [[oldFolioRepeat, newFolioRepeat], [newFolioRepeat, oldFolioRepeat]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.unresolved).toHaveLength(1);
+      expect(res.unresolved[0]?.message).toContain(`“${repeatSentence}”`);
+    }
+  }
+
+  const makePagePrefixedBoundClauses = (revised: boolean) => textDoc([
+    {text: 'Page 1 coverage conditions.', x: 98, y: 70, size: 10, page: 0},
+    {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+    {text: 'Page 1 covers Schedule 1.', x: 60, y: 760, size: 10, page: 0},
+    {text: 'Page 1 covers Schedule 2.', x: 60, y: 790, size: 10, page: 0},
+    ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+    {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+    {text: 'Page 2 covers Schedule 1.', x: 60, y: 760, size: 10, page: 1},
+    {text: 'Page 2 covers Schedule 2.', x: 60, y: 790, size: 10, page: 1},
+  ]);
+  const oldPageBound = makePagePrefixedBoundClauses(false);
+  const newPageBound = makePagePrefixedBoundClauses(true);
+  for (const [left, right] of [[oldPageBound, newPageBound], [newPageBound, oldPageBound]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+    expect(res.unresolved).toHaveLength(1);
+    expect(res.unresolved[0]?.message).toContain('“Page 1 covers Schedule 1.”');
+    expect(res.unresolved[0]?.message).toContain('“Page 1 covers Schedule 2.”');
+  }
+
   const makeThreePageLaneClauses = (revised: boolean) => textDoc([
     {text: 'North inspection.', x: 98, y: 180, size: 10, page: 0},
     {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
@@ -921,46 +967,7 @@ it('avoids false Moved on repagination above fixed page-indexed footers while pr
   }
 });
 
-it('scales linearly in core checkpoints and candidate pairs across 12, 22, and 42 pages', { timeout: 30_000 }, () => {
-  const first = 'Workers must report observed faults';
-  const last = 'to their supervisor.';
-  const measurePassageScale = (trailingPages: number) => {
-    const buildDoc = (revised: boolean) => {
-      const rows: Parameters<typeof textDoc>[0] = [
-        {text: 'North inspection.', x: 108, y: 80, size: 10, page: 0},
-        {text: revised ? `${first} ${last}` : first, x: 108, y: 780, size: 10, page: 0},
-        ...(revised ? [] : [{text: last, x: 108, y: 60, size: 10, page: 1}]),
-        {text: 'Retain inspection records.', x: 108, y: 100, size: 10, page: 1},
-      ];
-      for (let page = 2; page < 2 + trailingPages; page++) {
-        for (let r = 0; r < 50; r++) {
-          rows.push({text: `Item_${page}_${r}.`, x: 108, y: 60 + 14 * r, size: 10, page});
-        }
-      }
-      return textDoc(rows);
-    };
-    let checkpoints = 0;
-    const session = new CoreSession(module, aviationProfile, aviationProfile.budget, undefined, () => {
-      checkpoints++;
-    });
-    session.document(0, buildDoc(false));
-    session.document(1, buildDoc(true));
-    const res = session.compare();
-    session.dispose();
-    expect(res.status).toBe('complete_for_scope');
-    expect(res.unresolved).toEqual([]);
-    expect(res.alignment.some(entry => entry.passage)).toBe(true);
-    expect(res.differences.every(d => d.kind !== 'Moved' && !d.hasTextChange)).toBe(true);
-    return {checkpoints, stats: res.stats};
-  };
-  const s10 = measurePassageScale(10);
-  const s20 = measurePassageScale(20);
-  const s40 = measurePassageScale(40);
-  // Doubling unchanged trailing pages (500 -> 1000 -> 2000 body units) grows
-  // core checkpoints and candidates linearly (~2x), whereas per-row
-  // full-document rescanning would grow quadratically (~4x per doubling).
-  expect(s20.checkpoints / s10.checkpoints).toBeLessThan(2.4);
-  expect(s40.checkpoints / s20.checkpoints).toBeLessThan(2.4);
-  expect(s20.stats.candidates / s10.stats.candidates).toBeLessThan(2.4);
-  expect(s40.stats.candidates / s20.stats.candidates).toBeLessThan(2.4);
+it('scales linearly in core checkpoints, candidate pairs, and matching phase cost across 12, 22, and 42 pages', { timeout: 30_000 }, () => {
+  const report = assertPassageScaling(module, aviationProfile);
+  expect(report.passes).toBe(true);
 });

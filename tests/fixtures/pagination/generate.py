@@ -978,3 +978,60 @@ for revised in (False, True):
     pdf.showPage()
     pdf.save()
 
+repeat = "Original logs remain on site."
+
+for name, title, hx, hy, cx, size in (
+        ("page-clauses", "North inspection.", 108, 180, 108, 10),
+        ("page-bound", "Page 1 coverage conditions.", 98, 70, 60, 10),
+        ("see-page", "North inspection.", 108, 180, 108, 10)):
+    folder = out / name
+    folder.mkdir()
+    for new in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                            pagesize=(612, 850), invariant=1)
+        for page in (1, 2):
+            def line(x: int, y: int, text: str, points: int = 10) -> None:
+                pdf.setFont("Helvetica", points)
+                pdf.drawString(x, 850 - y, text)
+            if page == 1:
+                line(hx, hy, title)
+                line(108, 635, first + " " + last if new else first)
+            else:
+                if not new:
+                    line(108, 105, last)
+                line(108, 410, "Retain inspection records.")
+            for i, y in enumerate((760, 790), 1):
+                text = (f"See Page {page} for Schedule {i}." if name == "see-page"
+                        else f"Page {page} covers Schedule {i}.")
+                line(cx, y, text, size)
+            pdf.showPage()
+        pdf.save()
+
+for name, folio in (("repeat-center", "center"), ("repeat-left", "left")):
+    folder = out / name
+    folder.mkdir()
+    for new in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                            pagesize=(612, 850), invariant=1)
+        for page in (1, 2):
+            def line(x: int, y: int, text: str, points: int = 10) -> None:
+                pdf.setFont("Helvetica", points)
+                pdf.drawString(x, 850 - y, text)
+            if page == 1:
+                line(108, 180, "North inspection.")
+                line(108, 750, first + " " + last if new else first)
+            else:
+                if not new:
+                    line(108, 105, last)
+                line(108, 250, "Retain inspection records.")
+                line(108, 750, "South inspection.")
+            line(108, 780, repeat)
+            pdf.setFont("Helvetica", 9)
+            if folio == "center":
+                pdf.drawCentredString(306, 40, f"Page {page} of 2")
+            else:
+                pdf.drawString(108, 40, f"Page {page} of 2")
+            pdf.showPage()
+        pdf.save()
+
+

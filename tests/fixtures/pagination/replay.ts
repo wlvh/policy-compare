@@ -517,6 +517,30 @@ const edgeRepeatBodyDiagnostic: TestCase = {
     conflict: true,
   },
 };
+function pageScheduleControlCase(id: string, lookupTitle: string, clauseTexts: readonly [string, string]): TestCase {
+  const sources: readonly Source[] = [
+    [clauseTexts[0], 1, 760],
+    [clauseTexts[1], 1, 790],
+  ];
+  return {
+    id, lookup: [lookupTitle, 1],
+    oldBody: [[firstFragment, 1, 635], [lastFragment, 2, 105]],
+    newBody: [[`${firstFragment} ${lastFragment}`, 1, 635]],
+    headingOrder: { headings: [sources, sources], conflict: true },
+  };
+}
+function repeatAboveFolioCase(id: string, folioCheck: { x?: number; y: number }): TestCase {
+  return {
+    id, lookup: ['North inspection.', 1],
+    oldBody: [[firstFragment, 1, 750], [lastFragment, 2, 105]],
+    newBody: [[`${firstFragment} ${lastFragment}`, 1, 750]],
+    folioCheck,
+    headingOrder: {
+      headings: [[['Original logs remain on site.', 1, 780]], [['Original logs remain on site.', 1, 780]]],
+      conflict: true,
+    },
+  };
+}
 const edgeEvidenceDiagnostics: TestCase[] = [
   edgeClauseCase('folio-center', ['covers Schedule A', 'excludes Schedule B'], { y: 820 }),
   footerDotCase('footer-all-dots', [1, 2, 3]),
@@ -524,6 +548,11 @@ const edgeEvidenceDiagnostics: TestCase[] = [
   footerCaseEditDiagnostic,
   relocatedFooterDiagnostic,
   edgeRepeatBodyDiagnostic,
+  pageScheduleControlCase('page-clauses', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.']),
+  pageScheduleControlCase('page-bound', 'Page 1 coverage conditions.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.']),
+  pageScheduleControlCase('see-page', 'North inspection.', ['See Page 1 for Schedule 1.', 'See Page 1 for Schedule 2.']),
+  repeatAboveFolioCase('repeat-center', { y: 810 }),
+  repeatAboveFolioCase('repeat-left', { x: 108, y: 810 }),
 ];
 const cases: TestCase[] = [
   near, footer, reversed(footer),
