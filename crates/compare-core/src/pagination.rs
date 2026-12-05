@@ -221,27 +221,6 @@ fn has_page_label(prefix: &str) -> bool {
     prefix.trim_matches(ws).eq_ignore_ascii_case("page")
 }
 
-fn same_stamp_template(a: &str, b: &str) -> bool {
-    let clean = |s: &str| -> Vec<String> {
-        s.split_whitespace()
-            .map(|w| w.trim_end_matches(['.', ',', ';', ':', ')', ']']).to_ascii_lowercase())
-            .filter(|w| !w.is_empty())
-            .collect()
-    };
-    let (wa, wb) = (clean(a), clean(b));
-    let ra: Vec<&str> = wa.iter().map(String::as_str).collect();
-    let rb: Vec<&str> = wb.iter().map(String::as_str).collect();
-    let (pre, suf) = shared_word_ends(&ra, &rb);
-    let diff_a = &ra[pre..ra.len() - suf];
-    let diff_b = &rb[pre..rb.len() - suf];
-    let marker_token = |t: &&str| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit());
-    pre + suf >= 1
-        && diff_a.len() == diff_b.len()
-        && diff_a.len() <= 1
-        && diff_a.iter().all(marker_token)
-        && diff_b.iter().all(marker_token)
-}
-
 // Identify running matter only for order checks. Keep the source rows and
 // their text comparisons. A fixed page-edge group is backed by corresponding
 // origins across adjacent physical pages, a compact edge-anchored stack (not
@@ -259,7 +238,6 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
         origin: [u64; 2],
         shift: Option<i128>,
         prefix: String,
-        suffix: String,
         direct: bool,
         touches_edge: bool,
     }
@@ -342,8 +320,7 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                     let Ok(number) = digits.parse::<usize>() else { continue };
                     let suffix = &raw[start + digits.len()..];
                     let direct = is_counter_suffix(suffix, number, continues);
-                    let labelled = has_page_label(&raw[..start])
-                        && !suffix.trim_start().starts_with(['.', ':', ')']);
+                    let labelled = !suffix.trim_start().starts_with(['.', ':', ')']);
                     if direct || labelled {
                         entries
                             .entry((
@@ -375,9 +352,9 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
             let Some(right_list) = page_slots[q].get(&(*origin, wording.clone())) else {
                 continue;
             };
-            let (shift, prefix, suffix) = match wording {
-                Wording::Literal(_) => (None, String::new(), String::new()),
-                Wording::Counter(s, pre, suf) => (Some(*s), pre.clone(), suf.clone()),
+            let (shift, prefix) = match wording {
+                Wording::Literal(_) => (None, String::new()),
+                Wording::Counter(s, pre, _) => (Some(*s), pre.clone()),
             };
             for &(d_p, span_p) in left_list {
                 for &(d_q, span_q) in right_list {
@@ -391,7 +368,6 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                         origin: *origin,
                         shift,
                         prefix: prefix.clone(),
-                        suffix: suffix.clone(),
                         direct: d_p && d_q,
                         touches_edge: touches_top || touches_bottom,
                     });
@@ -447,27 +423,18 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
             let all_origins: Set<[u64; 2]> = comp.iter().map(|&idx| nodes[idx].origin).collect();
             for &idx in &comp {
                 let node = &nodes[idx];
-                if node.direct {
-                    let supported = node.touches_edge
+                let direct_supported = node.direct
+                    && (node.touches_edge
                         || (all_origins.len() <= MAX_REFLOW
                             && (node.shift.is_none()
                                 || node.prefix.trim_matches(ws).is_empty()
-                                || has_page_label(&node.prefix)));
-                    if supported {
-                        for span in [node.span_p, node.span_q] {
-                            spans.insert(span);
-                            units.extend(span[0]..span[1]);
-                        }
+                                || has_page_label(&node.prefix))));
+                if direct_supported {
+                    for span in [node.span_p, node.span_q] {
+                        spans.insert(span);
+                        units.extend(span[0]..span[1]);
                     }
-                } else if all_origins.len() <= MAX_REFLOW
-                    && comp.iter().any(|&other| {
-                        !nodes[other].direct
-                            && nodes[other].origin != node.origin
-                            && nodes[other].shift == node.shift
-                            && nodes[other].prefix.eq_ignore_ascii_case(&node.prefix)
-                            && same_stamp_template(&nodes[other].suffix, &node.suffix)
-                    })
-                {
+                } else if all_origins.len() <= MAX_REFLOW {
                     for span in [node.span_p, node.span_q] {
                         stamp_spans.insert(span);
                         stamp_units.extend(span[0]..span[1]);

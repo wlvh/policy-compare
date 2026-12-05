@@ -745,6 +745,28 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
     expect(res.alignment.some(entry => entry.passage)).toBe(true);
   }
 
+  for (const footerRows of [
+    [{lbl: 'archive printed copy', y: 780}, {lbl: 'archive filing copy', y: 800}],
+    [{lbl: 'archive printed copy', y: 790}],
+  ] as const) {
+    const makeDistinctFooterStack = (revised: boolean) => textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+      ...footerRows.map(({lbl, y}) => ({text: `Page 1 ${lbl}`, x: 45, y, size: 8, page: 0})),
+      ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      ...footerRows.map(({lbl, y}) => ({text: `Page 2 ${lbl}`, x: 45, y, size: 8, page: 1})),
+    ]);
+    const oldDistinct = makeDistinctFooterStack(false);
+    const newDistinct = makeDistinctFooterStack(true);
+    for (const [left, right] of [[oldDistinct, newDistinct], [newDistinct, oldDistinct]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.alignment.some(entry => entry.passage)).toBe(true);
+    }
+  }
+
   for (const folioX of [280, 108] as const) {
     const makeFolioSchedule = (revised: boolean) => textDoc([
       {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
