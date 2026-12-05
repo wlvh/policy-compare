@@ -215,14 +215,7 @@ fn is_counter_suffix(suffix: &str, number: usize, continues: bool) -> bool {
 }
 
 fn has_page_label(prefix: &str) -> bool {
-    let trimmed = prefix.trim_end_matches(ws);
-    let bytes = trimmed.as_bytes();
-    bytes.len() >= 4
-        && bytes[bytes.len() - 4..].eq_ignore_ascii_case(b"page")
-        && !trimmed[..bytes.len() - 4]
-            .chars()
-            .next_back()
-            .is_some_and(char::is_alphabetic)
+    prefix.trim_matches(ws).eq_ignore_ascii_case("page")
 }
 
 fn same_stamp_template(a: &str, b: &str) -> bool {
@@ -238,10 +231,10 @@ fn same_stamp_template(a: &str, b: &str) -> bool {
     let (pre, suf) = shared_word_ends(&ra, &rb);
     let diff_a = &ra[pre..ra.len() - suf];
     let diff_b = &rb[pre..rb.len() - suf];
-    let marker_token = |t: &&str| !t.chars().any(char::is_alphabetic);
+    let marker_token = |t: &&str| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit());
     pre + suf >= 1
+        && diff_a.len() == diff_b.len()
         && diff_a.len() <= 1
-        && diff_b.len() <= 1
         && diff_a.iter().all(marker_token)
         && diff_b.iter().all(marker_token)
 }
@@ -314,6 +307,7 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
     let n_units = source.units.len();
     let mut top_steps = vec![None::<usize>; n_units];
     let mut bottom_steps = vec![None::<usize>; n_units];
+    let mut interior_prose = vec![false; n_units];
     let mut page_slots: Vec<Map<([u64; 2], Wording), Vec<(bool, [usize; 2])>>> =
         Vec::with_capacity(doc.pages.len());
 
@@ -344,6 +338,9 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
             };
         }
         let cand = |k: usize| top_steps[k].is_some() || bottom_steps[k].is_some();
+        for k in rows.clone() {
+            interior_prose[k] = !cand(k) && prose(&source.units[k], doc);
+        }
         let mut entries: Map<([u64; 2], Wording), Vec<(bool, [usize; 2])>> = Map::new();
         for i in rows.clone().filter(|&i| cand(i)) {
             let origin = first_char(&source.units[i]).origin.map(f64::to_bits);
@@ -453,14 +450,31 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                 continue;
             }
             let all_origins: Set<[u64; 2]> = comp.iter().map(|&idx| nodes[idx].origin).collect();
+            let matches_interior_body = |page: usize, span: [usize; 2]| {
+                let rows = page_range(source.units, page);
+                (span[0]..span[1]).all(|u| {
+                    let uu = &source.units[u];
+                    let su = size(uu, doc);
+                    rows.clone().any(|k| {
+                        interior_prose[k]
+                            && same_column(uu, &source.units[k], doc)
+                            && (su - size(&source.units[k], doc)).abs() < 0.5
+                    })
+                })
+            };
+            let body_style = |node: &MatchedSlot| {
+                matches_interior_body(p, node.span_p) || matches_interior_body(q, node.span_q)
+            };
             for &idx in &comp {
                 let node = &nodes[idx];
                 let supported = if node.direct {
                     node.touches_edge || all_origins.len() <= MAX_REFLOW
                 } else {
                     all_origins.len() <= MAX_REFLOW
+                        && !body_style(node)
                         && comp.iter().any(|&other| {
                             nodes[other].origin != node.origin
+                                && !body_style(&nodes[other])
                                 && nodes[other].shift == node.shift
                                 && nodes[other].prefix.eq_ignore_ascii_case(&node.prefix)
                                 && same_stamp_template(&nodes[other].suffix, &node.suffix)

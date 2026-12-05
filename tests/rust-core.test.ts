@@ -754,6 +754,8 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
     [(p: number) => `Risk ${p} covers Schedule A.`, (p: number) => `Risk ${p} covers Schedule B.`],
     [(p: number) => `Risk ${p} covers Schedule 1.`, (p: number) => `Risk ${p} covers Schedule 2.`],
     [(p: number) => `See Page ${p} for Schedule A.`, (p: number) => `See Page ${p} for Schedule B.`],
+    [(p: number) => `See Page ${p} for Schedule 1.`, (p: number) => `See Page ${p} for Schedule 2.`],
+    [(p: number) => `Page ${p} covers Schedule 1.`, (p: number) => `Page ${p} covers Schedule 2.`],
   ] as const) {
     const makeNearTemplateClauses = (revised: boolean) => textDoc([
       {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
