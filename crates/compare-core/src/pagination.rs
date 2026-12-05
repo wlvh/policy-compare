@@ -214,6 +214,17 @@ fn is_counter_suffix(suffix: &str, number: usize, continues: bool) -> bool {
         && (connector.eq_ignore_ascii_case("of") || connector.eq_ignore_ascii_case("out of"))
 }
 
+fn has_page_label(prefix: &str) -> bool {
+    let trimmed = prefix.trim_end_matches(ws);
+    let bytes = trimmed.as_bytes();
+    bytes.len() >= 4
+        && bytes[bytes.len() - 4..].eq_ignore_ascii_case(b"page")
+        && !trimmed[..bytes.len() - 4]
+            .chars()
+            .next_back()
+            .is_some_and(char::is_alphabetic)
+}
+
 fn same_stamp_template(a: &str, b: &str) -> bool {
     let clean = |s: &str| -> Vec<String> {
         s.split_whitespace()
@@ -227,7 +238,7 @@ fn same_stamp_template(a: &str, b: &str) -> bool {
     let (pre, suf) = shared_word_ends(&ra, &rb);
     let diff_a = &ra[pre..ra.len() - suf];
     let diff_b = &rb[pre..rb.len() - suf];
-    let marker_token = |t: &&str| !(t.chars().count() >= 2 && t.chars().all(char::is_alphabetic));
+    let marker_token = |t: &&str| !t.chars().any(char::is_alphabetic);
     pre + suf >= 1
         && diff_a.len() <= 1
         && diff_b.len() <= 1
@@ -359,7 +370,7 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                     let Ok(number) = digits.parse::<usize>() else { continue };
                     let suffix = &raw[start + digits.len()..];
                     let direct = is_counter_suffix(suffix, number, continues);
-                    let labelled = !raw[..start].trim().is_empty()
+                    let labelled = has_page_label(&raw[..start])
                         && !suffix.trim_start().starts_with(['.', ':', ')']);
                     if direct || labelled {
                         entries

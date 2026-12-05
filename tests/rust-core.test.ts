@@ -749,4 +749,31 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
       expect(res.unresolved[0]?.message).toContain('“Risk 1 excludes Schedule B”');
     }
   }
+
+  for (const [clauseA, clauseB] of [
+    [(p: number) => `Risk ${p} covers Schedule A.`, (p: number) => `Risk ${p} covers Schedule B.`],
+    [(p: number) => `Risk ${p} covers Schedule 1.`, (p: number) => `Risk ${p} covers Schedule 2.`],
+    [(p: number) => `See Page ${p} for Schedule A.`, (p: number) => `See Page ${p} for Schedule B.`],
+  ] as const) {
+    const makeNearTemplateClauses = (revised: boolean) => textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+      {text: clauseA(1), x: 108, y: 760, size: 10, page: 0},
+      {text: clauseB(1), x: 108, y: 790, size: 10, page: 0},
+      ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      {text: clauseA(2), x: 108, y: 760, size: 10, page: 1},
+      {text: clauseB(2), x: 108, y: 790, size: 10, page: 1},
+    ]);
+    const oldClauses = makeNearTemplateClauses(false);
+    const newClauses = makeNearTemplateClauses(true);
+    for (const [left, right] of [[oldClauses, newClauses], [newClauses, oldClauses]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.unresolved).toHaveLength(1);
+      expect(res.unresolved[0]?.message).toContain(`“${clauseA(1)}”`);
+      expect(res.unresolved[0]?.message).toContain(`“${clauseB(1)}”`);
+    }
+  }
 });
