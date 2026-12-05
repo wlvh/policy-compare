@@ -933,3 +933,48 @@ for name, risk_text, folio in (
                     pdf.drawString(108, 30, f"Page {page} of 2")
             pdf.showPage()
         pdf.save()
+
+
+folder = out / "relocated-footer"
+folder.mkdir()
+for revised in (False, True):
+    pdf = canvas.Canvas(str(folder / ("new.pdf" if revised else "old.pdf")),
+                        pagesize=(612, 850), invariant=1)
+    for page in (1, 2, 3):
+        pdf.setFont("Helvetica", 10)
+        if not revised and page == 1:
+            pdf.drawString(108, 850 - 180, "North inspection.")
+            pdf.drawString(108, 850 - 635, first)
+        elif not revised and page == 2:
+            pdf.drawString(108, 850 - 105, last)
+            pdf.drawString(108, 850 - 410, "Retain inspection records.")
+        elif revised and page == 3:
+            pdf.drawString(108, 850 - 180, "North inspection.")
+            pdf.drawString(108, 850 - 260, f"{first} {last}")
+            pdf.drawString(108, 850 - 410, "Retain inspection records.")
+        if page in (2, 3):
+            pdf.setFont("Helvetica", 8)
+            pdf.drawString(75, 850 - 800, f"Page {page} archive printed copy")
+        pdf.showPage()
+    pdf.save()
+
+folder = out / "edge-repeat-body"
+folder.mkdir()
+for revised in (False, True):
+    pdf = canvas.Canvas(str(folder / ("new.pdf" if revised else "old.pdf")),
+                        pagesize=(612, 850), invariant=1)
+    pdf.setFont("Helvetica", 10)
+    pdf.drawString(108, 850 - 180, "North inspection.")
+    pdf.drawString(108, 850 - 635, f"{first} {last}" if revised else first)
+    pdf.drawString(108, 850 - 780, "Original logs remain on site.")
+    pdf.showPage()
+    pdf.setFont("Helvetica", 10)
+    if not revised:
+        pdf.drawString(108, 850 - 105, last)
+    pdf.drawString(108, 850 - 250, "Retain inspection records.")
+    pdf.drawString(108, 850 - 750, "South inspection.")
+    pdf.drawString(108, 850 - 780, "Original logs remain on site.")
+    pdf.drawString(108, 850 - 810, "South supervisor signs the log.")
+    pdf.showPage()
+    pdf.save()
+

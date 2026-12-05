@@ -47,7 +47,7 @@ type TestCase = {
   lookup?: readonly [text: string, page: number];
   horizontalAlignment?: { edge: "center" | "right"; x: number };
   headingOrder?: { headings: [HeadingSource, HeadingSource]; conflict: boolean; crossedWords?: [Source, Source] };
-  paragraphOrder?: { notes: [Source, Source]; crossed: boolean };
+  paragraphOrder?: { notes: [Source, Source]; crossed: boolean; noteX?: number; anchorPages?: [readonly [number, number], readonly [number, number]] };
   retainedRows?: [Source, Source][];
   reflowedFooters?: [readonly Source[], readonly Source[]][];
   diagnostic?: boolean;
@@ -65,6 +65,7 @@ const reversed = (pair: TestCase): TestCase => ({
   },
   paragraphOrder: pair.paragraphOrder && {
     ...pair.paragraphOrder, notes: [pair.paragraphOrder.notes[1], pair.paragraphOrder.notes[0]],
+    anchorPages: pair.paragraphOrder.anchorPages && [pair.paragraphOrder.anchorPages[1], pair.paragraphOrder.anchorPages[0]],
   },
   retainedRows: pair.retainedRows?.map(([left, right]) => [right, left]),
   reflowedFooters: pair.reflowedFooters?.map(([left, right]) => [right, left]),
@@ -489,11 +490,40 @@ const footerCaseEditDiagnostic: TestCase = {
     deleted: 'archive', inserted: 'Archive',
   })),
 };
+const relocatedFooterDiagnostic: TestCase = {
+  id: 'relocated-footer',
+  oldBody: [[firstFragment, 1, 635], [lastFragment, 2, 105]],
+  newBody: [[`${firstFragment} ${lastFragment}`, 3, 260]],
+  retainedRows: [
+    [['Page 3 archive printed copy', 3, 800], ['Page 3 archive printed copy', 3, 800]],
+  ],
+  paragraphOrder: {
+    notes: [['Page 2 archive printed copy', 2, 800], ['Page 2 archive printed copy', 2, 800]],
+    crossed: false,
+    noteX: 75,
+    anchorPages: [[1, 2], [3, 3]],
+  },
+};
+const edgeRepeatBodyDiagnostic: TestCase = {
+  id: 'edge-repeat-body', lookup: ['North inspection.', 1],
+  oldBody: [[firstFragment, 1, 635], [lastFragment, 2, 105]],
+  newBody: [[`${firstFragment} ${lastFragment}`, 1, 635]],
+  retainedRows: [
+    [['South inspection.', 2, 750], ['South inspection.', 2, 750]],
+    [['South supervisor signs the log.', 2, 810], ['South supervisor signs the log.', 2, 810]],
+  ],
+  headingOrder: {
+    headings: [[['Original logs remain on site.', 1, 780]], [['Original logs remain on site.', 1, 780]]],
+    conflict: true,
+  },
+};
 const edgeEvidenceDiagnostics: TestCase[] = [
   edgeClauseCase('folio-center', ['covers Schedule A', 'excludes Schedule B'], { y: 820 }),
   footerDotCase('footer-all-dots', [1, 2, 3]),
   edgeClauseCase('near-sentences', ['covers scheduled inspections.', 'excludes unscheduled repairs.']),
   footerCaseEditDiagnostic,
+  relocatedFooterDiagnostic,
+  edgeRepeatBodyDiagnostic,
 ];
 const cases: TestCase[] = [
   near, footer, reversed(footer),
@@ -661,6 +691,16 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
     ...result.alignment.flatMap(a => a.passage ? [...a.passage.left, ...a.passage.right] : []),
   ];
   for (const loc of exportedLocations) assert.ok(resolveLocation(loc, docs), `Unverified source ${loc.text}`);
+  for (const [old, revised] of sample.retainedRows ?? []) {
+    for (const [index, [text, pageNumber, y]] of [old, revised].entries()) {
+      const pdfPage = docs[index].pages[pageNumber - 1];
+      const chars = new Map(pdfPage.chars.map(char => [char.id, char.text]));
+      const lines = pdfPage.lines.filter(line => line.baseline[1] === y);
+      assert.deepEqual(lines.map(line => line.charIds.map(id => chars.get(id)).join('')), [text]);
+    }
+    assert.ok(result.alignment.some(a => a.leftPage === old[1] - 1 && a.leftY === old[2]
+      && a.rightPage === revised[1] - 1 && a.rightY === revised[2]), `Unpaired retained row at y=${old[2]}`);
+  }
   const changes = result.differences.filter(d => d.textOps.some(op => op.kind !== 'equal' && op.text.trim()));
   if (sample.pageNumbers && sample.headingOrder) await inspectPageNumbers(page, result, docs, sample.pageNumbers);
   if (sample.headingOrder) return inspectHeadingOrder(page, result, changes, sample, key);
@@ -716,16 +756,6 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
       assert.ok(Math.min(points[1], points[3], points[5], points[7]) < 770 &&
         Math.max(points[1], points[3], points[5], points[7]) > 770);
     }
-  }
-  for (const [old, revised] of sample.retainedRows ?? []) {
-    for (const [index, [text, pageNumber, y]] of [old, revised].entries()) {
-      const pdfPage = docs[index].pages[pageNumber - 1];
-      const chars = new Map(pdfPage.chars.map(char => [char.id, char.text]));
-      const lines = pdfPage.lines.filter(line => line.baseline[1] === y);
-      assert.deepEqual(lines.map(line => line.charIds.map(id => chars.get(id)).join('')), [text]);
-    }
-    assert.ok(result.alignment.some(a => a.leftPage === old[1] - 1 && a.leftY === old[2]
-      && a.rightPage === revised[1] - 1 && a.rightY === revised[2]), `Unpaired retained row at y=${old[2]}`);
   }
   if (sample.id === 'unchanged-list-budget') assert.equal(result.status, 'complete_for_scope');
   if (sample.diagnostic) {
@@ -1334,16 +1364,17 @@ async function inspectParagraphOrder(page: Page, result: CompareResultV2, change
     const glyph = page.locator('.document').nth(i).locator(`[data-ready-page="${pageNumber - 1}"] polygon`).first();
     await expect(glyph).toBeInViewport();
     const points = (await glyph.getAttribute('points'))!.split(/[ ,]+/).map(Number);
-    assert.equal(points[0], 96);
+    assert.equal(points[0], sample.paragraphOrder?.noteX ?? 96);
     assert.ok(Math.min(points[1], points[3], points[5], points[7]) < y &&
       Math.max(points[1], points[3], points[5], points[7]) > y);
   }
+  const [northPage, retainPage] = sample.paragraphOrder?.anchorPages?.[0] ?? [1, 2];
   await page.getByLabel('Search source text').fill('North inspection.');
   await page.getByRole('button', {name: 'Search', exact: true}).click();
-  await page.getByRole('button', {name: 'Baseline P1 · North inspection.', exact: true}).click();
+  await page.getByRole('button', {name: `Baseline P${northPage} · North inspection.`, exact: true}).click();
   await page.getByLabel('Search source text').fill('Retain inspection records.');
   await page.getByRole('button', {name: 'Search', exact: true}).click();
-  await page.getByRole('button', {name: 'Baseline P2 · Retain inspection records.', exact: true}).click();
+  await page.getByRole('button', {name: `Baseline P${retainPage} · Retain inspection records.`, exact: true}).click();
   await returnToItem(page, card);
   await page.screenshot({path: join(output, key + '.png')});
 }

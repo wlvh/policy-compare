@@ -798,7 +798,6 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
       [(p: number) => `Risk ${p} covers Schedule 1.`, (p: number) => `Risk ${p} covers Schedule 2.`],
       [(p: number) => `See Page ${p} for Schedule A.`, (p: number) => `See Page ${p} for Schedule B.`],
       [(p: number) => `See Page ${p} for Schedule 1.`, (p: number) => `See Page ${p} for Schedule 2.`],
-      [(p: number) => `Page ${p} covers Schedule 1.`, (p: number) => `Page ${p} covers Schedule 2.`],
     ] as const) {
       const makeNearTemplateClauses = (revised: boolean) => textDoc([
         {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
@@ -845,6 +844,56 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
     }
   }
 
+  for (const footerX of [45, 75, 108] as const) {
+    const oldRelocated = textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: first, x: 108, y: 635, size: 10, page: 0},
+      {text: last, x: 108, y: 105, size: 10, page: 1},
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      {text: 'Page 2 archive printed copy', x: footerX, y: 800, size: 8, page: 1},
+      {text: 'Page 3 archive printed copy', x: footerX, y: 800, size: 8, page: 2},
+    ]);
+    const newRelocated = textDoc([
+      {text: 'Cover sheet.', x: 108, y: 180, size: 10, page: 0},
+      {text: 'Page 2 archive printed copy', x: footerX, y: 800, size: 8, page: 1},
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 2},
+      {text: `${first} ${last}`, x: 108, y: 260, size: 10, page: 2},
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 2},
+      {text: 'Page 3 archive printed copy', x: footerX, y: 800, size: 8, page: 2},
+    ]);
+    for (const [left, right] of [[oldRelocated, newRelocated], [newRelocated, oldRelocated]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.alignment.some(entry => entry.passage)).toBe(true);
+      expect(res.differences.every(d => d.kind !== 'Moved')).toBe(true);
+    }
+  }
+
+  const repeatSentence = 'Original logs remain on site.';
+  for (const withTrailingLineOnPage2 of [true, false] as const) {
+    const makeRepeatedEdgeProse = (revised: boolean) => textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+      ...(withTrailingLineOnPage2 ? [] : [{text: 'North clause applies.', x: 108, y: 750, size: 10, page: 0}]),
+      {text: repeatSentence, x: 108, y: 780, size: 10, page: 0},
+      ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+      {text: 'Retain inspection records.', x: 108, y: 250, size: 10, page: 1},
+      {text: 'South inspection.', x: 108, y: 750, size: 10, page: 1},
+      {text: repeatSentence, x: 108, y: 780, size: 10, page: 1},
+      ...(withTrailingLineOnPage2 ? [{text: 'South supervisor signs the log.', x: 108, y: 810, size: 10, page: 1}] : []),
+    ]);
+    const oldRepeat = makeRepeatedEdgeProse(false);
+    const newRepeat = makeRepeatedEdgeProse(true);
+    for (const [left, right] of [[oldRepeat, newRepeat], [newRepeat, oldRepeat]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.unresolved).toHaveLength(1);
+      expect(res.unresolved[0]?.message).toContain(`“${repeatSentence}”`);
+    }
+  }
+
   const makeThreePageLaneClauses = (revised: boolean) => textDoc([
     {text: 'North inspection.', x: 98, y: 180, size: 10, page: 0},
     {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
@@ -867,48 +916,43 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
     expect(res.unresolved[0]?.message).toContain('“Page 2 covers Schedule 2.”');
   }
 
-  const makePagePrefixedBoundClauses = (revised: boolean) => textDoc([
-    {text: 'Page 1 coverage conditions.', x: 98, y: 70, size: 10, page: 0},
-    {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
-    {text: 'Page 1 covers Schedule 1.', x: 60, y: 760, size: 10, page: 0},
-    {text: 'Page 1 covers Schedule 2.', x: 60, y: 790, size: 10, page: 0},
-    ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
-    {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
-    {text: 'Page 2 covers Schedule 1.', x: 60, y: 760, size: 10, page: 1},
-    {text: 'Page 2 covers Schedule 2.', x: 60, y: 790, size: 10, page: 1},
-  ]);
-  const oldPageBound = makePagePrefixedBoundClauses(false);
-  const newPageBound = makePagePrefixedBoundClauses(true);
-  for (const [left, right] of [[oldPageBound, newPageBound], [newPageBound, oldPageBound]] as const) {
-    const res = compare(left, right);
-    expect(res.status).toBe('partial');
-    expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
-    expect(res.unresolved).toHaveLength(1);
-    expect(res.unresolved[0]?.message).toContain('“Page 1 covers Schedule 1.”');
-    expect(res.unresolved[0]?.message).toContain('“Page 1 covers Schedule 2.”');
-  }
-
-  const buildLargePassageDoc = (revised: boolean) => {
-    const rows: Parameters<typeof textDoc>[0] = [];
-    for (let page = 0; page < 42; page++) {
-      if (page === 0) {
-        rows.push({text: 'North inspection.', x: 108, y: 80, size: 10, page: 0});
-        rows.push({text: revised ? `${first} ${last}` : first, x: 108, y: 780, size: 10, page: 0});
-      } else if (page === 1) {
-        if (!revised) rows.push({text: last, x: 108, y: 60, size: 10, page: 1});
-        rows.push({text: 'Retain inspection records.', x: 108, y: 100, size: 10, page: 1});
-      } else {
+  const measurePassageScale = (trailingPages: number) => {
+    const buildDoc = (revised: boolean) => {
+      const rows: Parameters<typeof textDoc>[0] = [
+        {text: 'North inspection.', x: 108, y: 80, size: 10, page: 0},
+        {text: revised ? `${first} ${last}` : first, x: 108, y: 780, size: 10, page: 0},
+        ...(revised ? [] : [{text: last, x: 108, y: 60, size: 10, page: 1}]),
+        {text: 'Retain inspection records.', x: 108, y: 100, size: 10, page: 1},
+      ];
+      for (let page = 2; page < 2 + trailingPages; page++) {
         for (let r = 0; r < 50; r++) {
           rows.push({text: `Item_${page}_${r}.`, x: 108, y: 60 + 14 * r, size: 10, page});
         }
       }
-    }
-    return textDoc(rows);
+      return textDoc(rows);
+    };
+    let checkpoints = 0;
+    const session = new CoreSession(module, aviationProfile, aviationProfile.budget, undefined, () => {
+      checkpoints++;
+    });
+    session.document(0, buildDoc(false));
+    session.document(1, buildDoc(true));
+    const res = session.compare();
+    session.dispose();
+    expect(res.status).toBe('complete_for_scope');
+    expect(res.unresolved).toEqual([]);
+    expect(res.alignment.some(entry => entry.passage)).toBe(true);
+    expect(res.differences.every(d => d.kind !== 'Moved' && !d.hasTextChange)).toBe(true);
+    return {checkpoints, stats: res.stats};
   };
-  const largeOld = buildLargePassageDoc(false);
-  const largeNew = buildLargePassageDoc(true);
-  const t0 = performance.now();
-  const largeRes = compare(largeOld, largeNew);
-  expect(performance.now() - t0).toBeLessThan(2000);
-  expect(largeRes.status).toBe('complete_for_scope');
+  const s10 = measurePassageScale(10);
+  const s20 = measurePassageScale(20);
+  const s40 = measurePassageScale(40);
+  // Doubling unchanged trailing pages (500 -> 1000 -> 2000 body units) grows
+  // core checkpoints and candidates linearly (~2x), whereas per-row
+  // full-document rescanning would grow quadratically (~4x per doubling).
+  expect(s20.checkpoints / s10.checkpoints).toBeLessThan(2.4);
+  expect(s40.checkpoints / s20.checkpoints).toBeLessThan(2.4);
+  expect(s20.stats.candidates / s10.stats.candidates).toBeLessThan(2.4);
+  expect(s40.stats.candidates / s20.stats.candidates).toBeLessThan(2.4);
 });

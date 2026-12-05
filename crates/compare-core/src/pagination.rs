@@ -191,11 +191,8 @@ fn bounded_edit(old: &str, new: &str, seams: [Option<usize>; 2]) -> bool {
 
 struct RunningMatter {
     spans: Set<[usize; 2]>,
-    stamp_spans: Set<[usize; 2]>,
     units: Set<usize>,
-    stamp_units: Set<usize>,
     edge_units: Set<usize>,
-    stamp_edge_units: Set<usize>,
 }
 
 fn is_counter_suffix(suffix: &str, number: usize, continues: bool) -> bool {
@@ -239,7 +236,8 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
         shift: Option<i128>,
         prefix: String,
         direct: bool,
-        touches_edge: bool,
+        touches_top: bool,
+        touches_bottom: bool,
     }
     let first_char = |unit: &Unit| unit.m.refs.iter().flatten().next().unwrap().ch(doc);
     let near_top = |k: usize| {
@@ -320,7 +318,8 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                     let Ok(number) = digits.parse::<usize>() else { continue };
                     let suffix = &raw[start + digits.len()..];
                     let direct = is_counter_suffix(suffix, number, continues);
-                    let labelled = !suffix.trim_start().starts_with(['.', ':', ')']);
+                    let labelled = has_page_label(&raw[..start])
+                        && !suffix.trim_start().starts_with(['.', ':', ')']);
                     if direct || labelled {
                         entries
                             .entry((
@@ -341,12 +340,19 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
     }
 
     let mut spans = Set::new();
-    let mut stamp_spans = Set::new();
     let mut units = Set::new();
-    let mut stamp_units = Set::new();
+    let overlaps_h = |u: usize, m: usize| {
+        let (ua, ub) = (&source.units[u], &source.units[m]);
+        prose(ua, doc)
+            && prose(ub, doc)
+            && (same_column(ua, ub, doc)
+                || (ua.spans[0][0] <= ub.spans[0][1] && ub.spans[0][0] <= ua.spans[0][1]))
+    };
     for p in 0..doc.pages.len().saturating_sub(1) {
         crate::checkpoint();
         let q = p + 1;
+        let rows_p = page_range(source.units, p);
+        let rows_q = page_range(source.units, q);
         let mut nodes = Vec::new();
         for ((origin, wording), left_list) in &page_slots[p] {
             let Some(right_list) = page_slots[q].get(&(*origin, wording.clone())) else {
@@ -369,7 +375,8 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                         shift,
                         prefix: prefix.clone(),
                         direct: d_p && d_q,
-                        touches_edge: touches_top || touches_bottom,
+                        touches_top,
+                        touches_bottom,
                     });
                 }
             }
@@ -380,6 +387,18 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
             by_start.entry([node.span_p[0], node.span_q[0]]).or_default().push(idx);
             by_end.entry([node.span_p[1], node.span_q[1]]).or_default().push(idx);
         }
+        let node_supported = |node: &MatchedSlot, origins_len: usize| {
+            if node.direct {
+                (node.touches_top || node.touches_bottom)
+                    || (origins_len <= MAX_REFLOW
+                        && (node.shift.is_none()
+                            || node.prefix.trim_matches(ws).is_empty()
+                            || has_page_label(&node.prefix)))
+            } else {
+                origins_len <= MAX_REFLOW
+            }
+        };
+        let mut comps: Vec<(Vec<usize>, usize)> = Vec::new();
         let mut visited = vec![false; nodes.len()];
         for start in 0..nodes.len() {
             if visited[start] {
@@ -417,85 +436,151 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                     }
                 }
             }
-            if !comp.iter().any(|&idx| nodes[idx].touches_edge) {
+            if !comp.iter().any(|&idx| nodes[idx].touches_top || nodes[idx].touches_bottom) {
                 continue;
             }
-            let all_origins: Set<[u64; 2]> = comp.iter().map(|&idx| nodes[idx].origin).collect();
-            for &idx in &comp {
+            let origins_len = comp.iter().map(|&idx| nodes[idx].origin).collect::<Set<_>>().len();
+            if comp.iter().any(|&idx| node_supported(&nodes[idx], origins_len)) {
+                comps.push((comp, origins_len));
+            }
+        }
+        // A running header or footer group sits before the page's top body
+        // stream or after its bottom body stream on both adjacent pages.
+        let mut active = vec![true; comps.len()];
+        loop {
+            crate::checkpoint();
+            let mut matched_p = Set::new();
+            let mut matched_q = Set::new();
+            for (c, (comp, origins_len)) in comps.iter().enumerate() {
+                if !active[c] {
+                    continue;
+                }
+                for &idx in comp {
+                    let node = &nodes[idx];
+                    if node_supported(node, *origins_len) {
+                        matched_p.extend(node.span_p[0]..node.span_p[1]);
+                        matched_q.extend(node.span_q[0]..node.span_q[1]);
+                    }
+                }
+            }
+            let mut changed = false;
+            for (c, (comp, origins_len)) in comps.iter().enumerate() {
+                if !active[c] {
+                    continue;
+                }
+                let supported_nodes: Vec<usize> = comp
+                    .iter()
+                    .copied()
+                    .filter(|&idx| node_supported(&nodes[idx], *origins_len))
+                    .collect();
+                let comp_top = supported_nodes.iter().any(|&idx| nodes[idx].touches_top)
+                    || comp.iter().any(|&idx| nodes[idx].touches_top);
+                let comp_bottom = supported_nodes.iter().any(|&idx| nodes[idx].touches_bottom)
+                    || comp.iter().any(|&idx| nodes[idx].touches_bottom);
+                let p_min = supported_nodes.iter().map(|&i| nodes[i].span_p[0]).min().unwrap();
+                let p_max = supported_nodes.iter().map(|&i| nodes[i].span_p[1]).max().unwrap();
+                let q_min = supported_nodes.iter().map(|&i| nodes[i].span_q[0]).min().unwrap();
+                let q_max = supported_nodes.iter().map(|&i| nodes[i].span_q[1]).max().unwrap();
+                let all_literal = supported_nodes.iter().all(|&i| nodes[i].shift.is_none());
+                let literal_attached_top = all_literal
+                    && p_max < rows_p.end
+                    && !matched_p.contains(&p_max)
+                    && stack_step(p_max - 1, p_max)
+                    && (size(&source.units[p_max - 1], doc) - size(&source.units[p_max], doc)).abs()
+                        < 0.5
+                    && q_max < rows_q.end
+                    && !matched_q.contains(&q_max)
+                    && stack_step(q_max - 1, q_max)
+                    && (size(&source.units[q_max - 1], doc) - size(&source.units[q_max], doc)).abs()
+                        < 0.5;
+                let literal_attached_bottom = all_literal
+                    && p_min > rows_p.start
+                    && !matched_p.contains(&(p_min - 1))
+                    && stack_step(p_min - 1, p_min)
+                    && (size(&source.units[p_min - 1], doc) - size(&source.units[p_min], doc)).abs()
+                        < 0.5
+                    && q_min > rows_q.start
+                    && !matched_q.contains(&(q_min - 1))
+                    && stack_step(q_min - 1, q_min)
+                    && (size(&source.units[q_min - 1], doc) - size(&source.units[q_min], doc)).abs()
+                        < 0.5;
+                let clear_top = comp_top
+                    && !literal_attached_top
+                    && !(rows_p.start..p_min)
+                        .any(|m| !matched_p.contains(&m) && (p_min..p_max).any(|u| overlaps_h(u, m)))
+                    && !(rows_q.start..q_min)
+                        .any(|m| !matched_q.contains(&m) && (q_min..q_max).any(|u| overlaps_h(u, m)));
+                let clear_bottom = comp_bottom
+                    && !literal_attached_bottom
+                    && !(p_max..rows_p.end)
+                        .any(|m| !matched_p.contains(&m) && (p_min..p_max).any(|u| overlaps_h(u, m)))
+                    && !(q_max..rows_q.end)
+                        .any(|m| !matched_q.contains(&m) && (q_min..q_max).any(|u| overlaps_h(u, m)));
+                if !(clear_top || clear_bottom) {
+                    active[c] = false;
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        for (c, (comp, origins_len)) in comps.iter().enumerate() {
+            if !active[c] {
+                continue;
+            }
+            for &idx in comp {
                 let node = &nodes[idx];
-                let direct_supported = node.direct
-                    && (node.touches_edge
-                        || (all_origins.len() <= MAX_REFLOW
-                            && (node.shift.is_none()
-                                || node.prefix.trim_matches(ws).is_empty()
-                                || has_page_label(&node.prefix))));
-                if direct_supported {
+                if node_supported(node, *origins_len) {
                     for span in [node.span_p, node.span_q] {
                         spans.insert(span);
                         units.extend(span[0]..span[1]);
                     }
-                } else if all_origins.len() <= MAX_REFLOW {
-                    for span in [node.span_p, node.span_q] {
-                        stamp_spans.insert(span);
-                        stamp_units.extend(span[0]..span[1]);
-                    }
                 }
             }
         }
     }
 
-    let expand_edge_units = |seed_units: &Set<usize>| {
-        let mut out = Set::new();
-        for p in 0..doc.pages.len() {
-            crate::checkpoint();
-            let rows = page_range(source.units, p);
-            for k in rows.clone() {
-                if near_top(k) || near_bottom(p, k) || seed_units.contains(&k) {
-                    out.insert(k);
-                }
-            }
-            let base = rows.start;
-            if !rows.clone().any(|k| seed_units.contains(&k)) {
-                continue;
-            }
-            let mut reach = vec![None::<usize>; rows.len()];
-            for k in rows.clone() {
-                if seed_units.contains(&k) {
-                    reach[k - base] = Some(0);
-                } else if k > base && stack_step(k - 1, k) {
-                    reach[k - base] = reach[k - 1 - base]
-                        .map(|d| d + 1)
-                        .filter(|&d| d < MAX_REFLOW);
-                }
-            }
-            for k in rows.clone().rev() {
-                if !seed_units.contains(&k)
-                    && k + 1 < rows.end
-                    && stack_step(k, k + 1)
-                    && let Some(d) = reach[k + 1 - base].map(|d| d + 1).filter(|&d| d < MAX_REFLOW)
-                {
-                    reach[k - base] = Some(reach[k - base].map_or(d, |cur| cur.min(d)));
-                }
-            }
-            for k in rows {
-                if reach[k - base].is_some() {
-                    out.insert(k);
-                }
+    let mut edge_units = Set::new();
+    for p in 0..doc.pages.len() {
+        crate::checkpoint();
+        let rows = page_range(source.units, p);
+        for k in rows.clone() {
+            if near_top(k) || near_bottom(p, k) || units.contains(&k) {
+                edge_units.insert(k);
             }
         }
-        out
-    };
-    let edge_units = expand_edge_units(&units);
-    let stamp_edge_units = expand_edge_units(&stamp_units);
-
-    RunningMatter {
-        spans,
-        stamp_spans,
-        units,
-        stamp_units,
-        edge_units,
-        stamp_edge_units,
+        let base = rows.start;
+        if !rows.clone().any(|k| units.contains(&k)) {
+            continue;
+        }
+        let mut reach = vec![None::<usize>; rows.len()];
+        for k in rows.clone() {
+            if units.contains(&k) {
+                reach[k - base] = Some(0);
+            } else if k > base && stack_step(k - 1, k) {
+                reach[k - base] = reach[k - 1 - base]
+                    .map(|d| d + 1)
+                    .filter(|&d| d < MAX_REFLOW);
+            }
+        }
+        for k in rows.clone().rev() {
+            if !units.contains(&k)
+                && k + 1 < rows.end
+                && stack_step(k, k + 1)
+                && let Some(d) = reach[k + 1 - base].map(|d| d + 1).filter(|&d| d < MAX_REFLOW)
+            {
+                reach[k - base] = Some(reach[k - base].map_or(d, |cur| cur.min(d)));
+            }
+        }
+        for k in rows {
+            if reach[k - base].is_some() {
+                edge_units.insert(k);
+            }
+        }
     }
+
+    RunningMatter { spans, units, edge_units }
 }
 
 pub struct WordSpan {
@@ -543,31 +628,8 @@ pub struct OrderConflict {
 // sides once so a fragment can ask for its next witness in either reading order.
 pub struct SourceOrder {
     by_side: [Vec<[[usize; 2]; 2]>; 2],
-    stamp_pairs: Set<[[usize; 2]; 2]>,
     one_sided_edits: [Set<usize>; 2],
     running: [Set<usize>; 2],
-    stamp_units: [Set<usize>; 2],
-}
-
-fn stamp_outdented_from_crossing(
-    range: Range<usize>,
-    crossing: &Crossing,
-    side: usize,
-    units: &[Unit],
-    doc: &Doc,
-) -> bool {
-    let opening = &units[crossing.spans[side][0]];
-    let body_rows = crossing.spans[side].iter().copied().chain(crossing.bounds[side]);
-    if range
-        .clone()
-        .any(|k| body_rows.clone().any(|b| same_column(&units[k], &units[b], doc)))
-    {
-        return false;
-    }
-    let w0 = range.clone().map(|k| units[k].spans[0][0]).fold(f64::INFINITY, f64::min);
-    let row_size = range.clone().map(|k| size(&units[k], doc)).fold(0., f64::max);
-    let left = body_rows.map(|i| units[i].spans[0][0]).fold(f64::INFINITY, f64::min);
-    left - w0 > 4. * size(opening, doc).max(row_size)
 }
 
 fn in_body_lane(
@@ -626,69 +688,23 @@ impl SourceOrder {
         let in_edge = |s: usize, r: [usize; 2]| {
             (r[0]..r[1]).all(|i| running[s].edge_units.contains(&i))
         };
-        let is_stamp = |s: usize, r: [usize; 2]| running[s].stamp_spans.contains(&r);
-        let in_stamp_edge = |s: usize, r: [usize; 2]| {
-            (r[0]..r[1]).all(|i| running[s].stamp_edge_units.contains(&i))
-        };
-        let mut stamp_pairs = Set::new();
         let mut old: Vec<_> = rows.filter(|&[r0, r1]| {
             let a = &sources[0].units[r0[0]];
             let b = &sources[1].units[r1[0]];
-            let single_page = a.page() == sources[0].units[r0[1] - 1].page()
-                && b.page() == sources[1].units[r1[1] - 1].page();
-            let same_page = single_page && a.page() == b.page();
-            let same_origin = slot_origin(a, docs[0]) == slot_origin(b, docs[1]);
+            let same_page = a.page() == sources[0].units[r0[1] - 1].page()
+                && b.page() == sources[1].units[r1[1] - 1].page()
+                && a.page() == b.page();
             let both_running = is_running(0, r0) && is_running(1, r1);
-            let same_running_slot = same_origin
+            let same_running_slot = slot_origin(a, docs[0]) == slot_origin(b, docs[1])
                 && ((is_running(0, r0) && in_edge(1, r1))
                     || (is_running(1, r1) && in_edge(0, r0)));
-            if same_page && (both_running || same_running_slot) {
-                return false;
-            }
-            let both_stamp = is_stamp(0, r0) && is_stamp(1, r1);
-            let same_stamp_slot = same_origin
-                && ((is_stamp(0, r0) && in_stamp_edge(1, r1))
-                    || (is_stamp(1, r1) && in_stamp_edge(0, r0)));
-            if (single_page && both_stamp) || (same_page && same_stamp_slot) {
-                stamp_pairs.insert([r0, r1]);
-            }
-            true
+            !(same_page && (both_running || same_running_slot))
         }).collect();
         old.sort_unstable();
         let mut revised = old.clone();
         revised.sort_unstable_by_key(|row| [row[1], row[0]]);
-        let mut stamp_units = [running[0].stamp_units.clone(), running[1].stamp_units.clone()];
-        for &[r0, r1] in &stamp_pairs {
-            stamp_units[0].extend(r0[0]..r0[1]);
-            stamp_units[1].extend(r1[0]..r1[1]);
-        }
         let running_units = running.map(|r| r.units);
-        Self {
-            by_side: [old, revised],
-            stamp_pairs,
-            one_sided_edits,
-            running: running_units,
-            stamp_units,
-        }
-    }
-
-    fn exempt_stamp(
-        &self,
-        row: [[usize; 2]; 2],
-        crossing: &Crossing,
-        sources: [&SourceIndex; 2],
-        docs: [&Doc; 2],
-    ) -> bool {
-        self.stamp_pairs.contains(&row)
-            && (0..2).all(|s| {
-                stamp_outdented_from_crossing(
-                    row[s][0]..row[s][1],
-                    crossing,
-                    s,
-                    sources[s].units,
-                    docs[s],
-                )
-            })
+        Self { by_side: [old, revised], one_sided_edits, running: running_units }
     }
 
     pub fn conflicts(
@@ -726,11 +742,9 @@ impl SourceOrder {
         let mut conflicts = Vec::new();
         for row in candidates {
             crate::checkpoint();
-            if self.exempt_stamp(row, crossing, sources, docs)
-                || !(0..2).all(|s| {
-                    in_body_lane(row[s][0]..row[s][1], crossing, s, sources[s].units, docs[s])
-                })
-            {
+            if !(0..2).all(|s| {
+                in_body_lane(row[s][0]..row[s][1], crossing, s, sources[s].units, docs[s])
+            }) {
                 continue;
             }
             // Once the intervening range is paired, its position on either
@@ -781,9 +795,6 @@ impl SourceOrder {
             let mut tail = crossing.bounds.map(|bounds| [bounds[1], bounds[1] + 1]);
             for &row in &rows[offset..] {
                 crate::checkpoint();
-                if self.exempt_stamp(row, crossing, sources, docs) {
-                    continue;
-                }
                 *remaining = remaining.checked_sub(1)?;
                 let here = sources[side].units;
                 let there = sources[peer].units;
@@ -830,11 +841,8 @@ impl SourceOrder {
             for i in tail[side][1]..row[side][0] {
                 crate::checkpoint();
                 *remaining = remaining.checked_sub(1)?;
-                let exempt_stamp_unit = self.stamp_units[side].contains(&i)
-                    && stamp_outdented_from_crossing(i..i + 1, crossing, side, units, docs[side]);
                 if !self.one_sided_edits[side].contains(&i)
                     && !self.running[side].contains(&i)
-                    && !exempt_stamp_unit
                     && in_body_lane(i..i + 1, crossing, side, units, docs[side])
                 {
                     return Some(false);
