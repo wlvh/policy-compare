@@ -876,3 +876,60 @@ for key, top in (("body-connected", 72), ("body-separated", 50)):
             pdf.drawCentredString(306, 20, f"Page {page} of 2")
             pdf.showPage()
         pdf.save()
+
+
+for name, dot_rows, edit in (("footer-dot", (1,), False),
+                              ("footer-all-dots", (1, 2, 3), False),
+                              ("footer-case-edit", (), True)):
+    folder = out / name
+    folder.mkdir()
+    for old in (True, False):
+        pdf = canvas.Canvas(str(folder / ("old.pdf" if old else "new.pdf")),
+                            pagesize=(612, 792), invariant=1)
+        pages = ([a], [b, c]) if old else ([], [a, b, c])
+        for page, lines in enumerate(pages, 1):
+            pdf.setFont("Helvetica", 11)
+            pdf.drawString(108, 610 if page == 1 else 540,
+                           "Inspection procedure." if page == 1 else "Record retention.")
+            start = 70 + 15 * (len(lines) - 1) if page == 1 else 730
+            for i, text in enumerate(lines):
+                pdf.drawString(108, start - 15 * i, text)
+            pdf.setFont("Helvetica", 9)
+            pdf.setFont("Helvetica", 8)
+            for i in range(3):
+                label = "Archive" if edit and not old and i == 0 else "archive"
+                dot = "." if i + 1 in dot_rows else ""
+                pdf.drawString(45, 66 - 18 * i, f"Page {page} {label} marker {i + 1}{dot}")
+            pdf.showPage()
+        pdf.save()
+
+for name, risk_text, folio in (
+        ("near-sentences", ("covers scheduled inspections.", "excludes unscheduled repairs."), "none"),
+        ("folio-center", ("covers Schedule A", "excludes Schedule B"), "center"),
+        ("folio-left", ("covers Schedule A", "excludes Schedule B"), "left")):
+    folder = out / name
+    folder.mkdir()
+    for new in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                            pagesize=(612, 850), invariant=1)
+        for page in (1, 2):
+            pdf.setFont("Helvetica", 10)
+            def line(y: int, text: str) -> None:
+                pdf.drawString(108, 850 - y, text)
+            if page == 1:
+                line(180, "North inspection.")
+                line(635, first + " " + last if new else first)
+            else:
+                if not new:
+                    line(105, last)
+                line(410, "Retain inspection records.")
+            for y, wording in zip((760, 790), risk_text):
+                line(y, f"Risk {page} {wording}")
+            if folio != "none":
+                pdf.setFont("Helvetica", 9)
+                if folio == "center":
+                    pdf.drawCentredString(306, 30, f"Page {page} of 2")
+                else:
+                    pdf.drawString(108, 30, f"Page {page} of 2")
+            pdf.showPage()
+        pdf.save()

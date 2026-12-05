@@ -35,6 +35,8 @@ type TestCase = {
   retainedCopy?: 'before' | 'after' | { placement: 'before' | 'after'; retainedY: number; copyY: number };
   footers?: number;
   capitalFooterRows?: readonly number[];
+  dottedFooterRows?: readonly number[];
+  folioCheck?: { x?: number; y: number };
   pageNumbers?: { x: number; y: number; sequence?: (number | null)[] };
   runningHeader?: {text: string; x: number; y: number};
   headingFontSize?: number;
@@ -461,6 +463,38 @@ const marginRoleDiagnostics: TestCase[] = [
   footerCapCase('footer-all-cap', [1, 2, 3]),
   bodyConnectedCase('body-separated'),
 ];
+function footerDotCase(id: string, dottedFooterRows: readonly number[]): TestCase {
+  return { ...near, id, footers: 3, dottedFooterRows, requirePassageEvidence: true };
+}
+function edgeClauseCase(id: string, clauses: readonly [string, string], folioCheck?: { x?: number; y: number }): TestCase {
+  const sources: readonly Source[] = [
+    [`Risk 1 ${clauses[0]}`, 1, 760],
+    [`Risk 1 ${clauses[1]}`, 1, 790],
+  ];
+  return {
+    id, lookup: ['North inspection.', 1],
+    oldBody: [[firstFragment, 1, 635], [lastFragment, 2, 105]],
+    newBody: [[`${firstFragment} ${lastFragment}`, 1, 635]],
+    headingOrder: { headings: [sources, sources], conflict: true },
+    folioCheck,
+  };
+}
+const footerDot = footerDotCase('footer-dot', [1]);
+const folioLeft = edgeClauseCase('folio-left', ['covers Schedule A', 'excludes Schedule B'], { x: 108, y: 820 });
+const footerCaseEditDiagnostic: TestCase = {
+  ...near, id: 'footer-case-edit', requirePassageEvidence: true,
+  fixedEdits: [1, 2].map(page => ({
+    left: [`Page ${page} archive marker 1`, page, 726] as Source,
+    right: [`Page ${page} Archive marker 1`, page, 726] as Source,
+    deleted: 'archive', inserted: 'Archive',
+  })),
+};
+const edgeEvidenceDiagnostics: TestCase[] = [
+  edgeClauseCase('folio-center', ['covers Schedule A', 'excludes Schedule B'], { y: 820 }),
+  footerDotCase('footer-all-dots', [1, 2, 3]),
+  edgeClauseCase('near-sentences', ['covers scheduled inspections.', 'excludes unscheduled repairs.']),
+  footerCaseEditDiagnostic,
+];
 const cases: TestCase[] = [
   near, footer, reversed(footer),
   { ...near, id: 'one-wide', oldBody: body('old', 130) },
@@ -504,6 +538,8 @@ const cases: TestCase[] = [
   heading41, reversed(heading41),
   footerFirstCap, reversed(footerFirstCap),
   bodyConnected, reversed(bodyConnected),
+  footerDot, reversed(footerDot),
+  folioLeft, reversed(folioLeft),
 ];
 
 async function extractSources(paths: string[], sample: TestCase) {
@@ -538,6 +574,7 @@ async function extractSources(paths: string[], sample: TestCase) {
   }
   if (!sample.footers) return docs;
   const caps = new Set(sample.capitalFooterRows ?? []);
+  const dots = new Set(sample.dottedFooterRows ?? []);
   for (const doc of docs) {
     for (const [index, page] of doc.pages.entries()) {
       const markers = page.lines.filter(line => line.baseline[0] === 45);
@@ -545,7 +582,7 @@ async function extractSources(paths: string[], sample: TestCase) {
       assert.equal(markers.length, sample.footers, `Page ${index + 1}`);
       assert.deepEqual(markers.map(line => [line.baseline[1], line.charIds.map(id => chars.get(id)).join('')]),
         Array.from({length: sample.footers}, (_, i) => [726 + 18 * i,
-          `Page ${index + 1} ${caps.has(i + 1) ? 'Archive' : 'archive'} marker ${i + 1}`]));
+          `Page ${index + 1} ${caps.has(i + 1) ? 'Archive' : 'archive'} marker ${i + 1}${dots.has(i + 1) ? '.' : ''}`]));
     }
   }
   return docs;
@@ -789,15 +826,17 @@ async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, Doc
     if (sample.footers) {
       assert.deepEqual(result.unresolved, [], 'Fixed running footer must not trigger a body order conflict');
       const caps = new Set(sample.capitalFooterRows ?? []);
-      const targets: [number, number][] = sample.capitalFooterRows?.length
+      const dots = new Set(sample.dottedFooterRows ?? []);
+      const customRows = Boolean(sample.capitalFooterRows?.length || sample.dottedFooterRows?.length);
+      const targets: [number, number][] = customRows
         ? [[1, 1], [2, 1], [1, sample.footers]]
         : [[1, sample.footers]];
-      if (sample.capitalFooterRows?.length) {
+      if (customRows) {
         await page.getByRole('checkbox', {name: 'Synchronized scrolling'}).uncheck();
       }
       for (const [pageNumber, row] of targets) {
         const y = 726 + 18 * (row - 1);
-        const marker = `Page ${pageNumber} ${caps.has(row) ? 'Archive' : 'archive'} marker ${row}`;
+        const marker = `Page ${pageNumber} ${caps.has(row) ? 'Archive' : 'archive'} marker ${row}${dots.has(row) ? '.' : ''}`;
         await page.getByLabel('Search source text').fill(marker);
         await page.getByRole('button', { name: 'Search', exact: true }).click();
         for (const [i, label] of [[0, 'Baseline'], [1, 'Revised']] as const) {
@@ -929,6 +968,27 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
         await expect(notice).toHaveAttribute('open', '');
       }
     }
+    if (sample.folioCheck) {
+      await page.getByRole('checkbox', {name: 'Synchronized scrolling'}).uncheck();
+      for (const pageNumber of [1, 2]) {
+        const folio = `Page ${pageNumber} of 2`;
+        await page.getByLabel('Search source text').fill(folio);
+        await page.getByRole('button', {name: 'Search', exact: true}).click();
+        for (const [i, label] of [[0, 'Baseline'], [1, 'Revised']] as const) {
+          await page.getByRole('button', {name: `${label} P${pageNumber} · ${folio}`, exact: true}).click();
+          const glyph = page.locator('.document').nth(i).locator(`[data-ready-page="${pageNumber - 1}"] polygon`).first();
+          await expect(glyph).toBeInViewport();
+          const points = (await glyph.getAttribute('points'))!.split(/[ ,]+/).map(Number);
+          if (sample.folioCheck.x !== undefined) assert.equal(points[0], sample.folioCheck.x);
+          assert.ok(Math.min(points[1], points[3], points[5], points[7]) < sample.folioCheck.y &&
+            Math.max(points[1], points[3], points[5], points[7]) > sample.folioCheck.y);
+        }
+      }
+      const anchorBtn = group.locator('button[data-side="left"]').first();
+      await anchorBtn.click();
+      await expect(anchorBtn).toBeFocused();
+      await expect(notice).toHaveAttribute('open', '');
+    }
     return;
   }
   assert.deepEqual(result.unresolved, []);
@@ -1038,7 +1098,7 @@ async function inspectEdit(page: Page, change: DifferenceV2, sample: Pick<TestCa
 }
 
 async function inspectFixedEdits(page: Page, changes: DifferenceV2[], sample: TestCase, key: string) {
-  if (sample.id === 'footer-total') {
+  if (sample.id === 'footer-total' || sample.id === 'footer-case-edit') {
     await page.getByRole('checkbox', {name: 'Synchronized scrolling'}).uncheck();
   }
   for (const [index, {left, right, deleted, inserted}] of sample.fixedEdits!.entries()) {
@@ -1300,7 +1360,8 @@ const replayCases = process.env.POLICY_REPLAY_KNOWN_GAP === '1'
   : process.env.POLICY_REPLAY_FOOTER_UNWRAP_DIAGNOSTIC === '1' ? [bothPagesFooterDiagnostic, reversed(bothPagesFooterDiagnostic)]
   : process.env.POLICY_REPLAY_SCHEDULE_DIAGNOSTIC === '1' ? [scheduleAHeadingDiagnostic, reversed(scheduleAHeadingDiagnostic)]
   : process.env.POLICY_REPLAY_ORDER_CONTROL_DIAGNOSTIC === '1' ? orderControlDiagnostics.flatMap(s => [s, reversed(s)])
-  : process.env.POLICY_REPLAY_MARGIN_ROLE_DIAGNOSTIC === '1' ? marginRoleDiagnostics.flatMap(s => [s, reversed(s)]) : cases;
+  : process.env.POLICY_REPLAY_MARGIN_ROLE_DIAGNOSTIC === '1' ? marginRoleDiagnostics.flatMap(s => [s, reversed(s)])
+  : process.env.POLICY_REPLAY_EDGE_EVIDENCE_DIAGNOSTIC === '1' ? edgeEvidenceDiagnostics.flatMap(s => [s, reversed(s)]) : cases;
 const selectedCases = replayCases.filter(sample => filter.test(sample.id));
 assert.ok(selectedCases.length, 'POLICY_REPLAY_FILTER did not select any cases');
 let browser: Browser | undefined;

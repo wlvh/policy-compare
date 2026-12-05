@@ -700,4 +700,53 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
     expect(res.unresolved[0]?.message).toContain('“Risk 1 covers scheduled inspections.”');
     expect(res.unresolved[0]?.message).toContain('“Risk 1 excludes unscheduled repairs.”');
   }
+
+  for (const dotRows of [[1], [1, 2, 3]] as readonly (readonly number[])[]) {
+    const makeDotFooter = (old: boolean) => {
+      const rows: Parameters<typeof textDoc>[0] = [];
+      for (const [page, lines] of (old ? [[0, [a]], [1, [b, c]]] : [[0, []], [1, [a, b, c]]]) as [number, string[]][]) {
+        rows.push({text: page === 0 ? 'Inspection procedure.' : 'Record retention.', x: 108, y: page === 0 ? 182 : 252, size: 11, page});
+        const start = page === 0 ? 780 - 15 * Math.max(0, lines.length - 1) : 62;
+        lines.forEach((line, i) => rows.push({text: line, x: 108, y: start + 15 * i, size: 11, page}));
+        for (let i = 0; i < 3; i++) {
+          const dot = dotRows.includes(i + 1) ? '.' : '';
+          rows.push({text: `Page ${page + 1} archive marker ${i + 1}${dot}`, x: 45, y: 784 + 18 * i, size: 8, page});
+        }
+      }
+      return textDoc(rows);
+    };
+    const oldDot = makeDotFooter(true);
+    const newDot = makeDotFooter(false);
+    for (const [left, right] of [[oldDot, newDot], [newDot, oldDot]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.alignment.some(entry => entry.passage)).toBe(true);
+    }
+  }
+
+  for (const folioX of [280, 108] as const) {
+    const makeFolioSchedule = (revised: boolean) => textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+      {text: 'Risk 1 covers Schedule A', x: 108, y: 760, size: 10, page: 0},
+      {text: 'Risk 1 excludes Schedule B', x: 108, y: 790, size: 10, page: 0},
+      {text: 'Page 1 of 2', x: folioX, y: 820, size: 9, page: 0},
+      ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      {text: 'Risk 2 covers Schedule A', x: 108, y: 760, size: 10, page: 1},
+      {text: 'Risk 2 excludes Schedule B', x: 108, y: 790, size: 10, page: 1},
+      {text: 'Page 2 of 2', x: folioX, y: 820, size: 9, page: 1},
+    ]);
+    const oldFolio = makeFolioSchedule(false);
+    const newFolio = makeFolioSchedule(true);
+    for (const [left, right] of [[oldFolio, newFolio], [newFolio, oldFolio]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.unresolved).toHaveLength(1);
+      expect(res.unresolved[0]?.message).toContain('“Risk 1 covers Schedule A”');
+      expect(res.unresolved[0]?.message).toContain('“Risk 1 excludes Schedule B”');
+    }
+  }
 });

@@ -215,12 +215,24 @@ fn is_counter_suffix(suffix: &str, number: usize, continues: bool) -> bool {
 }
 
 fn same_stamp_template(a: &str, b: &str) -> bool {
-    let wa: Vec<String> = a.split_whitespace().map(|w| w.to_ascii_lowercase()).collect();
-    let wb: Vec<String> = b.split_whitespace().map(|w| w.to_ascii_lowercase()).collect();
+    let clean = |s: &str| -> Vec<String> {
+        s.split_whitespace()
+            .map(|w| w.trim_end_matches(['.', ',', ';', ':', ')', ']']).to_ascii_lowercase())
+            .filter(|w| !w.is_empty())
+            .collect()
+    };
+    let (wa, wb) = (clean(a), clean(b));
     let ra: Vec<&str> = wa.iter().map(String::as_str).collect();
     let rb: Vec<&str> = wb.iter().map(String::as_str).collect();
     let (pre, suf) = shared_word_ends(&ra, &rb);
-    pre + suf >= 1 && ra.len() - pre - suf <= 1 && rb.len() - pre - suf <= 1
+    let diff_a = &ra[pre..ra.len() - suf];
+    let diff_b = &rb[pre..rb.len() - suf];
+    let marker_token = |t: &&str| !(t.chars().count() >= 2 && t.chars().all(char::is_alphabetic));
+    pre + suf >= 1
+        && diff_a.len() <= 1
+        && diff_b.len() <= 1
+        && diff_a.iter().all(marker_token)
+        && diff_b.iter().all(marker_token)
 }
 
 // Identify running matter only for order checks. Keep the source rows and
@@ -348,8 +360,7 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                     let suffix = &raw[start + digits.len()..];
                     let direct = is_counter_suffix(suffix, number, continues);
                     let labelled = !raw[..start].trim().is_empty()
-                        && !suffix.trim_start().starts_with(['.', ':', ')'])
-                        && !raw.trim_end().ends_with(['.', '!', '?', ':', ';']);
+                        && !suffix.trim_start().starts_with(['.', ':', ')']);
                     if direct || labelled {
                         entries
                             .entry((
@@ -439,10 +450,9 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                     all_origins.len() <= MAX_REFLOW
                         && comp.iter().any(|&other| {
                             nodes[other].origin != node.origin
-                                && (nodes[other].direct
-                                    || (nodes[other].shift == node.shift
-                                        && nodes[other].prefix.eq_ignore_ascii_case(&node.prefix)
-                                        && same_stamp_template(&nodes[other].suffix, &node.suffix)))
+                                && nodes[other].shift == node.shift
+                                && nodes[other].prefix.eq_ignore_ascii_case(&node.prefix)
+                                && same_stamp_template(&nodes[other].suffix, &node.suffix)
                         })
                 };
                 if supported {
