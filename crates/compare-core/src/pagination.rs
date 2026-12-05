@@ -261,7 +261,6 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
         touches_edge: bool,
     }
     let first_char = |unit: &Unit| unit.m.refs.iter().flatten().next().unwrap().ch(doc);
-    let last_char = |unit: &Unit| unit.m.refs.iter().flatten().last().unwrap().ch(doc);
     let near_top = |k: usize| {
         let unit = &source.units[k];
         prose(unit, doc) && {
@@ -272,36 +271,15 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
     let near_bottom = |p: usize, k: usize| {
         let unit = &source.units[k];
         prose(unit, doc) && {
-            let ch = last_char(unit);
+            let ch = first_char(unit);
             doc.pages[p].height - ch.origin[1] <= 8. * ch.size
         }
     };
-    let aligned_lane = |a: &Unit, b: &Unit| {
-        if !prose(a, doc) || !prose(b, doc) {
-            return false;
-        }
-        let tol = size(a, doc).max(size(b, doc));
-        let [a0, a1] = a.spans[0];
-        let [b0, b1] = b.spans[0];
-        (a0 - b0).abs() <= tol
-            || (a1 - b1).abs() <= tol
-            || ((a0 + a1) - (b0 + b1)).abs() <= 2. * tol
-    };
     let stack_step = |a: usize, b: usize| {
-        if a >= b || source.units[a].page() != source.units[b].page() {
-            return false;
-        }
-        let (ua, ub) = (&source.units[a], &source.units[b]);
-        if !aligned_lane(ua, ub) {
-            return false;
-        }
-        let (end, start) = (last_char(ua), first_char(ub));
-        let dy = start.origin[1] - end.origin[1];
-        dy > 2.
-            && dy <= 4. * end.size.max(start.size)
-            && !(a + 1..b).any(|m| {
-                aligned_lane(ua, &source.units[m]) || aligned_lane(ub, &source.units[m])
-            })
+        b == a + 1
+            && a < boundaries.len()
+            && boundaries[a]
+            && source.units[a].page() == source.units[b].page()
     };
 
     let n_units = source.units.len();
@@ -468,7 +446,11 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
             for &idx in &comp {
                 let node = &nodes[idx];
                 let supported = if node.direct {
-                    node.touches_edge || all_origins.len() <= MAX_REFLOW
+                    node.touches_edge
+                        || (all_origins.len() <= MAX_REFLOW
+                            && (node.shift.is_none()
+                                || node.prefix.trim_matches(ws).is_empty()
+                                || has_page_label(&node.prefix)))
                 } else {
                     all_origins.len() <= MAX_REFLOW
                         && !body_style(node)

@@ -778,4 +778,26 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
       expect(res.unresolved[0]?.message).toContain(`“${clauseB(1)}”`);
     }
   }
+
+  for (const footerX of [53, 108] as const) {
+    const makeStackedHeadingFooter = (revised: boolean) => textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+      {text: 'Schedule 1', x: 108, y: 740, size: 10, page: 0},
+      {text: 'Approved archive copy', x: footerX, y: 780, size: 10, page: 0},
+      ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      {text: 'Schedule 2', x: 108, y: 740, size: 10, page: 1},
+      {text: 'Approved archive copy', x: footerX, y: 780, size: 10, page: 1},
+    ]);
+    const oldStack = makeStackedHeadingFooter(false);
+    const newStack = makeStackedHeadingFooter(true);
+    for (const [left, right] of [[oldStack, newStack], [newStack, oldStack]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.unresolved).toHaveLength(1);
+      expect(res.unresolved[0]?.message).toContain('“Schedule 1”');
+    }
+  }
 });
