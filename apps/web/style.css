@@ -808,3 +808,6 @@ footer {
 .review-active .repeat-summary-body { max-height: none; }
 
 .review-detail-tabs > details + details { margin-top: 0; }
+.order-review-sources .occurrences { margin-top: 6px; max-height: 220px; }
+.order-review-sources .occurrences p { margin: 6px 0 2px; }
+.order-review-sources .occurrences button { display: block; width: 100%; text-align: left; }

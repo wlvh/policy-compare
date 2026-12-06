@@ -605,7 +605,7 @@ function App() {
     const saved = reviewReturn, d = reviewDifferences.find(d=>d.id===saved.anchor.id);
     if (!d) return;
     setFilter(saved.filter);
-    document.querySelectorAll<HTMLDetailsElement>('details[name=review-details][open]').forEach(detail => { detail.open = false; });
+    document.querySelectorAll<HTMLDetailsElement>('details[name=review-details][open], details.order-review-sources[open]').forEach(detail => { detail.open = false; });
     const anchor=saved.anchor,sources=anchor.sources;
     setSelectedId(d.id);setReviewReturn(null);reviewAnchor.current=anchor;
     locate(sources.length?sources:anchor.references,anchor.neutral,anchor.hint,anchor.references);
@@ -941,6 +941,39 @@ function App() {
                 {d.reviewReasons.length > 0 && (
                   <small>{d.reviewReasons.join("; ")}</small>
                 )}
+                {pageBreakChanged(d) && relatedUncertainty(d, result?.unresolved ?? []).map((u, idx) => (
+                  <details key={idx} className="occurrence-details order-review-sources" onClick={e => e.stopPropagation()}>
+                    <summary>Review order sources</summary>
+                    <div className="occurrences">
+                      {(["left", "right"] as const).map(side => {
+                        const label = side === "left" ? "Baseline" : "Revised";
+                        return <div key={side}>
+                          <p>{label} sources:</p>
+                          {u[side].map((loc, j) => <button key={j}
+                            data-side={side}
+                            data-page={loc.pageIndex}
+                            title={loc.text}
+                            onClick={e => {
+                              e.stopPropagation();
+                              if (selectedId === d.id) {
+                                rememberChange();
+                              } else if (!reviewReturn) {
+                                const coarse = relatedWordDetail(d, result?.unresolved ?? []).length > 0;
+                                setReviewReturn({
+                                  anchor: reviewSelection(d, d.textOps.filter(o => o.kind !== "equal"), coarse),
+                                  scrollTop: cardsRef.current?.scrollTop ?? 0,
+                                  filter,
+                                });
+                              }
+                              setSelectedId("");
+                              locate([loc], true, noticeMessage(u));
+                            }}
+                          >{label} P{loc.pageIndex + 1} · <span>{loc.text}</span></button>)}
+                        </div>;
+                      })}
+                    </div>
+                  </details>
+                ))}
                 {d.occurrences.length > 0 && (
                   <Occurrences difference={d} onLocate={locs=>{
                     setReviewReturn(null);

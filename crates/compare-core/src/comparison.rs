@@ -1150,6 +1150,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         ambiguous_right.extend(bb);
     }
     let mut order_conflicts = Set::new();
+    let mut margin_order_notes = Map::<usize, String>::new();
     let mut reordered = Set::new();
     if !crossings.is_empty() {
         let sources = [&left, &right];
@@ -1167,11 +1168,19 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         );
         let mut remaining = candidate_limit - candidates;
         for (index, crossing) in &crossings {
-            let conflicts = order.conflicts(crossing, sources, docs);
+            let mut conflicts = order.conflicts(crossing, sources, docs);
             if conflicts.is_empty() {
                 match order.reordered(crossing, sources, docs, &mut remaining) {
-                    Some(true) => { reordered.insert(*index); }
-                    Some(false) => {}
+                    Some(true) => {
+                        reordered.insert(*index);
+                        continue;
+                    }
+                    Some(false) => {
+                        conflicts = order.ambiguous_passage_stamps(crossing, sources, docs);
+                        if conflicts.is_empty() {
+                            continue;
+                        }
+                    }
                     None => {
                         let pair = &pairs[*index];
                         un.push(issue(
@@ -1181,17 +1190,16 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
                             std::slice::from_ref(&pair.b),
                             l, r,
                         ));
+                        continue;
                     }
                 }
-                continue;
             }
-            order_conflicts.insert(*index);
+            let margin_only = conflicts.iter().all(|c| c.ambiguous_margin);
             let pair = &pairs[*index];
             let mut aa = vec![pair.a.clone()];
             let mut bb = vec![pair.b.clone()];
-            let mut message = String::from(
-                "Source order differs between the passage fragments and the independently matched text listed here. Review which text changed position.",
-            );
+            let mut left_quotes = Vec::new();
+            let mut right_quotes = Vec::new();
             let span_unit = |units: &[Unit], [start, end]: [usize; 2]| {
                 if end - start == 1 { units[start].clone() } else { joined(&units[start..end]) }
             };
@@ -1199,10 +1207,63 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
                 let [old_span, new_span] = conflict.rows;
                 let left_witness = span_unit(&a, old_span);
                 let right_witness = span_unit(&b, new_span);
-                message.push_str(&format!(" “{}”", left_witness.m.raw));
+                left_quotes.push(format!("“{}”", left_witness.m.raw));
+                right_quotes.push(format!("“{}”", right_witness.m.raw));
                 aa.push(left_witness);
                 bb.push(right_witness);
             }
+            let same_group = conflicts
+                .windows(2)
+                .all(|w| w[0].phrase == w[1].phrase && w[0].baseline_before == w[1].baseline_before);
+            let detail = if same_group {
+                let c0 = &conflicts[0];
+                let (base_rel, rev_rel) = if c0.baseline_before {
+                    ("before", "after")
+                } else {
+                    ("after", "before")
+                };
+                format!(
+                    "Baseline places “{}” {} {}; Revised places “{}” {} {}.",
+                    c0.phrase,
+                    base_rel,
+                    left_quotes.join(", "),
+                    c0.phrase,
+                    rev_rel,
+                    right_quotes.join(", "),
+                )
+            } else {
+                conflicts
+                    .iter()
+                    .enumerate()
+                    .map(|(idx, c)| {
+                        let (base_rel, rev_rel) = if c.baseline_before {
+                            ("before", "after")
+                        } else {
+                            ("after", "before")
+                        };
+                        format!(
+                            "Baseline places “{}” {} {} and Revised places it {} {}",
+                            c.phrase, base_rel, left_quotes[idx], rev_rel, right_quotes[idx]
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("; ")
+                    + "."
+            };
+            let message = if margin_only {
+                margin_order_notes.insert(
+                    *index,
+                    format!(
+                        "Source order differs: {detail} Role as body text or page margin text is unconfirmed."
+                    ),
+                );
+                format!(
+                    "Source order differs: {detail} Role as body text or page margin text is unconfirmed. Review which text changed position."
+                )
+            } else {
+                order_conflicts.insert(*index);
+                format!("Source order differs: {detail} Review which text changed position.")
+            };
             let mut notice = issue("ambiguous_match", &message, &aa, &bb, l, r);
             for words in conflicts.into_iter().filter_map(|c| c.words) {
                 for (side, units, doc, word) in [("left", &a, l, &words[0]), ("right", &b, r, &words[1])] {
@@ -1332,6 +1393,10 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
                 diff["reviewReasons"].as_array_mut().unwrap().push(json!(
                     "The passage also has a source-order conflict. See Correspondence to review."
                 ));
+            }
+        } else if let Some(note) = margin_order_notes.get(&i) {
+            for diff in &mut diffs[first_diff..] {
+                diff["reviewReasons"].as_array_mut().unwrap().push(json!(note));
             }
         }
     }

@@ -2,19 +2,18 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { chromium, expect, type Browser, type Page } from '@playwright/test';
 import { resolveLocation, snapshotDigest, type CompareResultV2, type DifferenceV2, type DocInput, type SourceLocation } from '../../../packages/contracts/index';
 import { extractPdf } from '../../../engines/mupdf/adapter';
 
-const [url, input, output, mode = 'candidate'] = process.argv.slice(2);
-assert(url && input && output, 'Usage: tsx replay.ts URL INPUT_DIR OUTPUT_DIR [baseline]');
-mkdirSync(output, { recursive: true });
+let output = '';
 
 const A = 'The operator must log each inspection and report any observed defects';
 const B = 'within two working days';
 const C = 'to the designated supervisor.';
-type Source = readonly [text: string, page: number, y: number];
-type HeadingSource = Source | readonly Source[];
+export type Source = readonly [text: string, page: number, y: number];
+export type HeadingSource = Source | readonly Source[];
 type FixedEdit = {
   left?: Source;
   right?: Source;
@@ -23,7 +22,7 @@ type FixedEdit = {
 };
 type OfficeSource = { amount: Source; title: Source; digits: string; signature?: Source };
 type OfficeRecord = { left: OfficeSource; right: OfficeSource };
-type TestCase = {
+export type TestCase = {
   id: string;
   reverse?: boolean;
   left?: Source;
@@ -52,11 +51,11 @@ type TestCase = {
   reflowedFooters?: [readonly Source[], readonly Source[]][];
   diagnostic?: boolean;
 };
-type AmountAssessment = { expected: number; actual: number; status: 'PASS' | 'KNOWN_FAIL' };
+export type AmountAssessment = { expected: number; actual: number; status: 'PASS' | 'KNOWN_FAIL' };
 const body = (side: 'old' | 'new', distance = 70, middle = B): Source[] => side === 'old'
   ? [[A, 1, 792 - distance], [middle, 2, 62], [C, 2, 77]]
   : [[A, 2, 62], [middle, 2, 77], [C, 2, 92]];
-const reversed = (pair: TestCase): TestCase => ({
+export const reversed = (pair: TestCase): TestCase => ({
   ...pair, reverse: true, left: pair.right, right: pair.left,
   oldBody: pair.newBody, newBody: pair.oldBody,
   headingOrder: pair.headingOrder && {
@@ -554,7 +553,7 @@ const edgeEvidenceDiagnostics: TestCase[] = [
   repeatAboveFolioCase('repeat-center', { y: 810 }),
   repeatAboveFolioCase('repeat-left', { x: 108, y: 810 }),
 ];
-const cases: TestCase[] = [
+export const cases: TestCase[] = [
   near, footer, reversed(footer),
   { ...near, id: 'one-wide', oldBody: body('old', 130) },
   { ...near, id: 'one-header' },
@@ -601,8 +600,8 @@ const cases: TestCase[] = [
   folioLeft, reversed(folioLeft),
 ];
 
-async function extractSources(paths: string[], sample: TestCase) {
-  const docs = await Promise.all([
+export async function extractSources(paths: string[], sample: TestCase): Promise<[DocInput, DocInput]> {
+  const docs: [DocInput, DocInput] = await Promise.all([
     extractPdf(readFileSync(paths[0])),
     extractPdf(readFileSync(paths[1])),
   ]);
@@ -712,7 +711,11 @@ async function inspectPageNumbers(page: Page, result: CompareResultV2, docs: [Do
   }
 }
 
-async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, DocInput], sample: TestCase, key: string) {
+export async function inspect(page: Page, result: CompareResultV2, docs: [DocInput, DocInput], sample: TestCase, key: string, outputDir = output) {
+  if (outputDir && outputDir !== output) {
+    output = outputDir;
+    mkdirSync(output, { recursive: true });
+  }
   assert.deepEqual(result.extractionSnapshotHashes, docs.map(doc => snapshotDigest(doc)));
   const exportedLocations = [
     ...result.differences.flatMap(d => [...d.left, ...d.right, ...d.textOps.flatMap(op => [...op.left, ...op.right])]),
@@ -943,6 +946,11 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
   sample: TestCase, key: string) {
   assert.equal(changes.length, sample.fixedEdits?.length ?? Number(!!(sample.left || sample.right)),
     'Expected text edits must be retained independently of order');
+  assert.ok(result.differences.every(d => d.kind !== 'Moved'),
+    'Unsupported Moved card reported alongside a passage-fragment order relation');
+  const cardBadges = await page.locator('.cards .badge').allTextContents();
+  assert.ok(cardBadges.every(badge => !badge.startsWith('Moved')),
+    `Unsupported Moved badge rendered: ${JSON.stringify(cardBadges)}`);
   if (sample.fixedEdits) await inspectFixedEdits(page, changes, sample, key);
   if (sample.left || sample.right) {
     const edit = changes.find(d => d.oldText === sample.oldBody!.map(s => s[0]).join(' ') &&
@@ -970,22 +978,78 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
       checkSources(headingPair.left, headingSources[0]);
       checkSources(headingPair.right, headingSources[1]);
     }
-    const index = result.unresolved.findIndex(u => /order/i.test(u.message) &&
+    const joinedHeading = (i: 0 | 1) => headingSources[i].map(h => h[0]).join(' ');
+    const mentionsHeading = (text: string) =>
+      text.includes(joinedHeading(0)) || text.includes(joinedHeading(1)) ||
+      headingSources[0].every(([h]) => text.includes(h)) ||
+      headingSources[1].every(([h]) => text.includes(h));
+    const tailAnchor = (i: 0 | 1): Source => crossedWords?.[i] ?? bodies[i].at(-1)!;
+    const beforeSource = ([, p1, y1]: Source, [, p2, y2]: Source) => p1 < p2 || (p1 === p2 && y1 < y2);
+    const expectedTailBefore = [
+      beforeSource(tailAnchor(0), headingSources[0][0]),
+      beforeSource(tailAnchor(1), headingSources[1][0]),
+    ] as const;
+    const checkSideDirection = (text: string, sideRe: RegExp, expected: boolean) => {
+      for (const clause of text.split(/[.;]/)) {
+        if (!sideRe.test(clause)) continue;
+        const rel = /^(.*?)\b(before|after|precedes?|follows?)\b(.*)$/i.exec(clause);
+        if (!rel) continue;
+        const [, prefix, verb, suffix] = rel;
+        const verbBefore = /^(?:before|precedes?)$/i.test(verb);
+        if (mentionsHeading(suffix) && !mentionsHeading(prefix)) {
+          if (verbBefore !== expected) return false;
+        } else if (mentionsHeading(prefix) && !mentionsHeading(suffix)) {
+          if ((!verbBefore) !== expected) return false;
+        }
+      }
+      return true;
+    };
+    const matchesOrderStatement = (message: string) =>
+      mentionsHeading(message) &&
+      /\border\b|\bposition\b|\bbefore\b|\bafter\b|\bprecedes?\b|\bfollows?\b/i.test(message) &&
+      checkSideDirection(message, /\bbaseline\b/i, expectedTailBefore[0]) &&
+      checkSideDirection(message, /\b(?:revised|revision)\b/i, expectedTailBefore[1]);
+    const index = result.unresolved.findIndex(u => matchesOrderStatement(u.message) &&
       [u.left, u.right].every((side, i) => headingSources[i].every(h =>
         side.some(l => l.text === h[0] && l.pageIndex === h[1] - 1))));
     assert.ok(index >= 0, 'Sentence tail and heading change order without a review notice');
     if (changes.length) {
       const card = page.locator(`[data-change-id="${changes[0].id}"]`);
       await card.getByRole('button', {name: 'Correspondence to review', exact: true}).click();
-      await expect(page.locator('.location-hint')).toContainText('Source order differs');
+      await expect(page.locator('.location-hint')).toBeVisible();
+      assert.ok(matchesOrderStatement((await page.locator('.location-hint').textContent()) ?? ''),
+        'Location hint did not describe the order relation');
       await returnToItem(page, card);
     } else if (await page.locator('.cards .card').count()) {
       const card = page.locator('.cards .card').first();
-      await card.getByRole('button', {name: 'View both sources'}).click();
-      await page.getByLabel('Search source text').fill(sample.lookup?.[0] ?? 'North inspection.');
-      await page.getByRole('button', {name: 'Search', exact: true}).click();
-      await page.getByRole('button', {name: `Baseline P${sample.lookup?.[1] ?? 1} · ${sample.lookup?.[0] ?? 'North inspection.'}`, exact: true}).click();
-      await returnToItem(page, card);
+      const cardOrderSources = card.locator('details.order-review-sources');
+      if (await cardOrderSources.count()) {
+        await cardOrderSources.locator('summary').click();
+        const {left, right} = result.unresolved[index];
+        for (const [i, locations] of [left, right].entries()) {
+          const [phraseText, phrasePage] = crossedWords?.[i] ?? ['to their'];
+          const phrase = locations.find(l => l.text === phraseText && l.pageIndex === phrasePage! - 1);
+          const headingTexts = new Set(headingSources[i].map(h => h[0]));
+          for (const loc of locations.filter(l => headingTexts.has(l.text) ||
+            (phrase ? l === phrase : l.text.includes(phraseText)))) {
+            const button = cardOrderSources.locator(`button[data-side="${loc.side}"][data-page="${loc.pageIndex}"]`)
+              .filter({has: page.getByText(loc.text, {exact: true})});
+            await button.click();
+            const polygon = page.locator('.document').nth(i)
+              .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first();
+            await expect(polygon).toBeInViewport();
+            const [q] = loc.quads;
+            await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
+          }
+        }
+        await returnToItem(page, card);
+      } else {
+        await card.getByRole('button', {name: 'View both sources'}).click();
+        await page.getByLabel('Search source text').fill(sample.lookup?.[0] ?? 'North inspection.');
+        await page.getByRole('button', {name: 'Search', exact: true}).click();
+        await page.getByRole('button', {name: `Baseline P${sample.lookup?.[1] ?? 1} · ${sample.lookup?.[0] ?? 'North inspection.'}`, exact: true}).click();
+        await returnToItem(page, card);
+      }
     }
     const notice = page.locator('.match-notices');
     await notice.locator('summary').click();
@@ -1408,68 +1472,75 @@ async function inspectParagraphOrder(page: Page, result: CompareResultV2, change
   await page.screenshot({path: join(output, key + '.png')});
 }
 
-const filter = new RegExp(process.env.POLICY_REPLAY_FILTER ?? '');
-const replayCases = process.env.POLICY_REPLAY_KNOWN_GAP === '1'
-  ? [unsignedDiagnostic, reversed(unsignedDiagnostic)]
-  : process.env.POLICY_REPLAY_REF_DIAGNOSTIC === '1' ? [refBulletin, reversed(refBulletin)]
-  : process.env.POLICY_REPLAY_HEADING_DIAGNOSTIC === '1' ? [headingCases[2], reversed(headingCases[2])]
-  : process.env.POLICY_REPLAY_COVER_DIAGNOSTIC === '1' ? coverDiagnostics.flatMap(s => [s, reversed(s)])
-  : process.env.POLICY_REPLAY_ROLE_DIAGNOSTIC === '1' ? roleDiagnostics.flatMap(s => [s, reversed(s)])
-  : process.env.POLICY_REPLAY_ISOLATION_DIAGNOSTIC === '1' ? isolationDiagnostics.flatMap(s => [s, reversed(s)])
-  : process.env.POLICY_REPLAY_WRAP_DIAGNOSTIC === '1' ? [wrappedHeadingDiagnostic, reversed(wrappedHeadingDiagnostic)]
-  : process.env.POLICY_REPLAY_FOOTER_UNWRAP_DIAGNOSTIC === '1' ? [bothPagesFooterDiagnostic, reversed(bothPagesFooterDiagnostic)]
-  : process.env.POLICY_REPLAY_SCHEDULE_DIAGNOSTIC === '1' ? [scheduleAHeadingDiagnostic, reversed(scheduleAHeadingDiagnostic)]
-  : process.env.POLICY_REPLAY_ORDER_CONTROL_DIAGNOSTIC === '1' ? orderControlDiagnostics.flatMap(s => [s, reversed(s)])
-  : process.env.POLICY_REPLAY_MARGIN_ROLE_DIAGNOSTIC === '1' ? marginRoleDiagnostics.flatMap(s => [s, reversed(s)])
-  : process.env.POLICY_REPLAY_EDGE_EVIDENCE_DIAGNOSTIC === '1' ? edgeEvidenceDiagnostics.flatMap(s => [s, reversed(s)]) : cases;
-const selectedCases = replayCases.filter(sample => filter.test(sample.id));
-assert.ok(selectedCases.length, 'POLICY_REPLAY_FILTER did not select any cases');
-let browser: Browser | undefined;
-const summary = [];
-try {
-  for (const [index, sample] of selectedCases.entries()) {
-    // Long replays repeatedly load the PDF engines. Restart Chrome in
-    // bounded batches while keeping the same server and revision witness.
-    if (!browser || index % 12 === 0) {
-      await browser?.close();
-      browser = await chromium.launch({ channel: 'chrome' });
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const [url, input, cliOutput, mode = 'candidate'] = process.argv.slice(2);
+  assert(url && input && cliOutput, 'Usage: tsx replay.ts URL INPUT_DIR OUTPUT_DIR [baseline]');
+  output = cliOutput;
+  mkdirSync(output, { recursive: true });
+
+  const filter = new RegExp(process.env.POLICY_REPLAY_FILTER ?? '');
+  const replayCases = process.env.POLICY_REPLAY_KNOWN_GAP === '1'
+    ? [unsignedDiagnostic, reversed(unsignedDiagnostic)]
+    : process.env.POLICY_REPLAY_REF_DIAGNOSTIC === '1' ? [refBulletin, reversed(refBulletin)]
+    : process.env.POLICY_REPLAY_HEADING_DIAGNOSTIC === '1' ? [headingCases[2], reversed(headingCases[2])]
+    : process.env.POLICY_REPLAY_COVER_DIAGNOSTIC === '1' ? coverDiagnostics.flatMap(s => [s, reversed(s)])
+    : process.env.POLICY_REPLAY_ROLE_DIAGNOSTIC === '1' ? roleDiagnostics.flatMap(s => [s, reversed(s)])
+    : process.env.POLICY_REPLAY_ISOLATION_DIAGNOSTIC === '1' ? isolationDiagnostics.flatMap(s => [s, reversed(s)])
+    : process.env.POLICY_REPLAY_WRAP_DIAGNOSTIC === '1' ? [wrappedHeadingDiagnostic, reversed(wrappedHeadingDiagnostic)]
+    : process.env.POLICY_REPLAY_FOOTER_UNWRAP_DIAGNOSTIC === '1' ? [bothPagesFooterDiagnostic, reversed(bothPagesFooterDiagnostic)]
+    : process.env.POLICY_REPLAY_SCHEDULE_DIAGNOSTIC === '1' ? [scheduleAHeadingDiagnostic, reversed(scheduleAHeadingDiagnostic)]
+    : process.env.POLICY_REPLAY_ORDER_CONTROL_DIAGNOSTIC === '1' ? orderControlDiagnostics.flatMap(s => [s, reversed(s)])
+    : process.env.POLICY_REPLAY_MARGIN_ROLE_DIAGNOSTIC === '1' ? marginRoleDiagnostics.flatMap(s => [s, reversed(s)])
+    : process.env.POLICY_REPLAY_EDGE_EVIDENCE_DIAGNOSTIC === '1' ? edgeEvidenceDiagnostics.flatMap(s => [s, reversed(s)]) : cases;
+  const selectedCases = replayCases.filter(sample => filter.test(sample.id));
+  assert.ok(selectedCases.length, 'POLICY_REPLAY_FILTER did not select any cases');
+  let browser: Browser | undefined;
+  const summary = [];
+  try {
+    for (const [index, sample] of selectedCases.entries()) {
+      // Long replays repeatedly load the PDF engines. Restart Chrome in
+      // bounded batches while keeping the same server and revision witness.
+      if (!browser || index % 12 === 0) {
+        await browser?.close();
+        browser = await chromium.launch({ channel: 'chrome' });
+      }
+      const key = sample.id + (sample.reverse ? '-reverse' : '');
+      const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
+      page.setDefaultTimeout(8000);
+      const loadedCore = page.waitForResponse(response => /\/assets\/core-[^/]+\.wasm$/.test(response.url()));
+      await page.goto(url);
+      const manifest = await (await page.request.get(new URL('build-info.json', page.url()).href)).json();
+      assert.equal(manifest.engine, 'mupdf');
+      if (process.env.POLICY_EXPECT_REVISION) assert.equal(manifest.revision, process.env.POLICY_EXPECT_REVISION);
+      const paths = (sample.reverse ? ['new.pdf', 'old.pdf'] : ['old.pdf', 'new.pdf'])
+        .map(file => resolve(input, sample.id, file));
+      const docs = await extractSources(paths, sample);
+      await page.getByLabel('Baseline PDF', { exact: true }).setInputFiles(paths[0]);
+      await page.getByLabel('Revised PDF', { exact: true }).setInputFiles(paths[1]);
+      await page.getByRole('button', { name: 'Compare', exact: true }).click();
+      const core = await loadedCore;
+      assert.equal(createHash('sha256').update(await core.body()).digest('hex'), manifest.coreArtifact.sha256);
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Export JSON', exact: true }).click();
+      const bytes = readFileSync((await (await download).path())!);
+      writeFileSync(join(output, key + '.json'), bytes);
+      const result: CompareResultV2 = JSON.parse(bytes.toString());
+      const { releaseId, revision, engineVersion, coreArtifact } = manifest;
+      try {
+        const amounts = await inspect(page, result, docs, sample, key, output);
+        const knownGap = amounts?.status === 'KNOWN_FAIL';
+        summary.push({ key, pass: !knownGap, knownGap, amounts,
+          pageNumbers: sample.pageNumbers ? 'PASS' : undefined, releaseId, revision, engineVersion, coreArtifact });
+        console.log(knownGap ? 'PARTIAL (known amount failure)' : 'PASS', key);
+      } catch (error) {
+        summary.push({ key, pass: false, error: String(error), releaseId, revision, engineVersion, coreArtifact });
+        console.log('FAIL', key, String(error).split('\n')[0]);
+      }
+      await page.close();
     }
-    const key = sample.id + (sample.reverse ? '-reverse' : '');
-    const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
-    page.setDefaultTimeout(8000);
-    const loadedCore = page.waitForResponse(response => /\/assets\/core-[^/]+\.wasm$/.test(response.url()));
-    await page.goto(url);
-    const manifest = await (await page.request.get(new URL('build-info.json', page.url()).href)).json();
-    assert.equal(manifest.engine, 'mupdf');
-    if (process.env.POLICY_EXPECT_REVISION) assert.equal(manifest.revision, process.env.POLICY_EXPECT_REVISION);
-    const paths = (sample.reverse ? ['new.pdf', 'old.pdf'] : ['old.pdf', 'new.pdf'])
-      .map(file => resolve(input, sample.id, file));
-    const docs = await extractSources(paths, sample);
-    await page.getByLabel('Baseline PDF', { exact: true }).setInputFiles(paths[0]);
-    await page.getByLabel('Revised PDF', { exact: true }).setInputFiles(paths[1]);
-    await page.getByRole('button', { name: 'Compare', exact: true }).click();
-    const core = await loadedCore;
-    assert.equal(createHash('sha256').update(await core.body()).digest('hex'), manifest.coreArtifact.sha256);
-    const download = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Export JSON', exact: true }).click();
-    const bytes = readFileSync((await (await download).path())!);
-    writeFileSync(join(output, key + '.json'), bytes);
-    const result: CompareResultV2 = JSON.parse(bytes.toString());
-    const { releaseId, revision, engineVersion, coreArtifact } = manifest;
-    try {
-      const amounts = await inspect(page, result, docs, sample, key);
-      const knownGap = amounts?.status === 'KNOWN_FAIL';
-      summary.push({ key, pass: !knownGap, knownGap, amounts,
-        pageNumbers: sample.pageNumbers ? 'PASS' : undefined, releaseId, revision, engineVersion, coreArtifact });
-      console.log(knownGap ? 'PARTIAL (known amount failure)' : 'PASS', key);
-    } catch (error) {
-      summary.push({ key, pass: false, error: String(error), releaseId, revision, engineVersion, coreArtifact });
-      console.log('FAIL', key, String(error).split('\n')[0]);
-    }
-    await page.close();
+  } finally {
+    await browser?.close();
+    writeFileSync(join(output, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
   }
-} finally {
-  await browser?.close();
-  writeFileSync(join(output, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
+  if (mode !== 'baseline') assert.equal(summary.filter(x => !x.pass && !x.knownGap).length, 0);
 }
-if (mode !== 'baseline') assert.equal(summary.filter(x => !x.pass && !x.knownGap).length, 0);

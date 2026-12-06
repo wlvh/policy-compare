@@ -192,8 +192,12 @@ fn bounded_edit(old: &str, new: &str, seams: [Option<usize>; 2]) -> bool {
 struct RunningMatter {
     spans: Set<[usize; 2]>,
     stamp_spans: Set<[usize; 2]>,
+    top_stamp_spans: Set<[usize; 2]>,
+    bottom_stamp_spans: Set<[usize; 2]>,
     units: Set<usize>,
     stamp_units: Set<usize>,
+    top_stamp_units: Set<usize>,
+    bottom_stamp_units: Set<usize>,
     edge_units: Set<usize>,
     stamp_edge_units: Set<usize>,
 }
@@ -350,8 +354,12 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
 
     let mut spans = Set::new();
     let mut stamp_spans = Set::new();
+    let mut top_stamp_spans = Set::new();
+    let mut bottom_stamp_spans = Set::new();
     let mut units = Set::new();
     let mut stamp_units = Set::new();
+    let mut top_stamp_units = Set::new();
+    let mut bottom_stamp_units = Set::new();
     let overlaps_h = |u: usize, m: usize| {
         let (ua, ub) = (&source.units[u], &source.units[m]);
         prose(ua, doc)
@@ -417,6 +425,8 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
         // body-stream attachment so a true page counter below repeated body
         // prose cannot convert that body prose into running matter.
         let mut active = vec![true; nodes.len()];
+        let mut node_clear_top = vec![false; nodes.len()];
+        let mut node_clear_bottom = vec![false; nodes.len()];
         loop {
             crate::checkpoint();
             let mut comp_origins_len = vec![0usize; nodes.len()];
@@ -538,6 +548,8 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                         .any(|m| !matched_p.contains(&m) && (p0..p1).any(|u| overlaps_h(u, m)))
                     && !(q1..rows_q.end)
                         .any(|m| !matched_q.contains(&m) && (q0..q1).any(|u| overlaps_h(u, m)));
+                node_clear_top[idx] = clear_top;
+                node_clear_bottom[idx] = clear_bottom;
                 if !(clear_top || clear_bottom) {
                     active[idx] = false;
                     changed = true;
@@ -558,6 +570,14 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                 } else {
                     stamp_spans.insert(span);
                     stamp_units.extend(span[0]..span[1]);
+                    if node_clear_top[idx] && !node_clear_bottom[idx] {
+                        top_stamp_spans.insert(span);
+                        top_stamp_units.extend(span[0]..span[1]);
+                    }
+                    if node_clear_bottom[idx] {
+                        bottom_stamp_spans.insert(span);
+                        bottom_stamp_units.extend(span[0]..span[1]);
+                    }
                 }
             }
         }
@@ -611,8 +631,12 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
     RunningMatter {
         spans,
         stamp_spans,
+        top_stamp_spans,
+        bottom_stamp_spans,
         units,
         stamp_units,
+        top_stamp_units,
+        bottom_stamp_units,
         edge_units,
         stamp_edge_units,
     }
@@ -655,8 +679,11 @@ fn passage_words<'a>(units: &'a [Unit], span: &[usize]) -> Vec<PassageWord<'a>> 
 }
 
 pub struct OrderConflict {
-    pub rows: [ [usize; 2]; 2 ],
+    pub rows: [[usize; 2]; 2],
     pub words: Option<[WordSpan; 2]>,
+    pub phrase: String,
+    pub baseline_before: bool,
+    pub ambiguous_margin: bool,
 }
 
 // Use only established correspondences of original source ranges. Index both
@@ -667,7 +694,8 @@ pub struct SourceOrder {
     one_sided_edits: [Set<usize>; 2],
     running: [Set<usize>; 2],
     stamp_units: [Set<usize>; 2],
-    lone_stamps: [Set<usize>; 2],
+    top_stamp_units: [Set<usize>; 2],
+    stacked_bottom_stamps: [Set<usize>; 2],
 }
 
 fn in_body_lane(
@@ -759,29 +787,56 @@ impl SourceOrder {
         let mut revised = old.clone();
         revised.sort_unstable_by_key(|row| [row[1], row[0]]);
         let mut stamp_units = [running[0].stamp_units.clone(), running[1].stamp_units.clone()];
+        let mut top_stamp_units = [
+            running[0].top_stamp_units.clone(),
+            running[1].top_stamp_units.clone(),
+        ];
+        let mut bottom_stamp_units = [
+            running[0].bottom_stamp_units.clone(),
+            running[1].bottom_stamp_units.clone(),
+        ];
         for &[r0, r1] in &stamp_pairs {
             stamp_units[0].extend(r0[0]..r0[1]);
             stamp_units[1].extend(r1[0]..r1[1]);
+            let top_pair = (running[0].top_stamp_spans.contains(&r0)
+                || running[1].top_stamp_spans.contains(&r1))
+                && !running[0].bottom_stamp_spans.contains(&r0)
+                && !running[1].bottom_stamp_spans.contains(&r1);
+            if top_pair {
+                top_stamp_units[0].extend(r0[0]..r0[1]);
+                top_stamp_units[1].extend(r1[0]..r1[1]);
+            } else {
+                bottom_stamp_units[0].extend(r0[0]..r0[1]);
+                bottom_stamp_units[1].extend(r1[0]..r1[1]);
+            }
         }
-        // Stamp lines that are the only stamp line in their column on their
-        // page. Several stamp lines stacked in one column form a block whose
-        // role the page geometry does not settle.
-        let lone_stamps = [0, 1].map(|s| {
+        // Evaluate top and bottom edge bands separately. A fixed running header
+        // never turns a distant single-line footer into a multi-row block; only
+        // contiguous bottom-band stamp lines sharing a column form a local stack.
+        let stacked_bottom_stamps = [0, 1].map(|s| {
             let units = sources[s].units;
             let mut by_page = Map::<usize, Vec<usize>>::new();
-            for &k in &stamp_units[s] {
+            for &k in &bottom_stamp_units[s] {
                 by_page.entry(units[k].page()).or_default().push(k);
             }
-            let mut lone = Set::new();
-            for rows in by_page.values() {
-                for &k in rows {
+            let mut stacked = Set::new();
+            for rows in by_page.values_mut() {
+                rows.sort_unstable();
+                for (pos, &j) in rows.iter().enumerate() {
                     crate::checkpoint();
-                    if !rows.iter().any(|&j| j != k && same_column(&units[k], &units[j], docs[s])) {
-                        lone.insert(k);
+                    for &k in &rows[pos + 1..] {
+                        if same_column(&units[j], &units[k], docs[s])
+                            && (j + 1..k).all(|m| {
+                                bottom_stamp_units[s].contains(&m) || running[s].units.contains(&m)
+                            })
+                        {
+                            stacked.insert(j);
+                            stacked.insert(k);
+                        }
                     }
                 }
             }
-            lone
+            stacked
         });
         let running_units = running.map(|r| r.units);
         Self {
@@ -790,19 +845,12 @@ impl SourceOrder {
             one_sided_edits,
             running: running_units,
             stamp_units,
-            lone_stamps,
+            top_stamp_units,
+            stacked_bottom_stamps,
         }
     }
 
-    // A stamp row is already a page-indexed line at the same outer-band origin
-    // on adjacent physical pages, clear of body text toward the page edge.
-    // Whether it also belongs to the passage's reading order needs evidence
-    // from the row itself. Smaller type than the passage body is necessary.
-    // In addition, the row either sits outside the body column, or it is the
-    // only stamp line in its column on its page. A shared left edge alone does
-    // not make a lone smaller line a body clause, and smaller type alone does
-    // not make a stacked block of lines in the body column page furniture.
-    fn stamp_is_margin_caption(
+    fn has_smaller_type(
         &self,
         range: Range<usize>,
         crossing: &Crossing,
@@ -810,23 +858,14 @@ impl SourceOrder {
         units: &[Unit],
         doc: &Doc,
     ) -> bool {
-        let body_rows = crossing.spans[side].iter().copied().chain(crossing.bounds[side]);
         let body_size = size(&units[crossing.spans[side][0]], doc);
         let row_size = range
-            .clone()
             .map(|k| size(&units[k], doc))
             .fold(0.0_f64, f64::max);
         row_size + 0.5 < body_size
-            && range.clone().all(|k| {
-                self.lone_stamps[side].contains(&k)
-                    || !body_rows.clone().any(|b| same_column(&units[k], &units[b], doc))
-            })
     }
 
-    // A `Page {p} <prose>` outer-band row still carries non-counter wording, so
-    // both interior-crossing and passage-reordering checks exempt it only when
-    // both sides show it as a margin caption.
-    fn exempt_stamp(
+    fn is_smaller_stamp(
         &self,
         row: [[usize; 2]; 2],
         crossing: &Crossing,
@@ -835,7 +874,7 @@ impl SourceOrder {
     ) -> bool {
         self.stamp_pairs.contains(&row)
             && (0..2).all(|s| {
-                self.stamp_is_margin_caption(
+                self.has_smaller_type(
                     row[s][0]..row[s][1],
                     crossing,
                     s,
@@ -843,6 +882,26 @@ impl SourceOrder {
                     docs[s],
                 )
             })
+    }
+
+    // For an interior cross-page seam, smaller-type stamps are established page
+    // furniture only when they sit in the top header band before the page's body
+    // prose or outside the body column. Smaller-type bottom lines aligned with
+    // the body column (whether one line or several) remain ambiguous between a
+    // clause/note and a footer, so their relative order is retained for review.
+    fn stamp_is_top_or_outdented(
+        &self,
+        mut range: Range<usize>,
+        crossing: &Crossing,
+        side: usize,
+        units: &[Unit],
+        doc: &Doc,
+    ) -> bool {
+        let body_rows = crossing.spans[side].iter().copied().chain(crossing.bounds[side]);
+        range.all(|k| {
+            self.top_stamp_units[side].contains(&k)
+                || !body_rows.clone().any(|b| same_column(&units[k], &units[b], doc))
+        })
     }
 
     pub fn conflicts(
@@ -880,7 +939,17 @@ impl SourceOrder {
         let mut conflicts = Vec::new();
         for row in candidates {
             crate::checkpoint();
-            if self.exempt_stamp(row, crossing, sources, docs)
+            let smaller_stamp = self.is_smaller_stamp(row, crossing, sources, docs);
+            if (smaller_stamp
+                && (0..2).all(|s| {
+                    self.stamp_is_top_or_outdented(
+                        row[s][0]..row[s][1],
+                        crossing,
+                        s,
+                        sources[s].units,
+                        docs[s],
+                    )
+                }))
                 || !(0..2).all(|s| {
                     in_body_lane(row[s][0]..row[s][1], crossing, s, sources[s].units, docs[s])
                 })
@@ -895,22 +964,47 @@ impl SourceOrder {
                 (words[0][pair[0]].span.unit < row[0][0]) != (words[1][pair[1]].span.unit < row[1][0])
             });
             let Some(first) = switched.next() else { continue };
-            let exact_words = both_cross.then(|| {
-                let mut last = first;
-                for next in switched {
-                    if !(0..2).all(|s| next[s] == last[s] + 1
-                        && words[s][next[s]].span.unit == words[s][first[s]].span.unit)
+            let baseline_before = words[0][first[0]].span.unit < row[0][0];
+            let mut unit_last = first;
+            let mut phrase_last = first;
+            let mut unit_contiguous = true;
+            for next in switched {
+                if (0..2).all(|s| next[s] == phrase_last[s] + 1)
+                    && (words[0][next[0]].span.unit < row[0][0]) == baseline_before
+                {
+                    phrase_last = next;
+                    if unit_contiguous
+                        && (0..2).all(|s| words[s][next[s]].span.unit == words[s][first[s]].span.unit)
                     {
-                        break;
+                        unit_last = next;
+                    } else {
+                        unit_contiguous = false;
                     }
-                    last = next;
+                } else {
+                    break;
                 }
+            }
+            let phrase = words[0][first[0]..=phrase_last[0]]
+                .iter()
+                .map(|w| w.text)
+                .collect::<Vec<_>>()
+                .join(" ");
+            let exact_words = both_cross.then(|| {
                 [0, 1].map(|s| {
                     let beginning = &words[s][first[s]].span;
-                    WordSpan { unit: beginning.unit, range: beginning.range.start..words[s][last[s]].span.range.end }
+                    WordSpan {
+                        unit: beginning.unit,
+                        range: beginning.range.start..words[s][unit_last[s]].span.range.end,
+                    }
                 })
             });
-            conflicts.push(OrderConflict { rows: row, words: exact_words });
+            conflicts.push(OrderConflict {
+                rows: row,
+                words: exact_words,
+                phrase,
+                baseline_before,
+                ambiguous_margin: smaller_stamp,
+            });
         }
         conflicts.sort_unstable_by_key(|conflict| conflict.rows);
         conflicts
@@ -925,7 +1019,8 @@ impl SourceOrder {
     ) -> Option<bool> {
         // An established same-lane correspondence after the closing bound on
         // one side and before the opening bound on the other witnesses an
-        // order inversion across the bounded passage.
+        // order inversion across the bounded passage. Smaller-type page-edge
+        // stamps lack independent body-order proof and never force Moved.
         for side in 0..2 {
             let peer = 1 - side;
             let end = crossing.bounds[side][1];
@@ -935,7 +1030,7 @@ impl SourceOrder {
             let mut tail = crossing.bounds.map(|bounds| [bounds[1], bounds[1] + 1]);
             for &row in &rows[offset..] {
                 crate::checkpoint();
-                if self.exempt_stamp(row, crossing, sources, docs) {
+                if self.is_smaller_stamp(row, crossing, sources, docs) {
                     continue;
                 }
                 *remaining = remaining.checked_sub(1)?;
@@ -962,6 +1057,67 @@ impl SourceOrder {
         Some(false)
     }
 
+    pub fn ambiguous_passage_stamps(
+        &self,
+        crossing: &Crossing,
+        sources: [&SourceIndex; 2],
+        docs: [&Doc; 2],
+    ) -> Vec<OrderConflict> {
+        let phrase = words(&passage(sources[0].units, &crossing.spans[0]).m.raw);
+        let mut out = Vec::new();
+        for side in 0..2 {
+            let peer = 1 - side;
+            let end = crossing.bounds[side][1];
+            let start = crossing.bounds[peer][0];
+            let here = sources[side].units;
+            let end_page = here[end].page();
+            let rows = &self.by_side[side];
+            let offset = rows.partition_point(|row| row[side][0] <= end);
+            for &row in &rows[offset..] {
+                crate::checkpoint();
+                if here[row[side][0]].page() > end_page + 1 {
+                    break;
+                }
+                if !self.is_smaller_stamp(row, crossing, sources, docs) {
+                    continue;
+                }
+                let stacked_in_body_col = (0..2).all(|s| {
+                    let u = sources[s].units;
+                    let range = row[s][0]..row[s][1];
+                    let body_rows = crossing.spans[s].iter().copied().chain(crossing.bounds[s]);
+                    range.clone().any(|k| self.stacked_bottom_stamps[s].contains(&k))
+                        && !range.clone().all(|k| self.top_stamp_units[s].contains(&k))
+                        && range
+                            .clone()
+                            .any(|k| body_rows.clone().any(|b| same_column(&u[k], &u[b], docs[s])))
+                        && in_body_lane(range, crossing, s, u, docs[s])
+                });
+                if !stacked_in_body_col || row[peer][1] > start {
+                    continue;
+                }
+                let clear_after_end = (end + 1..row[side][0]).all(|i| {
+                    self.one_sided_edits[side].contains(&i)
+                        || self.running[side].contains(&i)
+                        || (self.stamp_units[side].contains(&i)
+                            && self.has_smaller_type(i..i + 1, crossing, side, here, docs[side]))
+                        || !in_body_lane(i..i + 1, crossing, side, here, docs[side])
+                });
+                if clear_after_end {
+                    out.push(OrderConflict {
+                        rows: row,
+                        words: None,
+                        phrase: phrase.clone(),
+                        baseline_before: side == 0,
+                        ambiguous_margin: true,
+                    });
+                }
+            }
+        }
+        out.sort_unstable_by_key(|c| c.rows);
+        out.dedup_by_key(|c| c.rows);
+        out
+    }
+
     fn follows_tail(
         &self,
         crossing: &Crossing,
@@ -985,7 +1141,7 @@ impl SourceOrder {
                 crate::checkpoint();
                 *remaining = remaining.checked_sub(1)?;
                 let exempt_stamp_unit = self.stamp_units[side].contains(&i)
-                    && self.stamp_is_margin_caption(i..i + 1, crossing, side, units, docs[side]);
+                    && self.has_smaller_type(i..i + 1, crossing, side, units, docs[side]);
                 if !self.one_sided_edits[side].contains(&i)
                     && !self.running[side].contains(&i)
                     && !exempt_stamp_unit

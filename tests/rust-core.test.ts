@@ -876,20 +876,56 @@ it('avoids false Moved on repagination above fixed page-indexed footers while pr
     }
   }
 
-  // The same smaller-type fixed footer can also interrupt the crossing itself.
-  // Sharing the body's left edge does not make it a body clause on either path.
-  for (const footerX of [45, 108] as const) {
-    const makeInteriorFooter = (revised: boolean) => textDoc([
+  // A fixed running header in the top margin band (whether outdented at x=45
+  // or aligned with the body at x=108) is evaluated in its own local edge band
+  // and must not turn a distant bottom footer into a multi-row block or disrupt
+  // pure cross-page passage correspondence.
+  for (const headerX of [45, 108] as const) {
+    const oldWithHeader = textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: first, x: 108, y: 635, size: 10, page: 0},
+      {text: 'Page 2 archive routing copy', x: headerX, y: 48, size: 8, page: 1},
+      {text: last, x: 108, y: 105, size: 10, page: 1},
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      {text: 'Page 2 archive printed copy', x: 108, y: 800, size: 8, page: 1},
+      {text: 'Page 3 archive routing copy', x: headerX, y: 48, size: 8, page: 2},
+      {text: 'Page 3 archive printed copy', x: 108, y: 800, size: 8, page: 2},
+    ]);
+    const newWithHeader = textDoc([
+      {text: 'Page 2 archive routing copy', x: headerX, y: 48, size: 8, page: 1},
+      {text: 'Page 2 archive printed copy', x: 108, y: 800, size: 8, page: 1},
+      {text: 'Page 3 archive routing copy', x: headerX, y: 48, size: 8, page: 2},
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 2},
+      {text: `${first} ${last}`, x: 108, y: 260, size: 10, page: 2},
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 2},
+      {text: 'Page 3 archive printed copy', x: 108, y: 800, size: 8, page: 2},
+    ]);
+    for (const [left, right] of [[oldWithHeader, newWithHeader], [newWithHeader, oldWithHeader]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.alignment.some(entry => entry.passage)).toBe(true);
+      expect(res.differences.every(d => d.kind !== 'Moved')).toBe(true);
+    }
+  }
+
+  // Outdented smaller-type stamps (x=45) are established margin captions even
+  // inside a cross-page seam. When a lone smaller-type bottom line shares the
+  // body column (x=108), geometry alone cannot distinguish `Page 1 archive
+  // printed copy` from `Page 1 covers Schedule 1.` (replaces 2004c8f's x=108
+  // zero-unresolved assertion): retain the verified passage correspondence,
+  // emit no Moved card, and state both sides' before/after order explicitly.
+  {
+    const makeOutdentedInteriorFooter = (revised: boolean) => textDoc([
       {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
       {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
-      {text: 'Page 1 archive printed copy', x: footerX, y: 800, size: 8, page: 0},
+      {text: 'Page 1 archive printed copy', x: 45, y: 800, size: 8, page: 0},
       ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
       {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
-      {text: 'Page 2 archive printed copy', x: footerX, y: 800, size: 8, page: 1},
+      {text: 'Page 2 archive printed copy', x: 45, y: 800, size: 8, page: 1},
     ]);
-    const oldInterior = makeInteriorFooter(false);
-    const newInterior = makeInteriorFooter(true);
-    for (const [left, right] of [[oldInterior, newInterior], [newInterior, oldInterior]] as const) {
+    for (const [left, right] of [[makeOutdentedInteriorFooter(false), makeOutdentedInteriorFooter(true)],
+      [makeOutdentedInteriorFooter(true), makeOutdentedInteriorFooter(false)]] as const) {
       const res = compare(left, right);
       expect(res.status).toBe('complete_for_scope');
       expect(res.unresolved).toEqual([]);
@@ -898,9 +934,42 @@ it('avoids false Moved on repagination above fixed page-indexed footers while pr
       expect(res.differences.every(d => d.kind !== 'Moved')).toBe(true);
     }
   }
+  for (const suffix of ['covers Schedule 1.', 'archive printed copy'] as const) {
+    for (const lineSize of [8, 10] as const) {
+      const makeLoneInColumn = (revised: boolean) => textDoc([
+        {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+        {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+        {text: `Page 1 ${suffix}`, x: 108, y: 800, size: lineSize, page: 0},
+        ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+        {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+        {text: `Page 2 ${suffix}`, x: 108, y: 800, size: lineSize, page: 1},
+      ]);
+      const oldLone = makeLoneInColumn(false);
+      const newLone = makeLoneInColumn(true);
+      const forward = compare(oldLone, newLone);
+      expect(forward.status).toBe('partial');
+      expect(forward.differences.every(d => d.kind !== 'Moved' && !d.hasTextChange)).toBe(true);
+      expect(forward.unresolved).toHaveLength(1);
+      expect(forward.unresolved[0]?.message).toContain(`Baseline places “${last}” after “Page 1 ${suffix}”`);
+      expect(forward.unresolved[0]?.message).toContain(`Revised places “${last}” before “Page 1 ${suffix}”`);
+      if (lineSize === 8) {
+        expect(forward.alignment.some(entry => entry.passage)).toBe(true);
+        expect(forward.differences[0]?.reviewReasons.some(r => r.includes(`after “Page 1 ${suffix}”`))).toBe(true);
+      }
+      const reverse = compare(newLone, oldLone);
+      expect(reverse.status).toBe('partial');
+      expect(reverse.differences.every(d => d.kind !== 'Moved' && !d.hasTextChange)).toBe(true);
+      expect(reverse.unresolved).toHaveLength(1);
+      expect(reverse.unresolved[0]?.message).toContain(`Baseline places “${last}” before “Page 1 ${suffix}”`);
+      expect(reverse.unresolved[0]?.message).toContain(`Revised places “${last}” after “Page 1 ${suffix}”`);
+    }
+  }
 
-  // Real clauses keep order evidence in body type and in smaller type: two
-  // stacked lines in the body column are not shown to be page furniture.
+  // Body-size (10 pt) clauses in the body column prove whole-passage Moved.
+  // Stacked smaller-type (8 pt) Page-indexed lines in the body column (whether
+  // Schedule clauses or adjacent archive stamps) cannot prove deterministic
+  // Moved on their own (replaces 406627e's 8 pt Moved assertion): retain the
+  // passage correspondence and surface the before/after order for review.
   for (const clauseSize of [10, 8] as const) {
     const oldRelocatedClauses = textDoc([
       {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
@@ -921,10 +990,28 @@ it('avoids false Moved on repagination above fixed page-indexed footers while pr
       {text: 'Page 3 covers Schedule 1.', x: 108, y: 760, size: clauseSize, page: 2},
       {text: 'Page 3 covers Schedule 2.', x: 108, y: 790, size: clauseSize, page: 2},
     ]);
-    for (const [left, right] of [[oldRelocatedClauses, newRelocatedClauses], [newRelocatedClauses, oldRelocatedClauses]] as const) {
+    for (const [rev, [left, right]] of [
+      [false, [oldRelocatedClauses, newRelocatedClauses]],
+      [true, [newRelocatedClauses, oldRelocatedClauses]],
+    ] as const) {
       const res = compare(left, right);
       expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
-      expect(res.differences.some(d => d.kind === 'Moved' && d.oldText.includes(first))).toBe(true);
+      expect(res.alignment.some(entry => entry.passage)).toBe(true);
+      if (clauseSize === 10) {
+        expect(res.status).toBe('complete_for_scope');
+        expect(res.differences.some(d => d.kind === 'Moved' && d.oldText.includes(first))).toBe(true);
+      } else {
+        expect(res.status).toBe('partial');
+        expect(res.differences.every(d => d.kind !== 'Moved')).toBe(true);
+        expect(res.unresolved).toHaveLength(1);
+        const expectedRel = rev ? ['after', 'before'] : ['before', 'after'];
+        expect(res.unresolved[0]?.message).toContain(
+          `Baseline places “${first} ${last}” ${expectedRel[0]} “Page 2 covers Schedule 1.”, “Page 2 covers Schedule 2.”`,
+        );
+        expect(res.unresolved[0]?.message).toContain(
+          `Revised places “${first} ${last}” ${expectedRel[1]} “Page 2 covers Schedule 1.”, “Page 2 covers Schedule 2.”`,
+        );
+      }
     }
   }
 
