@@ -667,26 +667,7 @@ pub struct SourceOrder {
     one_sided_edits: [Set<usize>; 2],
     running: [Set<usize>; 2],
     stamp_units: [Set<usize>; 2],
-}
-
-// A stamp row is already a page-indexed line at the same outer-band origin on
-// adjacent physical pages, clear of body text toward the page edge. Its own
-// type size is the remaining evidence about whether it belongs to the body's
-// reading order. A shared left edge is common page furniture alignment and
-// does not identify the row as a body clause.
-fn stamp_is_margin_caption(
-    range: Range<usize>,
-    crossing: &Crossing,
-    side: usize,
-    units: &[Unit],
-    doc: &Doc,
-) -> bool {
-    let body_size = size(&units[crossing.spans[side][0]], doc);
-    let row_size = range
-        .clone()
-        .map(|k| size(&units[k], doc))
-        .fold(0.0_f64, f64::max);
-    row_size + 0.5 < body_size
+    lone_stamps: [Set<usize>; 2],
 }
 
 fn in_body_lane(
@@ -782,6 +763,26 @@ impl SourceOrder {
             stamp_units[0].extend(r0[0]..r0[1]);
             stamp_units[1].extend(r1[0]..r1[1]);
         }
+        // Stamp lines that are the only stamp line in their column on their
+        // page. Several stamp lines stacked in one column form a block whose
+        // role the page geometry does not settle.
+        let lone_stamps = [0, 1].map(|s| {
+            let units = sources[s].units;
+            let mut by_page = Map::<usize, Vec<usize>>::new();
+            for &k in &stamp_units[s] {
+                by_page.entry(units[k].page()).or_default().push(k);
+            }
+            let mut lone = Set::new();
+            for rows in by_page.values() {
+                for &k in rows {
+                    crate::checkpoint();
+                    if !rows.iter().any(|&j| j != k && same_column(&units[k], &units[j], docs[s])) {
+                        lone.insert(k);
+                    }
+                }
+            }
+            lone
+        });
         let running_units = running.map(|r| r.units);
         Self {
             by_side: [old, revised],
@@ -789,12 +790,42 @@ impl SourceOrder {
             one_sided_edits,
             running: running_units,
             stamp_units,
+            lone_stamps,
         }
+    }
+
+    // A stamp row is already a page-indexed line at the same outer-band origin
+    // on adjacent physical pages, clear of body text toward the page edge.
+    // Whether it also belongs to the passage's reading order needs evidence
+    // from the row itself. Smaller type than the passage body is necessary.
+    // In addition, the row either sits outside the body column, or it is the
+    // only stamp line in its column on its page. A shared left edge alone does
+    // not make a lone smaller line a body clause, and smaller type alone does
+    // not make a stacked block of lines in the body column page furniture.
+    fn stamp_is_margin_caption(
+        &self,
+        range: Range<usize>,
+        crossing: &Crossing,
+        side: usize,
+        units: &[Unit],
+        doc: &Doc,
+    ) -> bool {
+        let body_rows = crossing.spans[side].iter().copied().chain(crossing.bounds[side]);
+        let body_size = size(&units[crossing.spans[side][0]], doc);
+        let row_size = range
+            .clone()
+            .map(|k| size(&units[k], doc))
+            .fold(0.0_f64, f64::max);
+        row_size + 0.5 < body_size
+            && range.clone().all(|k| {
+                self.lone_stamps[side].contains(&k)
+                    || !body_rows.clone().any(|b| same_column(&units[k], &units[b], doc))
+            })
     }
 
     // A `Page {p} <prose>` outer-band row still carries non-counter wording, so
     // both interior-crossing and passage-reordering checks exempt it only when
-    // both sides set it in smaller type than the crossing passage body.
+    // both sides show it as a margin caption.
     fn exempt_stamp(
         &self,
         row: [[usize; 2]; 2],
@@ -804,7 +835,7 @@ impl SourceOrder {
     ) -> bool {
         self.stamp_pairs.contains(&row)
             && (0..2).all(|s| {
-                stamp_is_margin_caption(
+                self.stamp_is_margin_caption(
                     row[s][0]..row[s][1],
                     crossing,
                     s,
@@ -954,7 +985,7 @@ impl SourceOrder {
                 crate::checkpoint();
                 *remaining = remaining.checked_sub(1)?;
                 let exempt_stamp_unit = self.stamp_units[side].contains(&i)
-                    && stamp_is_margin_caption(i..i + 1, crossing, side, units, docs[side]);
+                    && self.stamp_is_margin_caption(i..i + 1, crossing, side, units, docs[side]);
                 if !self.one_sided_edits[side].contains(&i)
                     && !self.running[side].contains(&i)
                     && !exempt_stamp_unit

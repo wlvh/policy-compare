@@ -793,7 +793,7 @@ it('recognizes capitalized multi-row running footers without exempting mid-page 
     }
   }
 
-  for (const [clauseX, clauseSize] of [[108, 10], [108, 12], [90, 12], [68, 10]] as const) {
+  for (const [clauseX, clauseSize] of [[108, 10], [108, 12], [90, 12], [68, 10], [108, 8]] as const) {
     for (const [clauseA, clauseB] of [
       [(p: number) => `Risk ${p} covers Schedule A.`, (p: number) => `Risk ${p} covers Schedule B.`],
       [(p: number) => `Risk ${p} covers Schedule 1.`, (p: number) => `Risk ${p} covers Schedule 2.`],
@@ -899,29 +899,33 @@ it('avoids false Moved on repagination above fixed page-indexed footers while pr
     }
   }
 
-  const oldRelocatedClauses = textDoc([
-    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
-    {text: first, x: 108, y: 635, size: 10, page: 0},
-    {text: last, x: 108, y: 105, size: 10, page: 1},
-    {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
-    {text: 'Page 2 covers Schedule 1.', x: 108, y: 760, size: 10, page: 1},
-    {text: 'Page 2 covers Schedule 2.', x: 108, y: 790, size: 10, page: 1},
-    {text: 'Page 3 covers Schedule 1.', x: 108, y: 760, size: 10, page: 2},
-    {text: 'Page 3 covers Schedule 2.', x: 108, y: 790, size: 10, page: 2},
-  ]);
-  const newRelocatedClauses = textDoc([
-    {text: 'Page 2 covers Schedule 1.', x: 108, y: 760, size: 10, page: 1},
-    {text: 'Page 2 covers Schedule 2.', x: 108, y: 790, size: 10, page: 1},
-    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 2},
-    {text: `${first} ${last}`, x: 108, y: 260, size: 10, page: 2},
-    {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 2},
-    {text: 'Page 3 covers Schedule 1.', x: 108, y: 760, size: 10, page: 2},
-    {text: 'Page 3 covers Schedule 2.', x: 108, y: 790, size: 10, page: 2},
-  ]);
-  for (const [left, right] of [[oldRelocatedClauses, newRelocatedClauses], [newRelocatedClauses, oldRelocatedClauses]] as const) {
-    const res = compare(left, right);
-    expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
-    expect(res.differences.some(d => d.kind === 'Moved' && d.oldText.includes(first))).toBe(true);
+  // Real clauses keep order evidence in body type and in smaller type: two
+  // stacked lines in the body column are not shown to be page furniture.
+  for (const clauseSize of [10, 8] as const) {
+    const oldRelocatedClauses = textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: first, x: 108, y: 635, size: 10, page: 0},
+      {text: last, x: 108, y: 105, size: 10, page: 1},
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      {text: 'Page 2 covers Schedule 1.', x: 108, y: 760, size: clauseSize, page: 1},
+      {text: 'Page 2 covers Schedule 2.', x: 108, y: 790, size: clauseSize, page: 1},
+      {text: 'Page 3 covers Schedule 1.', x: 108, y: 760, size: clauseSize, page: 2},
+      {text: 'Page 3 covers Schedule 2.', x: 108, y: 790, size: clauseSize, page: 2},
+    ]);
+    const newRelocatedClauses = textDoc([
+      {text: 'Page 2 covers Schedule 1.', x: 108, y: 760, size: clauseSize, page: 1},
+      {text: 'Page 2 covers Schedule 2.', x: 108, y: 790, size: clauseSize, page: 1},
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 2},
+      {text: `${first} ${last}`, x: 108, y: 260, size: 10, page: 2},
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 2},
+      {text: 'Page 3 covers Schedule 1.', x: 108, y: 760, size: clauseSize, page: 2},
+      {text: 'Page 3 covers Schedule 2.', x: 108, y: 790, size: clauseSize, page: 2},
+    ]);
+    for (const [left, right] of [[oldRelocatedClauses, newRelocatedClauses], [newRelocatedClauses, oldRelocatedClauses]] as const) {
+      const res = compare(left, right);
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.differences.some(d => d.kind === 'Moved' && d.oldText.includes(first))).toBe(true);
+    }
   }
 
   const repeatSentence = 'Original logs remain on site.';
