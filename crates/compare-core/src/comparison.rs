@@ -1176,7 +1176,20 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
                         continue;
                     }
                     Some(false) => {
-                        conflicts = order.ambiguous_passage_stamps(crossing, sources, docs);
+                        let Some(found) =
+                            order.ambiguous_passage_stamps(crossing, sources, docs, &mut remaining)
+                        else {
+                            let pair = &pairs[*index];
+                            un.push(issue(
+                                "budget",
+                                "Source-order verification reached its work limit. The passage wording and its source locations remain available.",
+                                std::slice::from_ref(&pair.a),
+                                std::slice::from_ref(&pair.b),
+                                l, r,
+                            ));
+                            continue;
+                        };
+                        conflicts = found;
                         if conflicts.is_empty() {
                             continue;
                         }
@@ -1214,7 +1227,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             }
             let same_group = conflicts
                 .windows(2)
-                .all(|w| w[0].phrase == w[1].phrase && w[0].baseline_before == w[1].baseline_before);
+                .all(|w| w[0].phrases == w[1].phrases && w[0].baseline_before == w[1].baseline_before);
             let detail = if same_group {
                 let c0 = &conflicts[0];
                 let (base_rel, rev_rel) = if c0.baseline_before {
@@ -1224,10 +1237,10 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
                 };
                 format!(
                     "Baseline places “{}” {} {}; Revised places “{}” {} {}.",
-                    c0.phrase,
+                    c0.phrases[0],
                     base_rel,
                     left_quotes.join(", "),
-                    c0.phrase,
+                    c0.phrases[1],
                     rev_rel,
                     right_quotes.join(", "),
                 )
@@ -1242,8 +1255,8 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
                             ("after", "before")
                         };
                         format!(
-                            "Baseline places “{}” {} {} and Revised places it {} {}",
-                            c.phrase, base_rel, left_quotes[idx], rev_rel, right_quotes[idx]
+                            "Baseline places “{}” {} {} and Revised places “{}” {} {}",
+                            c.phrases[0], base_rel, left_quotes[idx], c.phrases[1], rev_rel, right_quotes[idx]
                         )
                     })
                     .collect::<Vec<_>>()

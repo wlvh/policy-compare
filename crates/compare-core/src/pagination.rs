@@ -681,7 +681,7 @@ fn passage_words<'a>(units: &'a [Unit], span: &[usize]) -> Vec<PassageWord<'a>> 
 pub struct OrderConflict {
     pub rows: [[usize; 2]; 2],
     pub words: Option<[WordSpan; 2]>,
-    pub phrase: String,
+    pub phrases: [String; 2],
     pub baseline_before: bool,
     pub ambiguous_margin: bool,
 }
@@ -984,11 +984,13 @@ impl SourceOrder {
                     break;
                 }
             }
-            let phrase = words[0][first[0]..=phrase_last[0]]
-                .iter()
-                .map(|w| w.text)
-                .collect::<Vec<_>>()
-                .join(" ");
+            let phrases = [0, 1].map(|s| {
+                words[s][first[s]..=phrase_last[s]]
+                    .iter()
+                    .map(|w| w.text)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            });
             let exact_words = both_cross.then(|| {
                 [0, 1].map(|s| {
                     let beginning = &words[s][first[s]].span;
@@ -1001,7 +1003,7 @@ impl SourceOrder {
             conflicts.push(OrderConflict {
                 rows: row,
                 words: exact_words,
-                phrase,
+                phrases,
                 baseline_before,
                 ambiguous_margin: smaller_stamp,
             });
@@ -1062,25 +1064,43 @@ impl SourceOrder {
         crossing: &Crossing,
         sources: [&SourceIndex; 2],
         docs: [&Doc; 2],
-    ) -> Vec<OrderConflict> {
-        let phrase = words(&passage(sources[0].units, &crossing.spans[0]).m.raw);
+        remaining: &mut u64,
+    ) -> Option<Vec<OrderConflict>> {
+        let phrases = [0, 1].map(|s| words(&passage(sources[s].units, &crossing.spans[s]).m.raw));
         let mut out = Vec::new();
         for side in 0..2 {
             let peer = 1 - side;
             let end = crossing.bounds[side][1];
             let start = crossing.bounds[peer][0];
             let here = sources[side].units;
-            let end_page = here[end].page();
             let rows = &self.by_side[side];
             let offset = rows.partition_point(|row| row[side][0] <= end);
-            for &row in &rows[offset..] {
+            let mut cursor = end + 1;
+            let ignorable = |i: usize| {
+                self.one_sided_edits[side].contains(&i)
+                    || self.running[side].contains(&i)
+                    || (self.stamp_units[side].contains(&i)
+                        && self.has_smaller_type(i..i + 1, crossing, side, here, docs[side]))
+                    || !in_body_lane(i..i + 1, crossing, side, here, docs[side])
+            };
+            'rows: for &row in &rows[offset..] {
                 crate::checkpoint();
-                if here[row[side][0]].page() > end_page + 1 {
-                    break;
+                *remaining = remaining.checked_sub(1)?;
+                while cursor < row[side][0] {
+                    crate::checkpoint();
+                    if !ignorable(cursor) {
+                        break 'rows;
+                    }
+                    cursor += 1;
                 }
                 if !self.is_smaller_stamp(row, crossing, sources, docs) {
+                    if in_body_lane(row[side][0]..row[side][1], crossing, side, here, docs[side]) {
+                        break;
+                    }
+                    cursor = cursor.max(row[side][1]);
                     continue;
                 }
+                cursor = cursor.max(row[side][1]);
                 let stacked_in_body_col = (0..2).all(|s| {
                     let u = sources[s].units;
                     let range = row[s][0]..row[s][1];
@@ -1092,21 +1112,11 @@ impl SourceOrder {
                             .any(|k| body_rows.clone().any(|b| same_column(&u[k], &u[b], docs[s])))
                         && in_body_lane(range, crossing, s, u, docs[s])
                 });
-                if !stacked_in_body_col || row[peer][1] > start {
-                    continue;
-                }
-                let clear_after_end = (end + 1..row[side][0]).all(|i| {
-                    self.one_sided_edits[side].contains(&i)
-                        || self.running[side].contains(&i)
-                        || (self.stamp_units[side].contains(&i)
-                            && self.has_smaller_type(i..i + 1, crossing, side, here, docs[side]))
-                        || !in_body_lane(i..i + 1, crossing, side, here, docs[side])
-                });
-                if clear_after_end {
+                if stacked_in_body_col && row[peer][1] <= start {
                     out.push(OrderConflict {
                         rows: row,
                         words: None,
-                        phrase: phrase.clone(),
+                        phrases: phrases.clone(),
                         baseline_before: side == 0,
                         ambiguous_margin: true,
                     });
@@ -1115,7 +1125,7 @@ impl SourceOrder {
         }
         out.sort_unstable_by_key(|c| c.rows);
         out.dedup_by_key(|c| c.rows);
-        out
+        Some(out)
     }
 
     fn follows_tail(

@@ -978,37 +978,78 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
       checkSources(headingPair.left, headingSources[0]);
       checkSources(headingPair.right, headingSources[1]);
     }
-    const joinedHeading = (i: 0 | 1) => headingSources[i].map(h => h[0]).join(' ');
-    const mentionsHeading = (text: string) =>
-      text.includes(joinedHeading(0)) || text.includes(joinedHeading(1)) ||
-      headingSources[0].every(([h]) => text.includes(h)) ||
-      headingSources[1].every(([h]) => text.includes(h));
+    const normWs = (s: string) => s.trim().replace(/\s+/g, ' ');
+    const joinedHeading = (i: 0 | 1) => normWs(headingSources[i].map(h => h[0]).join(' '));
+    const fullBody = (i: 0 | 1) => normWs(bodies[i].map(([t]) => t).join(' '));
+    const mentionsSideHeading = (text: string, i: 0 | 1) => {
+      const normalized = normWs(text);
+      return normalized.includes(joinedHeading(i)) ||
+        headingSources[i].every(([h]) => normalized.includes(normWs(h)));
+    };
     const tailAnchor = (i: 0 | 1): Source => crossedWords?.[i] ?? bodies[i].at(-1)!;
     const beforeSource = ([, p1, y1]: Source, [, p2, y2]: Source) => p1 < p2 || (p1 === p2 && y1 < y2);
     const expectedTailBefore = [
       beforeSource(tailAnchor(0), headingSources[0][0]),
       beforeSource(tailAnchor(1), headingSources[1][0]),
     ] as const;
-    const checkSideDirection = (text: string, sideRe: RegExp, expected: boolean) => {
-      for (const clause of text.split(/[.;]/)) {
-        if (!sideRe.test(clause)) continue;
-        const rel = /^(.*?)\b(before|after|precedes?|follows?)\b(.*)$/i.exec(clause);
-        if (!rel) continue;
-        const [, prefix, verb, suffix] = rel;
-        const verbBefore = /^(?:before|precedes?)$/i.test(verb);
-        if (mentionsHeading(suffix) && !mentionsHeading(prefix)) {
-          if (verbBefore !== expected) return false;
-        } else if (mentionsHeading(prefix) && !mentionsHeading(suffix)) {
-          if ((!verbBefore) !== expected) return false;
+    const matchesOrderStatement = (message: string) => {
+      if (!([0, 1] as const).every(i => mentionsSideHeading(message, i))) return false;
+      const quotes: string[] = [];
+      const masked = message.replace(/“([^”]*)”|"([^"]*)"/g, (_, curly?: string, straight?: string) => {
+        const idx = quotes.push(normWs(curly ?? straight ?? '')) - 1;
+        return `\uE000${idx}\uE001`;
+      });
+      const unmask = (segment: string) =>
+        segment.replace(/\uE000(\d+)\uE001/g, (_, idx) => `“${quotes[Number(idx)]}”`);
+      const quoteIndices = (segment: string) =>
+        Array.from(segment.matchAll(/\uE000(\d+)\uE001/g), m => Number(m[1]));
+      // Split clauses only outside quotation marks so periods inside quoted
+      // policy lines never break a Baseline/Revised relative-order clause.
+      const clauses = masked.split(/(?:[.;]|\band\b(?=\s+(?:the\s+)?(?:baseline|revised|revision)\b))/i);
+      const checkSide = (sideRe: RegExp, side: 0 | 1, expected: boolean) => {
+        const isSideHeadingQuote = (q: string) =>
+          q === joinedHeading(side) || headingSources[side].some(([h]) => q === normWs(h));
+        const bodyText = fullBody(side);
+        const refersToPassage = (maskedPart: string) => {
+          const qs = quoteIndices(maskedPart).map(idx => quotes[idx]).filter(q => !isSideHeadingQuote(q));
+          if (qs.length) return qs.every(q => q.length > 0 && bodyText.includes(q));
+          return /\b(?:sentence|ending|tail|passage|clause|fragment|text|words?|it|same)\b/i.test(maskedPart);
+        };
+        let verified = 0;
+        for (const maskedClause of clauses) {
+          if (!sideRe.test(maskedClause)) continue;
+          for (const idx of quoteIndices(maskedClause)) {
+            const q = quotes[idx];
+            if (!isSideHeadingQuote(q) && (!q || !bodyText.includes(q))) return false;
+          }
+          let claimed: boolean | null = null;
+          const seq = /\bfirst\b(.*?)(?:,\s*|\s+)(?:and\s+)?\b(?:then|next|followed by)\b(.*)$/i.exec(maskedClause);
+          if (seq) {
+            const [, firstMasked, secondMasked] = seq;
+            const firstHeading = mentionsSideHeading(unmask(firstMasked), side);
+            const secondHeading = mentionsSideHeading(unmask(secondMasked), side);
+            if (firstHeading && !secondHeading && refersToPassage(secondMasked)) claimed = false;
+            else if (secondHeading && !firstHeading && refersToPassage(firstMasked)) claimed = true;
+            else return false;
+          } else {
+            const rel = /^(.*?)\b(before|after|precedes?|follows?|earlier than|later than)\b(.*)$/i.exec(maskedClause);
+            if (!rel) continue;
+            const [, leftMasked, verb, rightMasked] = rel;
+            const leftHeading = mentionsSideHeading(unmask(leftMasked), side);
+            const rightHeading = mentionsSideHeading(unmask(rightMasked), side);
+            const verbBefore = /^(?:before|precedes?|earlier than)$/i.test(verb);
+            if (rightHeading && !leftHeading && refersToPassage(leftMasked)) claimed = verbBefore;
+            else if (leftHeading && !rightHeading && refersToPassage(rightMasked)) claimed = !verbBefore;
+            else return false;
+          }
+          if (claimed !== expected) return false;
+          verified++;
         }
-      }
-      return true;
+        return verified > 0;
+      };
+      return checkSide(/\bbaseline\b/i, 0, expectedTailBefore[0]) &&
+        checkSide(/\b(?:revised|revision)\b/i, 1, expectedTailBefore[1]);
     };
-    const matchesOrderStatement = (message: string) =>
-      mentionsHeading(message) &&
-      /\border\b|\bposition\b|\bbefore\b|\bafter\b|\bprecedes?\b|\bfollows?\b/i.test(message) &&
-      checkSideDirection(message, /\bbaseline\b/i, expectedTailBefore[0]) &&
-      checkSideDirection(message, /\b(?:revised|revision)\b/i, expectedTailBefore[1]);
     const index = result.unresolved.findIndex(u => matchesOrderStatement(u.message) &&
       [u.left, u.right].every((side, i) => headingSources[i].every(h =>
         side.some(l => l.text === h[0] && l.pageIndex === h[1] - 1))));

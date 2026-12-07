@@ -1015,6 +1015,96 @@ it('avoids false Moved on repagination above fixed page-indexed footers while pr
     }
   }
 
+  // When a word inside the passage also changes (supervisor -> manager), each
+  // side's order clause must quote that side's own verbatim text rather than
+  // attributing Baseline's wording to Revised (or vice versa on swap).
+  const editedLast = 'to their manager.';
+  const oldSectionEdit = textDoc([
+    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+    {text: first, x: 108, y: 635, size: 10, page: 0},
+    {text: last, x: 108, y: 105, size: 10, page: 1},
+    {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+    {text: 'Page 2 covers Schedule 1.', x: 108, y: 760, size: 8, page: 1},
+    {text: 'Page 2 covers Schedule 2.', x: 108, y: 790, size: 8, page: 1},
+    {text: 'Page 3 covers Schedule 1.', x: 108, y: 760, size: 8, page: 2},
+    {text: 'Page 3 covers Schedule 2.', x: 108, y: 790, size: 8, page: 2},
+  ]);
+  const newSectionEdit = textDoc([
+    {text: 'Page 2 covers Schedule 1.', x: 108, y: 760, size: 8, page: 1},
+    {text: 'Page 2 covers Schedule 2.', x: 108, y: 790, size: 8, page: 1},
+    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 2},
+    {text: `${first} ${editedLast}`, x: 108, y: 260, size: 10, page: 2},
+    {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 2},
+    {text: 'Page 3 covers Schedule 1.', x: 108, y: 760, size: 8, page: 2},
+    {text: 'Page 3 covers Schedule 2.', x: 108, y: 790, size: 8, page: 2},
+  ]);
+  for (const [rev, [left, right]] of [
+    [false, [oldSectionEdit, newSectionEdit]],
+    [true, [newSectionEdit, oldSectionEdit]],
+  ] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.differences.every(d => d.kind !== 'Moved')).toBe(true);
+    expect(res.differences).toHaveLength(1);
+    expect(res.differences[0]?.hasTextChange).toBe(true);
+    const expectedBase = rev ? `${first} ${editedLast}` : `${first} ${last}`;
+    const expectedRev = rev ? `${first} ${last}` : `${first} ${editedLast}`;
+    const expectedRel = rev ? ['after', 'before'] : ['before', 'after'];
+    for (const msg of [res.unresolved[0]?.message ?? '', ...(res.differences[0]?.reviewReasons ?? [])].filter(m => m.startsWith('Source order differs:'))) {
+      expect(msg).toContain(
+        `Baseline places “${expectedBase}” ${expectedRel[0]} “Page 2 covers Schedule 1.”, “Page 2 covers Schedule 2.”`,
+      );
+      expect(msg).toContain(
+        `Revised places “${expectedRev}” ${expectedRel[1]} “Page 2 covers Schedule 1.”, “Page 2 covers Schedule 2.”`,
+      );
+    }
+  }
+
+  // Inserting a blank page on both sides (4-page vs 5-page with updated or
+  // unchanged printed numbers) must not drop the verifiable before/after order.
+  for (const [finalPageIndex, folioShift] of [[3, 0], [4, 0], [4, 1]] as const) {
+    const refPageIndex = finalPageIndex - 1;
+    const printedRef = refPageIndex + 1 - folioShift;
+    const printedFinal = finalPageIndex + 1 - folioShift;
+    const oldBlankRelocated = textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: first, x: 108, y: 635, size: 10, page: 0},
+      {text: last, x: 108, y: 105, size: 10, page: 1},
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      {text: `Page ${printedRef} covers Schedule 1.`, x: 108, y: 760, size: 8, page: refPageIndex},
+      {text: `Page ${printedRef} covers Schedule 2.`, x: 108, y: 790, size: 8, page: refPageIndex},
+      {text: `Page ${printedFinal} covers Schedule 1.`, x: 108, y: 760, size: 8, page: finalPageIndex},
+      {text: `Page ${printedFinal} covers Schedule 2.`, x: 108, y: 790, size: 8, page: finalPageIndex},
+    ]);
+    const newBlankRelocated = textDoc([
+      {text: `Page ${printedRef} covers Schedule 1.`, x: 108, y: 760, size: 8, page: refPageIndex},
+      {text: `Page ${printedRef} covers Schedule 2.`, x: 108, y: 790, size: 8, page: refPageIndex},
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: finalPageIndex},
+      {text: `${first} ${last}`, x: 108, y: 260, size: 10, page: finalPageIndex},
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: finalPageIndex},
+      {text: `Page ${printedFinal} covers Schedule 1.`, x: 108, y: 760, size: 8, page: finalPageIndex},
+      {text: `Page ${printedFinal} covers Schedule 2.`, x: 108, y: 790, size: 8, page: finalPageIndex},
+    ]);
+    for (const [rev, [left, right]] of [
+      [false, [oldBlankRelocated, newBlankRelocated]],
+      [true, [newBlankRelocated, oldBlankRelocated]],
+    ] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.differences.every(d => d.kind !== 'Moved')).toBe(true);
+      expect(res.alignment.some(entry => entry.passage)).toBe(true);
+      expect(res.unresolved).toHaveLength(1);
+      const expectedRel = rev ? ['after', 'before'] : ['before', 'after'];
+      expect(res.unresolved[0]?.message).toContain(
+        `Baseline places “${first} ${last}” ${expectedRel[0]} “Page ${printedRef} covers Schedule 1.”, “Page ${printedRef} covers Schedule 2.”`,
+      );
+      expect(res.unresolved[0]?.message).toContain(
+        `Revised places “${first} ${last}” ${expectedRel[1]} “Page ${printedRef} covers Schedule 1.”, “Page ${printedRef} covers Schedule 2.”`,
+      );
+    }
+  }
+
   const repeatSentence = 'Original logs remain on site.';
   for (const withTrailingLineOnPage2 of [true, false] as const) {
     const makeRepeatedEdgeProse = (revised: boolean) => textDoc([

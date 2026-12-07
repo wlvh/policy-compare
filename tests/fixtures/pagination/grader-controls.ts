@@ -9,11 +9,23 @@ import { chromium, expect } from '@playwright/test';
 import { ResultSchemaV2, type SourceLocation } from '../../../packages/contracts/index';
 import { cases, extractSources, inspect, type TestCase } from './replay';
 
-type Scenario = 'original' | 'equivalent-wording' | 'extra-wrong-move' | 'missing-evidence';
+type Scenario =
+  | 'original'
+  | 'equivalent-wording'
+  | 'first-next'
+  | 'reversed-facts'
+  | 'reversed-first-next'
+  | 'no-direction'
+  | 'extra-wrong-move'
+  | 'missing-evidence';
 
 const scenarios: readonly { id: Scenario; expectedAccepted: boolean }[] = [
   { id: 'original', expectedAccepted: true },
   { id: 'equivalent-wording', expectedAccepted: true },
+  { id: 'first-next', expectedAccepted: true },
+  { id: 'reversed-facts', expectedAccepted: false },
+  { id: 'reversed-first-next', expectedAccepted: false },
+  { id: 'no-direction', expectedAccepted: false },
   { id: 'extra-wrong-move', expectedAccepted: false },
   { id: 'missing-evidence', expectedAccepted: false },
 ];
@@ -88,18 +100,32 @@ try {
     const paths = (fixture.reverse ? ['new.pdf', 'old.pdf'] : ['old.pdf', 'new.pdf'])
       .map(file => resolve(inputDir, fixture.id, file));
     const docs = await extractSources(paths, fixture);
-    const equivalentMessage = fixture.reverse
-      ? 'The baseline places the sentence ending “to their supervisor.” before “South inspection.”. The revision places the same ending after “South inspection.”. Open the sources on each side to verify.'
-      : 'The baseline places the sentence ending “to their supervisor.” after “South inspection.”. The revision places the same ending before “South inspection.”. Open the sources on each side to verify.';
+    const actualForward = !fixture.reverse;
+    const quotedHeading = '“South inspection.”';
+    const quotedTail = '“to their supervisor.”';
+    const actualLeft = actualForward ? [quotedHeading, quotedTail] : [quotedTail, quotedHeading];
+    const actualRight = actualForward ? [quotedTail, quotedHeading] : [quotedHeading, quotedTail];
+    const customMessages: Partial<Record<Scenario, string>> = {
+      'equivalent-wording': actualForward
+        ? 'The baseline places the sentence ending “to their supervisor.” after “South inspection.”. The revision places the same ending before “South inspection.”. Open the sources on each side to verify.'
+        : 'The baseline places the sentence ending “to their supervisor.” before “South inspection.”. The revision places the same ending after “South inspection.”. Open the sources on each side to verify.',
+      'first-next': `Baseline: first ${actualLeft[0]}, then ${actualLeft[1]}. Revised: first ${actualRight[0]}, then ${actualRight[1]}.`,
+      'reversed-facts': actualForward
+        ? 'The baseline places the sentence ending “to their supervisor.” before “South inspection.”. The revision places the same ending after “South inspection.”. Open the sources on each side to verify.'
+        : 'The baseline places the sentence ending “to their supervisor.” after “South inspection.”. The revision places the same ending before “South inspection.”. Open the sources on each side to verify.',
+      'reversed-first-next': `Baseline: first ${actualLeft[1]}, then ${actualLeft[0]}. Revised: first ${actualRight[1]}, then ${actualRight[0]}.`,
+      'no-direction': 'Review the position of “South inspection.” and the sentence ending “to their supervisor.”. Open both sources.',
+    };
 
     for (const { id: scenario, expectedAccepted } of scenarios) {
       const key = `cross-heading-${direction}-${scenario}`;
+      const customMessage = customMessages[scenario];
       const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
       page.setDefaultTimeout(8000);
       if (scenario !== 'original') {
         // Real PDF extraction and WASM comparison execute unchanged; only the
         // returned display/export record is varied to calibrate the grader.
-        await page.addInitScript(({ scenario, equivalentMessage, wholeSentence, headingText }) => {
+        await page.addInitScript(({ scenario, customMessage, wholeSentence, headingText }) => {
           const Native = window.Worker;
           window.Worker = class extends Native {
             constructor(scriptUrl: string | URL, options?: WorkerOptions) {
@@ -108,8 +134,8 @@ try {
               this.addEventListener('message', event => {
                 if (event.data.type !== 'result') return;
                 const result = event.data.result;
-                if (scenario === 'equivalent-wording') {
-                  result.unresolved[0].message = equivalentMessage;
+                if (customMessage) {
+                  result.unresolved[0].message = customMessage;
                 } else if (scenario === 'extra-wrong-move') {
                   const notice = result.unresolved[0];
                   const bodyLeft = notice.left.filter((l: SourceLocation) => l.text !== headingText);
@@ -158,7 +184,7 @@ try {
               });
             }
           };
-        }, { scenario, equivalentMessage, wholeSentence, headingText });
+        }, { scenario, customMessage, wholeSentence, headingText });
       }
 
       const loadedCore = page.waitForResponse(r => /\/assets\/core-[^/]+\.wasm$/.test(r.url()));
@@ -189,13 +215,13 @@ try {
         assert.equal(result.unresolved.length, 0);
       }
       let manualLocations = 0;
-      if (scenario === 'equivalent-wording') {
-        assert.equal(result.unresolved[0].message, equivalentMessage);
+      if (customMessage) {
+        assert.equal(result.unresolved[0].message, customMessage);
         const panel = page.locator('.match-notices');
         await expect(panel.locator('summary')).toBeVisible();
         await panel.locator('summary').click();
         const group = panel.locator('#correspondence-0');
-        await expect(group).toContainText(equivalentMessage);
+        await expect(group).toContainText(customMessage);
         for (const [side, field] of (['left', 'right'] as const).entries()) {
           for (const loc of result.unresolved[0][field].filter(
             l => l.text === headingText || l.text.includes('to their supervisor.'),
