@@ -1,0 +1,330 @@
+"""Public, deterministic field-layout PDFs. All text is fictional."""
+from pathlib import Path
+import sys
+
+from reportlab.lib.utils import simpleSplit
+from reportlab.pdfgen.canvas import Canvas
+
+
+def pair(root, name, draw):
+    folder = root / name
+    folder.mkdir(parents=True)
+    for revised, filename in [(False, "old.pdf"), (True, "new.pdf")]:
+        pdf = Canvas(str(folder / filename), pagesize=(600, 842), invariant=1)
+        draw(pdf, revised)
+        pdf.save()
+
+
+def write(pdf, x, y, text, font="Helvetica", size=9):
+    pdf.setFont(font, size)
+    pdf.drawString(x, 842 - y, text)
+
+
+def inventory(pdf, revised, heading_x):
+    # Identical to the public generator in #36, including line wrapping.
+    first = ("Every workshop keeps a daily inventory of its instruments. "
+             "At closing time the clerk counts the boxes, compares the seals against the register, "
+             "writes down the storage location, and checks the condition of the")
+    tail = "remaining instruments before signing the inventory sheet."
+
+    def wrap(x, y, text, font="Helvetica"):
+        pdf.setFont(font, 9)
+        for line in simpleSplit(text, font, 9, 282):
+            pdf.drawString(x, 842 - y, line)
+            y += 10
+        return y
+
+    wrap(213, 635, "Access is recorded in the shift register.")
+    if not revised:
+        y = wrap(213, 703, "Inventory record", "Helvetica-Bold")
+        wrap(213, y, first)
+    wrap(293, 801, "Page 1")
+    pdf.showPage()
+    if revised:
+        y = wrap(213, 61, "Inventory record", "Helvetica-Bold")
+        end = wrap(213, y, first + " " + tail)
+    else:
+        end = wrap(213, 61, tail)
+    wrap(heading_x, end + 24, "STORAGE TABLE:", "Helvetica-Bold")
+    for x, label, value in [(81, "Item", "Box A"), (315, "Count", "19")]:
+        wrap(x, end + 50, label)
+        wrap(x, end + 65, value)
+    wrap(293, 801, "Page 2")
+
+
+def inventory_pairs(root):
+    for layout, x in [("side", 68), ("body", 213)]:
+        pair(root, "field-inventory-" + layout, lambda pdf, new: inventory(pdf, new, x))
+
+
+def inventory_table_order(pdf, revised, placement, changed=False):
+    first = ("Every workshop keeps a daily inventory of its instruments. "
+             "At closing time the clerk counts the boxes, compares the seals against the register, "
+             "writes down the storage location, and checks the condition of the")
+    tail = "remaining instruments before signing the inventory sheet."
+    after = "Stock cards remain on file."
+
+    def wrap(x, y, string, font="Helvetica"):
+        pdf.setFont(font, 9)
+        for row in simpleSplit(string, font, 9, 282):
+            pdf.drawString(x, 842 - y, row)
+            y += 10
+        return y
+
+    def table(y):
+        wrap(68, y, "STORAGE TABLE:", "Helvetica-Bold")
+        for x, label, value in [(81, "Item", "Box A"), (315, "Count", "27" if revised and changed else "19")]:
+            wrap(x, y + 26, label)
+            wrap(x, y + 41, value)
+
+    wrap(213, 635, "Access is recorded in the shift register.")
+    if not revised:
+        y = wrap(213, 703, "Inventory record", "Helvetica-Bold")
+        wrap(213, y, first)
+    elif placement in ("before-opening", "after-opening"):
+        table(305 if placement == "before-opening" else 690)
+    wrap(293, 801, "Page 1")
+    pdf.showPage()
+    wording = tail.replace("signing", "filing") if revised and changed else tail
+    if revised:
+        y = wrap(213, 61, "Inventory record", "Helvetica-Bold")
+        end = wrap(213, y, first + " " + wording)
+    else:
+        end = wrap(213, 61, tail)
+    if not revised or placement == "after-paragraph":
+        table(end + 24)
+    wrap(213, 290, after)
+    wrap(293, 801, "Page 3" if revised and changed else "Page 2")
+
+
+def inventory_positive(pdf, heading_x, revised, variant):
+    first = ("Every workshop keeps a daily inventory of its instruments. "
+             "At closing time the clerk counts the boxes, compares the seals against the register, "
+             "writes down the storage location, and checks the condition of the")
+    tail = "remaining instruments before signing the inventory sheet."
+
+    def wrap(x, y, text, font="Helvetica"):
+        pdf.setFont(font, 9)
+        for line in simpleSplit(text, font, 9, 282):
+            pdf.drawString(x, 842 - y, line)
+            y += 10
+        return y
+
+    wrap(213, 635, "Access is recorded in the shift register.")
+    if not revised:
+        y = wrap(213, 703, "Inventory record", "Helvetica-Bold")
+        wrap(213, y, first)
+    wrap(293, 801, "Page 1")
+    pdf.showPage()
+    if not revised:
+        end = wrap(213, 61, tail)
+    else:
+        y = wrap(213, 61, "Inventory record", "Helvetica-Bold")
+        wording = tail.replace("signing", "sealing") if variant == "word" else tail
+        end = wrap(213, y, first + " " + wording)
+        if variant == "copy":
+            y = wrap(213, end + 24, "Inventory record", "Helvetica-Bold")
+            end = wrap(213, y, first + " " + tail)
+    wrap(heading_x, end + 24, "STORAGE TABLE:", "Helvetica-Bold")
+    for col, label, value in [(81, "Item", "Box A"), (315, "Count", "19")]:
+        wrap(col, end + 50, label)
+        wrap(col, end + 65, value)
+    wrap(293, 801, "Page 2")
+
+
+def control_pairs(root):
+    for name, placement, change in [
+        ("field-table-stationary", "after-paragraph", False),
+        ("field-table-above-opening", "before-opening", False),
+        ("field-table-after-opening", "after-opening", False),
+        ("field-table-true-edits", "after-paragraph", True),
+    ]:
+        pair(root, name, lambda pdf, new, p=placement, c=change: inventory_table_order(pdf, new, p, c))
+    for where, x in [("side", 68), ("body", 213)]:
+        for variant in ("word", "copy"):
+            pair(root, f"field-inventory-{where}-{variant}", lambda pdf, new, hx=x, v=variant: inventory_positive(pdf, hx, new, v))
+    for margin, fx in [("center", 293), ("aligned", 213)]:
+        for state, moved in [("still", False), ("moved", True)]:
+            pair(
+                root,
+                f"field-ending-{margin}-{state}",
+                lambda pdf, new, x=fx, m=moved: inventory_ending_order(pdf, new, x, m),
+            )
+    pair(
+        root,
+        "field-ending-side-aligned-moved",
+        lambda pdf, new: inventory_ending_order(pdf, new, 213, True, heading_x=68),
+    )
+    for state, moved in [("still", False), ("moved", True)]:
+        pair(
+            root,
+            f"field-ending-note-{state}",
+            lambda pdf, new, m=moved: inventory_ending_order(pdf, new, 293, m, added_note=True),
+        )
+
+
+def inventory_ending_order(pdf, revised, folio_x, move, heading_x=213, added_note=False):
+    first = ("Every workshop keeps a daily inventory of its instruments. "
+             "At closing time the clerk counts the boxes, compares the seals against the register, "
+             "writes down the storage location, and checks the condition of the")
+    tail = "remaining instruments before signing the inventory sheet."
+    stock = "Stock cards remain on file."
+
+    def line(x, y, text, font="Helvetica"):
+        pdf.setFont(font, 9)
+        for printed in simpleSplit(text, font, 9, 282):
+            pdf.drawString(x, 842 - y, printed)
+            y += 10
+        return y
+
+    line(213, 635, "Access is recorded in the shift register.")
+    if revised and added_note:
+        line(213, 690, "The north bay opens on Friday.")
+    if not revised:
+        y = line(213, 703, "Inventory record", "Helvetica-Bold")
+        line(213, y, first)
+    line(folio_x, 801, "Page 1")
+    pdf.showPage()
+    if revised and move:
+        line(213, 30, stock)
+    if revised:
+        y = line(213, 61, "Inventory record", "Helvetica-Bold")
+        end = line(213, y, first + " " + tail)
+    else:
+        end = line(213, 61, tail)
+    line(heading_x, end + 24, "STORAGE TABLE:", "Helvetica-Bold")
+    for x, label, value in [(81, "Item", "Box A"), (315, "Count", "19")]:
+        line(x, end + 50, label)
+        line(x, end + 65, value)
+    if not (revised and move):
+        line(213, 290, stock)
+    line(folio_x, 801, "Page 2")
+
+
+def transfer(pdf, revised, title_x):
+    # A second reduction produces the opposite mistake: the long first piece
+    # is left unmatched. This is a diagnostic for the same group 1 requirement.
+    head = [
+        "Each workshop transfers its tools at the end of every shift",
+        "and records the number of shelves and the condition of each",
+        "case before the receiving clerk signs for the delivery. The",
+        "clerk checks that the labels match the entries in the register",
+        "and that each seal is present on the correct container. Any",
+        "unexplained shortage is reported to the shift lead before",
+        "the clerk releases the container to the next team. The lead",
+        "compares the written count with the physical count and",
+        "records the result beside the corresponding lot entry. Both",
+        "clerks keep a signed copy and describe any outstanding",
+    ]
+    tail = ["items on the transfer sheet before filing the signed copy", "in the records room."]
+    def rows(y, lines):
+        for i, line in enumerate(lines):
+            write(pdf, 184, y + 13 * i, line, size=10)
+
+    def footer(page):
+        write(pdf, 60, 795, f"Stores sheet {page}", size=8)
+        write(pdf, 60, 805, f"Register {page}", size=8)
+        write(pdf, 290, 800, f"Page {page}", size=8)
+
+    rows(390, ["Incoming consignments are recorded by the shift clerk."])
+    if not revised:
+        rows(510, ["Tool transfer procedure", *head])
+    footer(1)
+    pdf.showPage()
+    if revised:
+        rows(88, ["Tool transfer procedure", *head, *tail])
+    else:
+        rows(90, tail)
+    y = 297 if revised else 153
+    write(pdf, title_x, y, "STORAGE TABLE:", "Helvetica-Bold", 10)
+    for x, label, value in [(130, "Bin", "A4"), (246, "Zone", "West"), (355, "Batch", "451"), (472, "Items", "12")]:
+        write(pdf, x, y + 32, label, size=10)
+        for i in range(3):
+            write(pdf, x, y + 56 + 14 * i, value, size=10)
+    footer(2)
+
+
+def amount(pdf, revised, indent, change):
+    write(pdf, 108, 160, "Replacement allowances.")
+    write(pdf, 108, 210, "(a) The allowance per crate is" + ("" if revised else " USD"))
+    value = "45,000" if revised and change else "40,000"
+    write(pdf, indent, 222, ("USD " if revised else "") + value + " per shipment.")
+    write(pdf, 108, 280, "(b) Storage charges are recorded separately.")
+
+
+def rate(pdf, revised, gap, change):
+    def field(y):
+        write(pdf, 65, y, "RATE:", "Helvetica-Bold")
+        write(pdf, 245, y, "As filed in the register.")
+
+    write(pdf, 245, 300, "The register is available for inspection.")
+    if not revised:
+        field(640)
+    pdf.showPage()
+    if revised:
+        field(90)
+    y = 90 + gap if revised else 74
+    write(pdf, 65, y, "NEXT REVIEW:", "Helvetica-Bold")
+    write(pdf, 245, y, "Review year " + ("2024" if revised and change else "2023"))
+    write(pdf, 245, 310, "The clerk retains the register.")
+
+
+def marker_pairs(root):
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, NameObject
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    font = Path(__file__).resolve().parents[3] / "validation/assets/DejaVuSans.ttf"
+    pdfmetrics.registerFont(TTFont("LayoutMarker", str(font)))
+
+    def draw(pdf, revised):
+        write(pdf, 108, 205, "Closing instructions.")
+        write(pdf, 108, 235, "•", "LayoutMarker")
+        word = "Check" if revised and change else "Count"
+        write(pdf, 132, 235, word + " the crates before closing.")
+
+    for mapping in ["plain", "encoded"]:
+        for change in [False, True]:
+            name = "field-marker-" + mapping + ("-word" if change else "")
+            pair(root, name, draw)
+            if mapping == "encoded":
+                # Change only the Unicode mapping. The font, glyph, page stream
+                # and graphics stay identical to the corresponding plain PDF.
+                path = root / name / "new.pdf"
+                writer = PdfWriter(clone_from=str(path))
+                fonts = writer.pages[0]["/Resources"]["/Font"].values()
+                embedded, = [ref.get_object() for ref in fonts if "/ToUnicode" in ref.get_object()]
+                original = embedded["/ToUnicode"].get_data()
+                assert original.count(b"<2022>") == 1
+                stream = DecodedStreamObject()
+                stream.set_data(original.replace(b"<2022>", b"<F0B7>"))
+                embedded[NameObject("/ToUnicode")] = writer._add_object(stream)
+                with path.open("wb") as output:
+                    writer.write(output)
+
+
+def diagnostics(root):
+    for layout, x in [("side", 55), ("body", 184)]:
+        pair(root, "field-transfer-" + layout, lambda pdf, new: transfer(pdf, new, x))
+    for change in [False, True]:
+        for layout, indent in [("aligned", 108), ("hanging", 138)]:
+            name = "field-usd-" + layout + ("-amount" if change else "")
+            pair(root, name, lambda pdf, new: amount(pdf, new, indent, change))
+        for layout, gap in [("near", 44), ("far", 106)]:
+            name = "field-rate-" + layout + ("-year" if change else "")
+            pair(root, name, lambda pdf, new: rate(pdf, new, gap, change))
+    marker_pairs(root)
+
+
+if __name__ == "__main__":
+    output = Path(sys.argv[1])
+    group = sys.argv[2] if len(sys.argv) > 2 else "all"
+    if group not in ("formal", "controls", "diagnostics", "all"):
+        sys.exit("Expected formal, controls, diagnostics or all")
+    if group in ("formal", "all"):
+        inventory_pairs(output)
+    if group in ("controls", "all"):
+        control_pairs(output)
+    if group in ("diagnostics", "all"):
+        diagnostics(output)

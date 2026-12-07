@@ -1,0 +1,403 @@
+import assert from 'node:assert/strict';
+import { resolveLocation, snapshotDigest, type Character, type CompareResultV2, type DocInput, type SourceLocation } from '../../../packages/contracts/index';
+
+export const formalLayouts = ['field-inventory-side', 'field-inventory-body'];
+export const controlLayouts = [
+  'field-table-stationary', 'field-table-above-opening', 'field-table-after-opening', 'field-table-true-edits',
+  'field-inventory-side-word', 'field-inventory-body-word',
+  'field-inventory-side-copy', 'field-inventory-body-copy',
+  'field-ending-center-still', 'field-ending-center-moved',
+  'field-ending-aligned-still', 'field-ending-aligned-moved',
+  'field-ending-side-aligned-moved',
+  'field-ending-note-still', 'field-ending-note-moved',
+];
+export const diagnosticLayouts = [
+  'field-transfer-side', 'field-transfer-body',
+  ...['aligned', 'hanging'].flatMap(layout => ['', '-amount'].map(edit => 'field-usd-' + layout + edit)),
+  ...['near', 'far'].flatMap(layout => ['', '-year'].map(edit => 'field-rate-' + layout + edit)),
+  ...['plain', 'encoded'].flatMap(layout => ['', '-word'].map(edit => 'field-marker-' + layout + edit)),
+];
+export const fieldLayouts = new Set([...formalLayouts, ...controlLayouts, ...diagnosticLayouts]);
+export type Docs = [DocInput, DocInput];
+export type Source = { page: number; chars: Character[]; text: string };
+type Edit = { source: Source; changed: Character[] };
+
+export type FieldTruth = {
+  body?: Source[];
+  table?: Source[];
+  tableMoved?: boolean;
+  movedRows?: Source[];
+  oneSidedRow?: Source;
+  duplicateHeads?: Source[];
+  query: Source[]; // Real user lookups with independently authored page and position.
+  edit?: Edit;
+  edits?: Edit[];
+  marker?: Source;
+};
+
+export function editsOf(truth: FieldTruth): Edit[] {
+  return [...(truth.edit ? [truth.edit] : []), ...(truth.edits ?? [])];
+}
+export type Checks = { name: string; status: 'PASS' | 'FAIL' | 'NOT_EVALUATED'; detail?: string }[];
+
+const inventory = 'Inventory record Every workshop keeps a daily inventory of its instruments. At closing time the clerk counts the boxes, compares the seals against the register, writes down the storage location, and checks the condition of the remaining instruments before signing the inventory sheet.';
+const transfer = 'Tool transfer procedure Each workshop transfers its tools at the end of every shift and records the number of shelves and the condition of each case before the receiving clerk signs for the delivery. The clerk checks that the labels match the entries in the register and that each seal is present on the correct container. Any unexplained shortage is reported to the shift lead before the clerk releases the container to the next team. The lead compares the written count with the physical count and records the result beside the corresponding lot entry. Both clerks keep a signed copy and describe any outstanding items on the transfer sheet before filing the signed copy in the records room.';
+
+// Select from the PDF's extracted glyphs at the position specified by its author.
+// A changed fixture must fail here before any product conclusion is scored.
+function sourceAt(doc: DocInput, page: number, x: number, y: number, phrase?: string): Source {
+  const p = doc.pages[page - 1];
+  const lines = p.lines.filter(l => Math.abs(l.baseline[0] - x) < 0.05 && Math.abs(l.baseline[1] - y) < 0.05);
+  assert.equal(lines.length, 1, `Fixture needs one source row at p${page} (${x},${y})`);
+  const charsById = new Map(p.chars.map(c => [c.id, c]));
+  const row = lines[0].charIds.map(id => charsById.get(id)!);
+  const text = row.map(c => c.text).join('');
+  if (!phrase) return { page, chars: row, text };
+  const start = text.indexOf(phrase);
+  assert.ok(start >= 0 && start === text.lastIndexOf(phrase), `Fixture needs unique “${phrase}” at p${page} (${x},${y}): ${text}`);
+  const chars = row.slice(start, start + phrase.length); // All authored rows use BMP scalars.
+  assert.equal(chars.map(c => c.text).join(''), phrase);
+  return { page, chars, text: phrase };
+}
+
+function expectedEdit(source: Source, start: number, end: number): Edit {
+  return {source, changed: source.chars.slice(start, end)};
+}
+
+export function fieldTruth(id: string, doc: DocInput, revised: boolean): FieldTruth {
+  assert.ok(fieldLayouts.has(id), 'Unknown field fixture: ' + id);
+  const at = (p: number, x: number, y: number, text?: string) => sourceAt(doc, p, x, y, text);
+  if (formalLayouts.includes(id)) {
+    const page = revised ? 2 : 1, y = revised ? 61 : 703;
+    const body = [0, 10, 20, 30, 40].map(dy => at(page, 213, y + dy));
+    if (!revised) body.push(at(2, 213, 61));
+    assert.equal(body.map(s => s.text).join(' '), inventory, 'Authored inventory paragraph');
+    const headerY = revised ? 135 : 95;
+    const table = [
+      at(2, id.endsWith('-side') ? 68 : 213, headerY, 'STORAGE TABLE:'),
+      at(2, 81, headerY + 26, 'Item'), at(2, 315, headerY + 26, 'Count'),
+      at(2, 81, headerY + 41, 'Box A'), at(2, 315, headerY + 41, '19'),
+    ];
+    return { body, table, query: [
+      at(page, 213, y, 'Inventory record'), at(2, 213, revised ? 101 : 61, 'remaining instruments'), ...table,
+      at(1, 293, 801, 'Page 1'), at(2, 293, 801, 'Page 2'),
+    ] };
+  }
+  if (id.startsWith('field-table-')) {
+    const edited = id === 'field-table-true-edits';
+    const tableMoved = id === 'field-table-above-opening' || id === 'field-table-after-opening';
+    const page = revised ? 2 : 1, y = revised ? 61 : 703;
+    const body = [0, 10, 20, 30, 40].map(dy => at(page, 213, y + dy));
+    if (!revised) body.push(at(2, 213, 61));
+    assert.equal(body.map(s => s.text).join(' '), revised && edited ? inventory.replace('signing', 'filing') : inventory,
+      'Authored inventory paragraph');
+    const tablePage = !revised ? 2 : id === 'field-table-above-opening' ? 1 : id === 'field-table-after-opening' ? 1 : 2;
+    const headerY = !revised ? 95 : id === 'field-table-above-opening' ? 305 : id === 'field-table-after-opening' ? 690 : 135;
+    const countVal = revised && edited ? '27' : '19';
+    const folio = revised && edited ? 'Page 3' : 'Page 2';
+    const table = [
+      at(tablePage, 68, headerY, 'STORAGE TABLE:'),
+      at(tablePage, 81, headerY + 26, 'Item'), at(tablePage, 315, headerY + 26, 'Count'),
+      at(tablePage, 81, headerY + 41, 'Box A'), at(tablePage, 315, headerY + 41, countVal),
+    ];
+    const edits = edited ? [
+      expectedEdit(at(2, 213, revised ? 101 : 61, revised ? 'filing' : 'signing'), 0, revised ? 3 : 4),
+      expectedEdit(table[4], 0, 2),
+      expectedEdit(at(2, 293, 801, folio), 5, 6),
+    ] : undefined;
+    return {
+      body: edited ? undefined : body,
+      table,
+      tableMoved,
+      edits,
+      query: [
+        at(1, 213, 635, 'Access is recorded in the shift register.'),
+        at(page, 213, y, 'Inventory record'),
+        at(2, 213, revised ? 101 : 61, 'remaining instruments'),
+        ...table,
+        at(2, 213, 290, 'Stock cards remain on file.'),
+        at(1, 293, 801, 'Page 1'),
+        at(2, 293, 801, folio),
+      ],
+    };
+  }
+  if (id.startsWith('field-ending-')) {
+    const moved = id.endsWith('-moved');
+    const aligned = id.includes('-aligned-');
+    const addedNote = id.includes('-note-');
+    const headingX = id.includes('-side-') ? 68 : 213;
+    const folioX = aligned ? 213 : 293;
+    const page = revised ? 2 : 1, y = revised ? 61 : 703;
+    const body = [0, 10, 20, 30, 40].map(dy => at(page, 213, y + dy));
+    if (!revised) body.push(at(2, 213, 61));
+    assert.equal(body.map(s => s.text).join(' '), inventory, 'Authored inventory paragraph');
+    const headerY = revised ? 135 : 95;
+    const table = [
+      at(2, headingX, headerY, 'STORAGE TABLE:'),
+      at(2, 81, headerY + 26, 'Item'), at(2, 315, headerY + 26, 'Count'),
+      at(2, 81, headerY + 41, 'Box A'), at(2, 315, headerY + 41, '19'),
+    ];
+    const stock = at(2, 213, revised && moved ? 30 : 290, 'Stock cards remain on file.');
+    const note = revised && addedNote ? at(1, 213, 690, 'The north bay opens on Friday.') : undefined;
+    return {
+      body,
+      table,
+      movedRows: moved ? [stock] : undefined,
+      oneSidedRow: note,
+      edit: note ? expectedEdit(note, 0, note.chars.length) : undefined,
+      query: [
+        at(1, 213, 635, 'Access is recorded in the shift register.'),
+        ...(note ? [note] : []),
+        at(page, 213, y, 'Inventory record'),
+        at(2, 213, revised ? 101 : 61, 'remaining instruments'),
+        ...table,
+        stock,
+        at(1, folioX, 801, 'Page 1'),
+        at(2, folioX, 801, 'Page 2'),
+      ],
+    };
+  }
+  if (id.endsWith('-word') && id.startsWith('field-inventory-')) {
+    const page = revised ? 2 : 1, y = revised ? 61 : 703;
+    const headerX = id.includes('-side-') ? 68 : 213, headerY = revised ? 135 : 95;
+    const table = [
+      at(2, headerX, headerY, 'STORAGE TABLE:'),
+      at(2, 81, headerY + 26, 'Item'), at(2, 315, headerY + 26, 'Count'),
+      at(2, 81, headerY + 41, 'Box A'), at(2, 315, headerY + 41, '19'),
+    ];
+    return {
+      table,
+      edit: expectedEdit(at(2, 213, revised ? 101 : 61, revised ? 'sealing' : 'signing'), 1, 4),
+      query: [
+        at(page, 213, y, 'Inventory record'),
+        at(2, 213, revised ? 101 : 61, 'remaining instruments'),
+        ...table,
+        at(1, 293, 801, 'Page 1'),
+        at(2, 293, 801, 'Page 2'),
+      ],
+    };
+  }
+  if (id.endsWith('-copy') && id.startsWith('field-inventory-')) {
+    const headerX = id.includes('-side-') ? 68 : 213, headerY = revised ? 209 : 95;
+    const duplicateHeads = revised
+      ? [at(2, 213, 61, 'Inventory record'), at(2, 213, 135, 'Inventory record')]
+      : [at(1, 213, 703, 'Inventory record')];
+    const table = [
+      at(2, headerX, headerY, 'STORAGE TABLE:'),
+      at(2, 81, headerY + 26, 'Item'), at(2, 315, headerY + 26, 'Count'),
+      at(2, 81, headerY + 41, 'Box A'), at(2, 315, headerY + 41, '19'),
+    ];
+    return {
+      table,
+      duplicateHeads,
+      query: [
+        at(1, 213, 635, 'Access is recorded in the shift register.'),
+        ...table,
+        at(1, 293, 801, 'Page 1'),
+        at(2, 293, 801, 'Page 2'),
+      ],
+    };
+  }
+  if (id.startsWith('field-transfer-')) {
+    const page = revised ? 2 : 1, y = revised ? 88 : 510;
+    const body = Array.from({length: revised ? 13 : 11}, (_, i) => at(page, 184, y + i*13));
+    if (!revised) body.push(at(2, 184, 90), at(2, 184, 103));
+    assert.equal(body.map(s => s.text).join(' '), transfer, 'Authored transfer procedure');
+    const hy = revised ? 297 : 153;
+    return {body, query: [at(page, 184, y, 'Tool transfer procedure'), at(2, 184, revised ? 244 : 103, 'in the records room.'),
+      at(2, id.endsWith('-side') ? 55 : 184, hy, 'STORAGE TABLE:'), at(2, 355, hy+32, 'Batch'),
+      at(1, 290, 800, 'Page 1'), at(2, 290, 800, 'Page 2')]};
+  }
+  if (id.startsWith('field-usd-')) {
+    const x = id.includes('-hanging') ? 138 : 108, edit = id.endsWith('-amount');
+    const amount = at(1, x, 222, revised && edit ? '45,000' : '40,000');
+    const usd = revised ? at(1, x, 222, 'USD') : at(1, 108, 210, 'USD');
+    return { query: [usd, amount], edit: edit ? expectedEdit(amount, 1, 2) : undefined };
+  }
+  if (id.startsWith('field-rate-')) {
+    const page = revised ? 2 : 1, y = revised ? 90 : 640, edit = id.endsWith('-year');
+    const year = at(2, 245, revised ? 90 + (id.includes('-near') ? 44 : 106) : 74,
+      revised && edit ? '2024' : '2023');
+    return { query: [at(page, 65, y, 'RATE:'), at(page, 245, y, 'As filed in the register.'), year],
+      edit: edit ? expectedEdit(year, 3, 4) : undefined };
+  }
+  const edit = id.endsWith('-word'), encoded = id.includes('-encoded');
+  const marker = at(1, 108, 235, revised && encoded ? '\uf0b7' : '•');
+  const word = at(1, 132, 235, revised && edit ? 'Check' : 'Count');
+  return { query: [marker, word], marker: encoded ? marker : undefined,
+    edit: edit ? expectedEdit(word, 1, word.chars.length) : undefined };
+}
+
+export function check(checks: Checks, name: string, verify: () => void) {
+  try { verify(); checks.push({name, status: 'PASS'}); }
+  catch (error) { checks.push({name, status: 'FAIL', detail: String(error)}); }
+}
+
+// Accept either a complete pair or ordered, explicitly paired pieces covering it.
+// Two independently collected bags of glyphs could claim opposite halves correspond.
+function fullCorrespondence(result: CompareResultV2, truth: FieldTruth[]) {
+  const expected = truth.map(t => t.body!.flatMap(row => row.chars.map(c => c.id)));
+  const links = [
+    ...result.alignment.flatMap(a => a.passage ? [a.passage] : []),
+    ...result.differences.filter(d => d.correspondence !== 'ambiguous' && d.correspondence !== 'unmatched'),
+  ];
+  const intervals: {start: number[]; end: number[]}[] = [];
+  for (const pair of links) {
+    const sides = [pair.left, pair.right];
+    const wording = sides.map(locs => locs.map(l => l.text).join('').replace(/\s/g, ''));
+    if (!wording[0] || wording[0] !== wording[1]) continue;
+    const ids = sides.map(locs => locs.flatMap(l => l.charIds));
+    const start = ids.map((list, side) => expected[side].indexOf(list[0]));
+    if (start.includes(-1)) continue;
+    if (ids.every((list, side) => list.every((id, j) => id === expected[side][start[side] + j]))) {
+      intervals.push({start, end: start.map((pos, side) => pos + ids[side].length)});
+    }
+  }
+  const reached = new Set(['0,0']);
+  for (const part of intervals.sort((a, b) => a.start[0] - b.start[0])) {
+    if (reached.has(part.start.join(','))) reached.add(part.end.join(','));
+  }
+  assert.ok(reached.has(expected.map(ids => ids.length).join(',')),
+    'The complete paragraph must have corresponding glyphs on both sides in reading order');
+}
+
+export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTruth[]): Checks {
+  const checks: Checks = [];
+  const pairs = result.differences;
+  const locations = [
+    ...pairs.flatMap(d => [...d.left, ...d.right, ...d.textOps.flatMap(o => [...o.left, ...o.right])]),
+    ...result.unresolved.flatMap(u => [...u.left, ...u.right]),
+    ...result.alignment.flatMap(a => a.passage ? [...a.passage.left, ...a.passage.right] : []),
+  ];
+  check(checks, 'sources resolve in their own PDF', () => {
+    assert.deepEqual(result.documentHashes, docs.map(doc => doc.contentHash));
+    assert.deepEqual(result.extractionSnapshotHashes, docs.map(doc => snapshotDigest(doc)));
+    assert.ok(['partial', 'complete_for_scope'].includes(result.status));
+    for (const loc of locations) assert.ok(resolveLocation(loc, docs), 'Wrong source for ' + loc.text);
+  });
+  const expectsTableMove = truth.some(t => t.tableMoved);
+  const movedTargets = truth.map(t => t.movedRows ?? (t.tableMoved ? t.table ?? [] : []));
+  const expectsMove = movedTargets.some(rows => rows.length > 0);
+  const expectsAmbiguous = truth.some(t => (t.duplicateHeads?.length ?? 0) > 1);
+  const movedCharIds = movedTargets.map(rows => new Set(rows.flatMap(row => row.chars.map(c => c.id))));
+  check(checks, 'no unsupported movement or unmatched content', () => {
+    for (const d of pairs) {
+      if (d.kind === 'Moved') {
+        assert.ok(expectsMove, 'No content changed its relative order');
+        assert.ok(
+          d.left.length && d.right.length
+          && d.left.every(l => l.charIds.every(id => movedCharIds[0].has(id)))
+          && d.right.every(l => l.charIds.every(id => movedCharIds[1].has(id))),
+          'Moved reported outside the relocated content: ' + (d.oldText || d.newText),
+        );
+      }
+      const oneSided = !d.left.length || !d.right.length || d.correspondence === 'unmatched' || d.correspondence === 'ambiguous';
+      if (oneSided) {
+        // A separately displayed raw marker or authored one-sided note must match its exact source.
+        const sources = [...d.left, ...d.right];
+        assert.ok(
+          sources.length && sources.every(loc => isMarkerSource(loc) || isOneSidedSource(loc)),
+          'Unexpected one-sided record: ' + (d.oldText || d.newText),
+        );
+      }
+      if (d.hasTextChange && !truth.some(t => editsOf(t).length || t.marker)) {
+        assert.equal(d.oldText.replace(/\s/g, ''), d.newText.replace(/\s/g, ''), 'Unexpected text change');
+      }
+    }
+    for (const notice of result.unresolved) {
+      if (expectsAmbiguous && notice.reason === 'ambiguous_match') continue;
+      const sources = [...notice.left, ...notice.right];
+      assert.ok(sources.length && sources.every(isMarkerSource), 'Unexpected unresolved content: ' + notice.message);
+    }
+  });
+  function isMarkerSource(loc: SourceLocation) {
+    const marker = truth[loc.side === 'left' ? 0 : 1].marker;
+    return marker && loc.charIds.every(id => marker.chars.some(c => c.id === id));
+  }
+  function isOneSidedSource(loc: SourceLocation) {
+    const row = truth[loc.side === 'left' ? 0 : 1].oneSidedRow;
+    return !!row && loc.pageIndex === row.page - 1 && loc.charIds.every(id => row.chars.some(c => c.id === id));
+  }
+  if (truth[0].body) {
+    check(checks, 'whole paragraph paired across the page break', () => fullCorrespondence(result, truth));
+  }
+  if (truth[0].table) {
+    check(checks, 'separate table rows in the exported correspondence', () => {
+      for (const [i, left] of truth[0].table!.entries()) {
+        const right = truth[1].table![i];
+        assert.ok(hasRowPair(left, right), 'Missing independent table row for ' + left.text);
+      }
+    });
+  }
+  if (expectsMove) {
+    const moveCheckName = expectsTableMove
+      ? 'moved table reported with both sources'
+      : 'moved closing sentence reported with both sources';
+    check(checks, moveCheckName, () => {
+      const [leftMoved, rightMoved] = [movedTargets[0][0], movedTargets[1][0]];
+      const touches = (locs: SourceLocation[], row: Source) =>
+        locs.some(l => l.pageIndex === row.page - 1 && l.charIds.includes(row.chars[0].id));
+      assert.ok(
+        pairs.some(d => d.kind === 'Moved' && touches(d.left, leftMoved) && touches(d.right, rightMoved)),
+        'Relocated content must be reported as Moved with both sources',
+      );
+    });
+  }
+  if (expectsAmbiguous) {
+    check(checks, 'competing paragraph candidates retained without guessing', () => {
+      assert.equal(result.status, 'partial');
+      const notice = result.unresolved.find(u => u.reason === 'ambiguous_match');
+      assert.ok(notice, 'Expected ambiguous_match unresolved notice');
+      for (const [i, side] of (['left', 'right'] as const).entries()) {
+        for (const head of truth[i].duplicateHeads!) {
+          assert.ok(
+            notice[side].some(l => l.pageIndex === head.page - 1 && l.charIds.includes(head.chars[0].id)),
+            `Missing candidate heading on ${side} at p${head.page}`,
+          );
+        }
+      }
+    });
+  }
+  if (!truth[0].body && !truth[0].table && !expectsAmbiguous) {
+    check(checks, 'export contains the corresponding field row or explicit paired sources', () => {
+      const rows = truth.map(t => t.query[0]);
+      // For the currency wrap the numbered field starts on the upper line in both PDFs.
+      assert.ok(hasRowPair(rows[0], rows[1], rows[0].text === 'USD' ? [210,210] : undefined), 'Missing field row');
+    });
+  }
+  function hasRowPair(left: Source, right: Source, y = [left.chars[0].origin[1], right.chars[0].origin[1]]) {
+    const touches = (locs: SourceLocation[], row: Source) =>
+      locs.some(l => l.pageIndex === row.page - 1 && l.charIds.includes(row.chars[0].id));
+    return result.alignment.some(a => a.leftPage === left.page-1 && a.rightPage === right.page-1 &&
+      a.leftY === y[0] && a.rightY === y[1]) || pairs.some(d => touches(d.left, left) && touches(d.right, right)) ||
+      result.alignment.some(a => a.passage && touches(a.passage.left, left) && touches(a.passage.right, right));
+  }
+  for (const [i, side] of (['left', 'right'] as const).entries()) {
+    const edits = editsOf(truth[i]);
+    const {marker} = truth[i];
+    const ops = pairs.flatMap(d => d.textOps.filter(o => o.kind === (i ? 'insert' : 'delete')));
+    const changes = ops.flatMap(o => o[side]).flatMap(l => l.charIds);
+    const allowed = new Set([...edits.flatMap(e => e.source.chars), ...(marker?.chars ?? [])].map(c => c.id));
+    check(checks, side + ' edits confined to authored changes', () => {
+      const nonspace = new Set(docs[i].pages.flatMap(p => p.chars.filter(c => c.text.trim()).map(c => c.id)));
+      for (const op of ops) if (op.text.trim()) {
+        assert.ok(op[side].length, 'Edit without its source: ' + op.text);
+        assert.equal(op[side].map(l => l.text).join('').replace(/\s/g, ''), op.text.replace(/\s/g, ''), 'Operation and cited source differ');
+      }
+      assert.ok(changes.every(id => !nonspace.has(id) || allowed.has(id)), 'Unchanged glyphs reported as an edit');
+    });
+    for (const edit of edits) {
+      const label = edits.length > 1
+        ? `${side} true edit found at its own coordinates (${edit.source.text})`
+        : `${side} true edit found at its own coordinates`;
+      check(checks, label, () => {
+        assert.ok(edit.changed.every(c => changes.includes(c.id)), 'Lost the actual edit in ' + edit.source.text);
+      });
+    }
+    if (marker) check(checks, side + ' raw list marker retained in the export', () => {
+      const evidence = [...pairs.flatMap(d => d[side]), ...ops.flatMap(o => o[side]), ...result.unresolved.flatMap(u => u[side])];
+      assert.ok(evidence.some(l => marker.chars.every(c => l.charIds.includes(c.id))), 'Lost raw marker and its source');
+    });
+  }
+  return checks;
+}

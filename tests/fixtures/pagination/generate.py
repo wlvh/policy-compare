@@ -1,12 +1,14 @@
 from pathlib import Path
 import sys
 from reportlab.pdfgen import canvas
+from field_layout import inventory_pairs
 
 out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=False)
 a = "The operator must log each inspection and report any observed defects"
 b = "within two working days"
 c = "to the designated supervisor."
+inventory_pairs(out)
 
 # name, near/far distance from page 1 bottom, marginal text, revised break, revised edit
 cases = [
@@ -777,3 +779,261 @@ for key, heading in (("schedule-A", "Coverage under Schedule A"),
         line(800, heading)
         pdf.showPage()
         pdf.save()
+
+
+short_note = "Keep a signed copy."
+long_note = "Keep all original inspection records with the signed policy and give a copy to the issuing office for review."
+
+
+def write_order_control_pair(name: str, old_pages: list[list[tuple[int, int, str]]],
+                             new_pages: list[list[tuple[int, int, str]]]) -> None:
+    folder = out / name
+    folder.mkdir()
+    for filename, pages in (("old.pdf", old_pages), ("new.pdf", new_pages)):
+        pdf = canvas.Canvas(str(folder / filename), pagesize=(612, 850), invariant=1)
+        for rows in pages:
+            pdf.setFont("Helvetica", 10)
+            for x, y, text in rows:
+                pdf.drawString(x, 850 - y, text)
+            pdf.showPage()
+        pdf.save()
+
+
+for name, note_text, crossed in (("paragraph-long", long_note, True),
+                                 ("paragraph-short", short_note, True),
+                                 ("paragraph-pure", long_note, False)):
+    old_pages = [[(96, 240, "North inspection."), (96, 790, first)],
+                 [(96, 65, last), (96, 400, "Retain inspection records.")]]
+    if crossed:
+        old_pages[1].append((96, 590, note_text))
+    else:
+        old_pages[0].insert(0, (96, 95, note_text))
+    new_pages = [[(96, 95, note_text), (96, 240, "North inspection.")],
+                 [(96, 65, first + " " + last), (96, 400, "Retain inspection records.")]]
+    write_order_control_pair(name, old_pages, new_pages)
+
+for name, x, crossed in (("heading-40", 68, True),
+                         ("heading-41", 67, True),
+                         ("heading-41-pure", 67, False)):
+    old_pages = [[(108, 180, "North inspection."), (108, 660, first)], [(108, 105, last)]]
+    old_pages[0 if crossed else 1].append((x, 730 if crossed else 240, "South inspection."))
+    old_pages[1].append((108, 390, "Retain inspection records."))
+    new_pages = [[(108, 180, "North inspection.")],
+                 [(108, 105, first + " " + last), (x, 240, "South inspection."),
+                  (108, 390, "Retain inspection records.")]]
+    write_order_control_pair(name, old_pages, new_pages)
+
+
+for name, capital_rows in (("footer-first-cap", (1,)), ("footer-all-cap", (1, 2, 3))):
+    folder = out / name
+    folder.mkdir()
+    for old in (True, False):
+        pdf = canvas.Canvas(str(folder / ("old.pdf" if old else "new.pdf")),
+                            pagesize=(612, 792), invariant=1)
+        pages = ([a], [b, c]) if old else ([], [a, b, c])
+        for page, lines in enumerate(pages, 1):
+            pdf.setFont("Helvetica", 11)
+            if page == 1:
+                pdf.drawString(108, 610, "Inspection procedure.")
+            else:
+                pdf.drawString(108, 540, "Record retention.")
+            start = 70 + 15 * (len(lines) - 1) if page == 1 else 730
+            for i, line in enumerate(lines):
+                pdf.drawString(108, start - 15 * i, line)
+            pdf.setFont("Helvetica", 9)
+            pdf.setFont("Helvetica", 8)
+            for i in range(3):
+                label = "Archive" if i + 1 in capital_rows else "archive"
+                pdf.drawString(45, 66 - 18 * i, f"Page {page} {label} marker {i + 1}")
+            pdf.showPage()
+        pdf.save()
+
+lead = [
+    ["Inspection schedule.", "The insurer reviews the policy annually.",
+     "Inspections take place at the named sites.", "The operator keeps a record.",
+     "The supervisor signs the record.", "North inspection."],
+    ["Retain inspection records.", "Reports are held on site.",
+     "Copies may be stored electronically.", "Reports must remain legible.",
+     "The records office reviews the copies.", "Keep the originals.", "Archive the signed register."],
+]
+for key, top in (("body-connected", 72), ("body-separated", 50)):
+    folder = out / key
+    folder.mkdir()
+    for new in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                            pagesize=(612, 850), invariant=1)
+        for page in (1, 2):
+            pdf.setFont("Helvetica", 10)
+            def line(y: int, text: str) -> None:
+                pdf.drawString(108, 850 - y, text)
+            if page == 2 and not new:
+                line(40, last)
+            for i, text in enumerate(lead[page - 1]):
+                line(top if i == 0 else 72 + 30 * i, text)
+            if page == 1:
+                line(252, first + " " + last if new else first)
+            line(282, f"Risk {page} covers scheduled inspections.")
+            line(312, f"Risk {page} excludes unscheduled repairs.")
+            pdf.setFont("Helvetica", 9)
+            pdf.drawCentredString(306, 20, f"Page {page} of 2")
+            pdf.showPage()
+        pdf.save()
+
+
+for name, dot_rows, edit in (("footer-dot", (1,), False),
+                              ("footer-all-dots", (1, 2, 3), False),
+                              ("footer-case-edit", (), True)):
+    folder = out / name
+    folder.mkdir()
+    for old in (True, False):
+        pdf = canvas.Canvas(str(folder / ("old.pdf" if old else "new.pdf")),
+                            pagesize=(612, 792), invariant=1)
+        pages = ([a], [b, c]) if old else ([], [a, b, c])
+        for page, lines in enumerate(pages, 1):
+            pdf.setFont("Helvetica", 11)
+            pdf.drawString(108, 610 if page == 1 else 540,
+                           "Inspection procedure." if page == 1 else "Record retention.")
+            start = 70 + 15 * (len(lines) - 1) if page == 1 else 730
+            for i, text in enumerate(lines):
+                pdf.drawString(108, start - 15 * i, text)
+            pdf.setFont("Helvetica", 9)
+            pdf.setFont("Helvetica", 8)
+            for i in range(3):
+                label = "Archive" if edit and not old and i == 0 else "archive"
+                dot = "." if i + 1 in dot_rows else ""
+                pdf.drawString(45, 66 - 18 * i, f"Page {page} {label} marker {i + 1}{dot}")
+            pdf.showPage()
+        pdf.save()
+
+for name, risk_text, folio in (
+        ("near-sentences", ("covers scheduled inspections.", "excludes unscheduled repairs."), "none"),
+        ("folio-center", ("covers Schedule A", "excludes Schedule B"), "center"),
+        ("folio-left", ("covers Schedule A", "excludes Schedule B"), "left")):
+    folder = out / name
+    folder.mkdir()
+    for new in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                            pagesize=(612, 850), invariant=1)
+        for page in (1, 2):
+            pdf.setFont("Helvetica", 10)
+            def line(y: int, text: str) -> None:
+                pdf.drawString(108, 850 - y, text)
+            if page == 1:
+                line(180, "North inspection.")
+                line(635, first + " " + last if new else first)
+            else:
+                if not new:
+                    line(105, last)
+                line(410, "Retain inspection records.")
+            for y, wording in zip((760, 790), risk_text):
+                line(y, f"Risk {page} {wording}")
+            if folio != "none":
+                pdf.setFont("Helvetica", 9)
+                if folio == "center":
+                    pdf.drawCentredString(306, 30, f"Page {page} of 2")
+                else:
+                    pdf.drawString(108, 30, f"Page {page} of 2")
+            pdf.showPage()
+        pdf.save()
+
+
+folder = out / "relocated-footer"
+folder.mkdir()
+for revised in (False, True):
+    pdf = canvas.Canvas(str(folder / ("new.pdf" if revised else "old.pdf")),
+                        pagesize=(612, 850), invariant=1)
+    for page in (1, 2, 3):
+        pdf.setFont("Helvetica", 10)
+        if not revised and page == 1:
+            pdf.drawString(108, 850 - 180, "North inspection.")
+            pdf.drawString(108, 850 - 635, first)
+        elif not revised and page == 2:
+            pdf.drawString(108, 850 - 105, last)
+            pdf.drawString(108, 850 - 410, "Retain inspection records.")
+        elif revised and page == 3:
+            pdf.drawString(108, 850 - 180, "North inspection.")
+            pdf.drawString(108, 850 - 260, f"{first} {last}")
+            pdf.drawString(108, 850 - 410, "Retain inspection records.")
+        if page in (2, 3):
+            pdf.setFont("Helvetica", 8)
+            pdf.drawString(75, 850 - 800, f"Page {page} archive printed copy")
+        pdf.showPage()
+    pdf.save()
+
+folder = out / "edge-repeat-body"
+folder.mkdir()
+for revised in (False, True):
+    pdf = canvas.Canvas(str(folder / ("new.pdf" if revised else "old.pdf")),
+                        pagesize=(612, 850), invariant=1)
+    pdf.setFont("Helvetica", 10)
+    pdf.drawString(108, 850 - 180, "North inspection.")
+    pdf.drawString(108, 850 - 635, f"{first} {last}" if revised else first)
+    pdf.drawString(108, 850 - 780, "Original logs remain on site.")
+    pdf.showPage()
+    pdf.setFont("Helvetica", 10)
+    if not revised:
+        pdf.drawString(108, 850 - 105, last)
+    pdf.drawString(108, 850 - 250, "Retain inspection records.")
+    pdf.drawString(108, 850 - 750, "South inspection.")
+    pdf.drawString(108, 850 - 780, "Original logs remain on site.")
+    pdf.drawString(108, 850 - 810, "South supervisor signs the log.")
+    pdf.showPage()
+    pdf.save()
+
+repeat = "Original logs remain on site."
+
+for name, title, hx, hy, cx, size in (
+        ("page-clauses", "North inspection.", 108, 180, 108, 10),
+        ("page-bound", "Page 1 coverage conditions.", 98, 70, 60, 10),
+        ("see-page", "North inspection.", 108, 180, 108, 10)):
+    folder = out / name
+    folder.mkdir()
+    for new in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                            pagesize=(612, 850), invariant=1)
+        for page in (1, 2):
+            def line(x: int, y: int, text: str, points: int = 10) -> None:
+                pdf.setFont("Helvetica", points)
+                pdf.drawString(x, 850 - y, text)
+            if page == 1:
+                line(hx, hy, title)
+                line(108, 635, first + " " + last if new else first)
+            else:
+                if not new:
+                    line(108, 105, last)
+                line(108, 410, "Retain inspection records.")
+            for i, y in enumerate((760, 790), 1):
+                text = (f"See Page {page} for Schedule {i}." if name == "see-page"
+                        else f"Page {page} covers Schedule {i}.")
+                line(cx, y, text, size)
+            pdf.showPage()
+        pdf.save()
+
+for name, folio in (("repeat-center", "center"), ("repeat-left", "left")):
+    folder = out / name
+    folder.mkdir()
+    for new in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                            pagesize=(612, 850), invariant=1)
+        for page in (1, 2):
+            def line(x: int, y: int, text: str, points: int = 10) -> None:
+                pdf.setFont("Helvetica", points)
+                pdf.drawString(x, 850 - y, text)
+            if page == 1:
+                line(108, 180, "North inspection.")
+                line(108, 750, first + " " + last if new else first)
+            else:
+                if not new:
+                    line(108, 105, last)
+                line(108, 250, "Retain inspection records.")
+                line(108, 750, "South inspection.")
+            line(108, 780, repeat)
+            pdf.setFont("Helvetica", 9)
+            if folio == "center":
+                pdf.drawCentredString(306, 40, f"Page {page} of 2")
+            else:
+                pdf.drawString(108, 40, f"Page {page} of 2")
+            pdf.showPage()
+        pdf.save()
+
+

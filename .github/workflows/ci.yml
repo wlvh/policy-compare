@@ -75,6 +75,19 @@ jobs:
         run: pnpm test:browser:${{ matrix.engine }}
         env:
           POLICY_BROWSER_CHANNEL: bundled
+      - id: field-python
+        if: ${{ !cancelled() && matrix.engine == 'mupdf' && steps.browsers.outcome == 'success' }}
+        uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Check both inventory layouts in both directions (Issue 36, group 1)
+        if: ${{ !cancelled() && steps.field-python.outcome == 'success' }}
+        env:
+          POLICY_PYTHON: python
+          POLICY_BROWSER_CHANNEL: bundled
+        run: |
+          python -m pip install -r validation/requirements.txt
+          pnpm test:field-layout formal reports/field-layout-mupdf
+          pnpm test:field-layout controls reports/field-controls-mupdf
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -90,6 +103,8 @@ jobs:
             reports/review-regressions-${{ matrix.engine }}.json
             reports/browser-review-regressions-${{ matrix.engine }}.json
             reports/browser-tests-${{ matrix.engine }}.json
+            reports/field-layout-mupdf/
+            reports/field-controls-mupdf/
             reports/browser-rules-${{ matrix.engine }}.json
             reports/cancellation-${{ matrix.engine }}.json
             reports/browser-review-${{ matrix.engine }}.png

@@ -151,3 +151,105 @@ test('a column correspondence notice opens the sources and returns to the same c
     right:expect.arrayContaining([expect.objectContaining({side:'right'})]),
   }));
 });
+
+function minimalTwoPagePdf(pages: Array<Array<[number, number, number, string]>>): Buffer {
+  const objects: string[] = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    `2 0 obj\n<< /Type /Pages /Kids [${pages.map((_, i) => `${4 + i * 2} 0 R`).join(' ')}] /Count ${pages.length} >>\nendobj\n`,
+    '3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+  ];
+  for (const [idx, rows] of pages.entries()) {
+    const pageObj = 4 + idx * 2;
+    const streamObj = pageObj + 1;
+    const content = rows
+      .map(([x, y, size, text]) => `BT /F1 ${size} Tf ${x} ${y} Td (${text.replace(/[()\\]/g, '\\$&')}) Tj ET`)
+      .join('\n');
+    objects.push(
+      `${pageObj} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 850] /Resources << /Font << /F1 3 0 R >> >> /Contents ${streamObj} 0 R >>\nendobj\n`,
+      `${streamObj} 0 obj\n<< /Length ${Buffer.byteLength(content, 'utf8')} >>\nstream\n${content}\nendstream\nendobj\n`,
+    );
+  }
+  let body = '%PDF-1.4\n';
+  const offsets = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(body, 'utf8'));
+    body += obj;
+  }
+  const xrefStart = Buffer.byteLength(body, 'utf8');
+  body += `xref\n0 ${offsets.length}\n0000000000 65535 f \n`;
+  for (const off of offsets.slice(1)) {
+    body += `${String(off).padStart(10, '0')} 00000 n \n`;
+  }
+  body += `trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
+  return Buffer.from(body, 'utf8');
+}
+
+test('a page-break card opens order sources on both sides, returns to the card, and exports the same order evidence', async ({page}) => {
+  const baseline = minimalTwoPagePdf([
+    [
+      [108, 850 - 180, 10, 'North inspection.'],
+      [108, 850 - 635, 10, 'Workers must report observed faults'],
+      [108, 850 - 800, 8, 'Page 1 covers Schedule 1.'],
+    ],
+    [
+      [108, 850 - 105, 10, 'to their supervisor.'],
+      [108, 850 - 410, 10, 'Retain inspection records.'],
+      [108, 850 - 800, 8, 'Page 2 covers Schedule 1.'],
+    ],
+  ]);
+  const revised = minimalTwoPagePdf([
+    [
+      [108, 850 - 180, 10, 'North inspection.'],
+      [108, 850 - 635, 10, 'Workers must report observed faults to their supervisor.'],
+      [108, 850 - 800, 8, 'Page 1 covers Schedule 1.'],
+    ],
+    [
+      [108, 850 - 410, 10, 'Retain inspection records.'],
+      [108, 850 - 800, 8, 'Page 2 covers Schedule 1.'],
+    ],
+  ]);
+
+  await page.goto('./');
+  await expect(page.locator('main')).toHaveAttribute('data-engine-ready', 'true');
+  await page.getByLabel('Baseline PDF', {exact: true}).setInputFiles({name: 'old.pdf', mimeType: 'application/pdf', buffer: baseline});
+  await page.getByLabel('Revised PDF', {exact: true}).setInputFiles({name: 'new.pdf', mimeType: 'application/pdf', buffer: revised});
+  await page.getByRole('button', {name: 'Compare', exact: true}).click();
+  await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'partial');
+  for (const side of [0, 1]) await expect(page.locator('.document').nth(side).locator('[data-ready-page="0"] img')).toBeVisible();
+
+  await expect(page.locator('.cards .badge')).toHaveText(['Page break changed']);
+  const card = page.locator('.cards .card').first();
+  await expect(card).toHaveClass(/\bselected\b/);
+  await expect(card).toContainText('Baseline places “to their supervisor.” after “Page 1 covers Schedule 1.”');
+  await expect(card).toContainText('Revised places “to their supervisor.” before “Page 1 covers Schedule 1.”');
+
+  const result = await exported(page);
+  expect(result.differences.map((d: any) => d.kind)).toEqual(['Replaced']);
+  expect(result.alignment.filter((a: any) => a.passage)).toHaveLength(1);
+  expect(result.unresolved).toHaveLength(1);
+  const u = result.unresolved[0];
+  expect(u.message).toContain('Baseline places “to their supervisor.” after “Page 1 covers Schedule 1.”');
+  expect(u.message).toContain('Revised places “to their supervisor.” before “Page 1 covers Schedule 1.”');
+
+  const orderSources = card.locator('details.order-review-sources');
+  await orderSources.locator('summary').click();
+  for (const [sideIdx, sideField] of (['left', 'right'] as const).entries()) {
+    for (const loc of u[sideField]) {
+      const btn = orderSources
+        .locator(`button[data-side="${sideField}"][data-page="${loc.pageIndex}"]`)
+        .filter({has: page.getByText(loc.text, {exact: true})})
+        .first();
+      await btn.click();
+      const poly = page
+        .locator('.document')
+        .nth(sideIdx)
+        .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`)
+        .first();
+      await expect(poly).toBeInViewport();
+    }
+  }
+  await page.getByRole('button', {name: 'Return to selected change', exact: true}).click();
+  await expect(card).toHaveClass(/\bselected\b/);
+  await expect(card).toBeFocused();
+  await expect(orderSources).not.toHaveAttribute('open', '');
+});

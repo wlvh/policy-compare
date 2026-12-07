@@ -3,6 +3,7 @@ import {compare} from '../packages/compare-core/index';
 import {CoreSession,loadCore,coreArtifact} from '../packages/rust-core/index';
 import {coreOptions as aviationProfile} from '../packages/compare-core/options';
 import {textDoc} from './helpers';
+import {assertPassageScaling} from './fixtures/pagination/scaling';
 import {digest,snapshotDigest,resolveLocation} from '../packages/contracts/index';
 const module=await loadCore();
 it('Rust validates page order, character ownership and UTF-16 source mapping before comparing',()=>{
@@ -540,4 +541,833 @@ it('retains reading-order evidence when a numbered heading ends with a schedule 
     expect(bothWrapped.status).toBe('partial');
     expect(bothWrapped.unresolved[0]?.message).toContain('“Section 1.”');
   }
+});
+
+it('reports order inversion across a bounded passage for a single long paragraph and a 41-point outdented heading', () => {
+  const h = 'North inspection.';
+  const t = 'Retain inspection records.';
+  const a = 'Workers must report observed faults';
+  const b = 'to their supervisor.';
+  const whole = `${a} ${b}`;
+  const note = 'Keep all original inspection records with the signed policy and give a copy to the issuing office for review.';
+
+  const oldSwap = textDoc([
+    {text: h, x: 96, y: 240},
+    {text: a, x: 96, y: 790},
+    {text: b, x: 96, y: 65, page: 1},
+    {text: t, x: 96, y: 400, page: 1},
+    {text: note, x: 96, y: 590, page: 1},
+  ]);
+  const newSwap = textDoc([
+    {text: note, x: 96, y: 95},
+    {text: h, x: 96, y: 240},
+    {text: whole, x: 96, y: 65, page: 1},
+    {text: t, x: 96, y: 400, page: 1},
+  ]);
+  const oldPure = textDoc([
+    {text: note, x: 96, y: 95},
+    {text: h, x: 96, y: 240},
+    {text: a, x: 96, y: 790},
+    {text: b, x: 96, y: 65, page: 1},
+    {text: t, x: 96, y: 400, page: 1},
+  ]);
+  for (const noteX of [96, 116]) {
+    const oldX = textDoc([
+      {text: h, x: 96, y: 240},
+      {text: a, x: 96, y: 790},
+      {text: b, x: 96, y: 65, page: 1},
+      {text: t, x: 96, y: 400, page: 1},
+      {text: note, x: noteX, y: 590, page: 1},
+    ]);
+    const newX = textDoc([
+      {text: note, x: noteX, y: 95},
+      {text: h, x: 96, y: 240},
+      {text: whole, x: 96, y: 65, page: 1},
+      {text: t, x: 96, y: 400, page: 1},
+    ]);
+    for (const [left, right] of [[oldX, newX], [newX, oldX]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.differences.some(d => d.kind === 'Moved' && d.oldText === whole)).toBe(true);
+    }
+  }
+  expect(compare(oldPure, newSwap).differences.every(d => d.kind !== 'Moved')).toBe(true);
+
+  const oldHeading41 = textDoc([
+    {text: h, x: 108, y: 180},
+    {text: a, x: 108, y: 660},
+    {text: 'South inspection.', x: 67, y: 730},
+    {text: b, x: 108, y: 105, page: 1},
+    {text: t, x: 108, y: 390, page: 1},
+  ]);
+  const newHeading41 = textDoc([
+    {text: h, x: 108, y: 180},
+    {text: whole, x: 108, y: 105, page: 1},
+    {text: 'South inspection.', x: 67, y: 240, page: 1},
+    {text: t, x: 108, y: 390, page: 1},
+  ]);
+  for (const [left, right] of [[oldHeading41, newHeading41], [newHeading41, oldHeading41]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.unresolved[0]?.message).toContain('“South inspection.”');
+  }
+});
+
+it('recognizes capitalized multi-row running footers without exempting mid-page body clauses', () => {
+  const a = 'The operator must log each inspection and report any observed defects';
+  const b = 'within two working days';
+  const c = 'to the designated supervisor.';
+  const makeFooterDoc = (old: boolean, capitalRows: readonly number[]) => {
+    const rows: Parameters<typeof textDoc>[0] = [];
+    for (const [page, lines] of (old ? [[0, [a]], [1, [b, c]]] : [[0, []], [1, [a, b, c]]]) as [number, string[]][]) {
+      rows.push({text: page === 0 ? 'Inspection procedure.' : 'Record retention.', x: 108, y: page === 0 ? 182 : 252, size: 11, page});
+      const start = page === 0 ? 780 - 15 * Math.max(0, lines.length - 1) : 62;
+      lines.forEach((line, i) => rows.push({text: line, x: 108, y: start + 15 * i, size: 11, page}));
+      for (let i = 0; i < 3; i++) {
+        const label = capitalRows.includes(i + 1) ? 'Archive' : 'archive';
+        rows.push({text: `Page ${page + 1} ${label} marker ${i + 1}`, x: 45, y: 784 + 18 * i, size: 8, page});
+      }
+    }
+    return textDoc(rows);
+  };
+  for (const caps of [[1], [1, 2, 3]] as const) {
+    const oldFooter = makeFooterDoc(true, caps);
+    const newFooter = makeFooterDoc(false, caps);
+    for (const [left, right] of [[oldFooter, newFooter], [newFooter, oldFooter]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.alignment.some(entry => entry.passage)).toBe(true);
+    }
+  }
+  const editedFooter = compare(makeFooterDoc(true, []), makeFooterDoc(false, [1]));
+  expect(editedFooter.status).toBe('complete_for_scope');
+  expect(editedFooter.unresolved).toEqual([]);
+  expect(editedFooter.differences.filter(d => d.hasTextChange).map(d => [d.oldText, d.newText])).toEqual([
+    ['Page 1 archive marker 1', 'Page 1 Archive marker 1'],
+    ['Page 2 archive marker 1', 'Page 2 Archive marker 1'],
+  ]);
+
+  const first = 'Workers must report observed faults';
+  const last = 'to their supervisor.';
+  const lead = [
+    ['Inspection schedule.', 'The insurer reviews the policy annually.', 'Inspections take place at the named sites.',
+      'The operator keeps a record.', 'The supervisor signs the record.', 'North inspection.'],
+    ['Retain inspection records.', 'Reports are held on site.', 'Copies may be stored electronically.',
+      'Reports must remain legible.', 'The records office reviews the copies.', 'Keep the originals.', 'Archive the signed register.'],
+  ];
+  for (const top of [72, 50]) {
+    const makeBodyDoc = (revised: boolean) => {
+      const rows: Parameters<typeof textDoc>[0] = [];
+      for (const page of [0, 1]) {
+        if (page === 1 && !revised) rows.push({text: last, x: 108, y: 40, size: 10, page});
+        lead[page].forEach((text, i) => rows.push({text, x: 108, y: i === 0 ? top : 72 + 30 * i, size: 10, page}));
+        if (page === 0) rows.push({text: revised ? `${first} ${last}` : first, x: 108, y: 252, size: 10, page});
+        rows.push({text: `Risk ${page + 1} covers scheduled inspections.`, x: 108, y: 282, size: 10, page});
+        rows.push({text: `Risk ${page + 1} excludes unscheduled repairs.`, x: 108, y: 312, size: 10, page});
+        rows.push({text: `Page ${page + 1} of 2`, x: 280, y: 830, size: 9, page});
+      }
+      return textDoc(rows);
+    };
+    const oldBody = makeBodyDoc(false);
+    const newBody = makeBodyDoc(true);
+    for (const [left, right] of [[oldBody, newBody], [newBody, oldBody]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.unresolved).toHaveLength(1);
+      expect(res.unresolved[0]?.message).toContain('“Risk 1 covers scheduled inspections.”');
+      expect(res.unresolved[0]?.message).toContain('“Risk 1 excludes unscheduled repairs.”');
+    }
+  }
+
+  const makeEdgeBodyClauses = (revised: boolean) => textDoc([
+    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+    {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+    {text: 'Risk 1 covers scheduled inspections.', x: 108, y: 760, size: 10, page: 0},
+    {text: 'Risk 1 excludes unscheduled repairs.', x: 108, y: 790, size: 10, page: 0},
+    ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+    {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+    {text: 'Risk 2 covers scheduled inspections.', x: 108, y: 760, size: 10, page: 1},
+    {text: 'Risk 2 excludes unscheduled repairs.', x: 108, y: 790, size: 10, page: 1},
+  ]);
+  const oldEdgeClauses = makeEdgeBodyClauses(false);
+  const newEdgeClauses = makeEdgeBodyClauses(true);
+  for (const [left, right] of [[oldEdgeClauses, newEdgeClauses], [newEdgeClauses, oldEdgeClauses]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+    expect(res.unresolved).toHaveLength(1);
+    expect(res.unresolved[0]?.message).toContain('“Risk 1 covers scheduled inspections.”');
+    expect(res.unresolved[0]?.message).toContain('“Risk 1 excludes unscheduled repairs.”');
+  }
+
+  for (const dotRows of [[1], [1, 2, 3]] as readonly (readonly number[])[]) {
+    const makeDotFooter = (old: boolean) => {
+      const rows: Parameters<typeof textDoc>[0] = [];
+      for (const [page, lines] of (old ? [[0, [a]], [1, [b, c]]] : [[0, []], [1, [a, b, c]]]) as [number, string[]][]) {
+        rows.push({text: page === 0 ? 'Inspection procedure.' : 'Record retention.', x: 108, y: page === 0 ? 182 : 252, size: 11, page});
+        const start = page === 0 ? 780 - 15 * Math.max(0, lines.length - 1) : 62;
+        lines.forEach((line, i) => rows.push({text: line, x: 108, y: start + 15 * i, size: 11, page}));
+        for (let i = 0; i < 3; i++) {
+          const dot = dotRows.includes(i + 1) ? '.' : '';
+          rows.push({text: `Page ${page + 1} archive marker ${i + 1}${dot}`, x: 45, y: 784 + 18 * i, size: 8, page});
+        }
+      }
+      return textDoc(rows);
+    };
+    const oldDot = makeDotFooter(true);
+    const newDot = makeDotFooter(false);
+    for (const [left, right] of [[oldDot, newDot], [newDot, oldDot]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.alignment.some(entry => entry.passage)).toBe(true);
+    }
+  }
+
+  const makeShiftedStampFooter = (old: boolean, footerX: number) => {
+    const rows: Parameters<typeof textDoc>[0] = [];
+    for (const [page, lines] of (old ? [[0, [a]], [1, [b, c]]] : [[0, []], [1, [a, b, c]]]) as [number, string[]][]) {
+      rows.push({text: page === 0 ? 'Inspection procedure.' : 'Record retention.', x: 108, y: page === 0 ? 182 : 252, size: 10, page});
+      const start = page === 0 ? 740 - 15 * Math.max(0, lines.length - 1) : 62;
+      lines.forEach((line, i) => rows.push({text: line, x: 108, y: start + 15 * i, size: 10, page}));
+      rows.push({text: `Page ${page + 1} archive marker 1`, x: footerX, y: 786, size: 8, page});
+      rows.push({text: `Page ${page + 1} archive marker 2`, x: footerX, y: 804, size: 8, page});
+    }
+    return textDoc(rows);
+  };
+  const oldShiftedStamp = makeShiftedStampFooter(true, 45);
+  const newShiftedStamp = makeShiftedStampFooter(false, 46);
+  for (const [left, right] of [[oldShiftedStamp, newShiftedStamp], [newShiftedStamp, oldShiftedStamp]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('complete_for_scope');
+    expect(res.unresolved).toEqual([]);
+    expect(res.alignment.some(entry => entry.passage)).toBe(true);
+  }
+
+  for (const footerRows of [
+    [{lbl: 'archive printed copy', y: 780}, {lbl: 'archive filing copy', y: 800}],
+    [{lbl: 'archive printed copy', y: 790}],
+  ] as const) {
+    const makeDistinctFooterStack = (revised: boolean) => textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+      ...footerRows.map(({lbl, y}) => ({text: `Page 1 ${lbl}`, x: 45, y, size: 8, page: 0})),
+      ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      ...footerRows.map(({lbl, y}) => ({text: `Page 2 ${lbl}`, x: 45, y, size: 8, page: 1})),
+    ]);
+    const oldDistinct = makeDistinctFooterStack(false);
+    const newDistinct = makeDistinctFooterStack(true);
+    for (const [left, right] of [[oldDistinct, newDistinct], [newDistinct, oldDistinct]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.alignment.some(entry => entry.passage)).toBe(true);
+    }
+  }
+
+  for (const folioX of [280, 108] as const) {
+    const makeFolioSchedule = (revised: boolean) => textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+      {text: 'Risk 1 covers Schedule A', x: 108, y: 760, size: 10, page: 0},
+      {text: 'Risk 1 excludes Schedule B', x: 108, y: 790, size: 10, page: 0},
+      {text: 'Page 1 of 2', x: folioX, y: 820, size: 9, page: 0},
+      ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      {text: 'Risk 2 covers Schedule A', x: 108, y: 760, size: 10, page: 1},
+      {text: 'Risk 2 excludes Schedule B', x: 108, y: 790, size: 10, page: 1},
+      {text: 'Page 2 of 2', x: folioX, y: 820, size: 9, page: 1},
+    ]);
+    const oldFolio = makeFolioSchedule(false);
+    const newFolio = makeFolioSchedule(true);
+    for (const [left, right] of [[oldFolio, newFolio], [newFolio, oldFolio]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.unresolved).toHaveLength(1);
+      expect(res.unresolved[0]?.message).toContain('“Risk 1 covers Schedule A”');
+      expect(res.unresolved[0]?.message).toContain('“Risk 1 excludes Schedule B”');
+    }
+  }
+
+  for (const [clauseX, clauseSize] of [[108, 10], [108, 12], [90, 12], [68, 10], [108, 8]] as const) {
+    for (const [clauseA, clauseB] of [
+      [(p: number) => `Risk ${p} covers Schedule A.`, (p: number) => `Risk ${p} covers Schedule B.`],
+      [(p: number) => `Risk ${p} covers Schedule 1.`, (p: number) => `Risk ${p} covers Schedule 2.`],
+      [(p: number) => `See Page ${p} for Schedule A.`, (p: number) => `See Page ${p} for Schedule B.`],
+      [(p: number) => `See Page ${p} for Schedule 1.`, (p: number) => `See Page ${p} for Schedule 2.`],
+      [(p: number) => `Page ${p} covers Schedule 1.`, (p: number) => `Page ${p} covers Schedule 2.`],
+    ] as const) {
+      const makeNearTemplateClauses = (revised: boolean) => textDoc([
+        {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+        {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+        {text: clauseA(1), x: clauseX, y: 760, size: clauseSize, page: 0},
+        {text: clauseB(1), x: clauseX, y: 790, size: clauseSize, page: 0},
+        ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+        {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+        {text: clauseA(2), x: clauseX, y: 760, size: clauseSize, page: 1},
+        {text: clauseB(2), x: clauseX, y: 790, size: clauseSize, page: 1},
+      ]);
+      const oldClauses = makeNearTemplateClauses(false);
+      const newClauses = makeNearTemplateClauses(true);
+      for (const [left, right] of [[oldClauses, newClauses], [newClauses, oldClauses]] as const) {
+        const res = compare(left, right);
+        expect(res.status).toBe('partial');
+        expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+        expect(res.unresolved).toHaveLength(1);
+        expect(res.unresolved[0]?.message).toContain(`“${clauseA(1)}”`);
+        expect(res.unresolved[0]?.message).toContain(`“${clauseB(1)}”`);
+      }
+    }
+  }
+
+  for (const footerX of [53, 108] as const) {
+    const makeStackedHeadingFooter = (revised: boolean) => textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+      {text: 'Schedule 1', x: 108, y: 740, size: 10, page: 0},
+      {text: 'Approved archive copy', x: footerX, y: 780, size: 10, page: 0},
+      ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      {text: 'Schedule 2', x: 108, y: 740, size: 10, page: 1},
+      {text: 'Approved archive copy', x: footerX, y: 780, size: 10, page: 1},
+    ]);
+    const oldStack = makeStackedHeadingFooter(false);
+    const newStack = makeStackedHeadingFooter(true);
+    for (const [left, right] of [[oldStack, newStack], [newStack, oldStack]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.unresolved).toHaveLength(1);
+      expect(res.unresolved[0]?.message).toContain('“Schedule 1”');
+    }
+  }
+});
+
+it('avoids false Moved on repagination above fixed page-indexed footers while preserving repeated near-bottom body crossings', () => {
+  const first = 'Workers must report observed faults';
+  const last = 'to their supervisor.';
+  for (const footerX of [45, 75, 108] as const) {
+    const oldRelocated = textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: first, x: 108, y: 635, size: 10, page: 0},
+      {text: last, x: 108, y: 105, size: 10, page: 1},
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      {text: 'Page 2 archive printed copy', x: footerX, y: 800, size: 8, page: 1},
+      {text: 'Page 3 archive printed copy', x: footerX, y: 800, size: 8, page: 2},
+    ]);
+    const newRelocated = textDoc([
+      {text: 'Cover sheet.', x: 108, y: 180, size: 10, page: 0},
+      {text: 'Page 2 archive printed copy', x: footerX, y: 800, size: 8, page: 1},
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 2},
+      {text: `${first} ${last}`, x: 108, y: 260, size: 10, page: 2},
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 2},
+      {text: 'Page 3 archive printed copy', x: footerX, y: 800, size: 8, page: 2},
+    ]);
+    for (const [left, right] of [[oldRelocated, newRelocated], [newRelocated, oldRelocated]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.alignment.some(entry => entry.passage)).toBe(true);
+      expect(res.differences.every(d => d.kind !== 'Moved')).toBe(true);
+    }
+  }
+
+  // A fixed running header in the top margin band (whether outdented at x=45
+  // or aligned with the body at x=108) is evaluated in its own local edge band
+  // and must not turn a distant bottom footer into a multi-row block or disrupt
+  // pure cross-page passage correspondence.
+  for (const headerX of [45, 108] as const) {
+    const oldWithHeader = textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: first, x: 108, y: 635, size: 10, page: 0},
+      {text: 'Page 2 archive routing copy', x: headerX, y: 48, size: 8, page: 1},
+      {text: last, x: 108, y: 105, size: 10, page: 1},
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      {text: 'Page 2 archive printed copy', x: 108, y: 800, size: 8, page: 1},
+      {text: 'Page 3 archive routing copy', x: headerX, y: 48, size: 8, page: 2},
+      {text: 'Page 3 archive printed copy', x: 108, y: 800, size: 8, page: 2},
+    ]);
+    const newWithHeader = textDoc([
+      {text: 'Page 2 archive routing copy', x: headerX, y: 48, size: 8, page: 1},
+      {text: 'Page 2 archive printed copy', x: 108, y: 800, size: 8, page: 1},
+      {text: 'Page 3 archive routing copy', x: headerX, y: 48, size: 8, page: 2},
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 2},
+      {text: `${first} ${last}`, x: 108, y: 260, size: 10, page: 2},
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 2},
+      {text: 'Page 3 archive printed copy', x: 108, y: 800, size: 8, page: 2},
+    ]);
+    for (const [left, right] of [[oldWithHeader, newWithHeader], [newWithHeader, oldWithHeader]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.alignment.some(entry => entry.passage)).toBe(true);
+      expect(res.differences.every(d => d.kind !== 'Moved')).toBe(true);
+    }
+  }
+
+  // Outdented smaller-type stamps (x=45) are established margin captions even
+  // inside a cross-page seam. When a lone smaller-type bottom line shares the
+  // body column (x=108), geometry alone cannot distinguish `Page 1 archive
+  // printed copy` from `Page 1 covers Schedule 1.` (replaces 2004c8f's x=108
+  // zero-unresolved assertion): retain the verified passage correspondence,
+  // emit no Moved card, and state both sides' before/after order explicitly.
+  {
+    const makeOutdentedInteriorFooter = (revised: boolean) => textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+      {text: 'Page 1 archive printed copy', x: 45, y: 800, size: 8, page: 0},
+      ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      {text: 'Page 2 archive printed copy', x: 45, y: 800, size: 8, page: 1},
+    ]);
+    for (const [left, right] of [[makeOutdentedInteriorFooter(false), makeOutdentedInteriorFooter(true)],
+      [makeOutdentedInteriorFooter(true), makeOutdentedInteriorFooter(false)]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.alignment.some(entry => entry.passage)).toBe(true);
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.differences.every(d => d.kind !== 'Moved')).toBe(true);
+    }
+  }
+  for (const suffix of ['covers Schedule 1.', 'archive printed copy'] as const) {
+    for (const lineSize of [8, 10] as const) {
+      const makeLoneInColumn = (revised: boolean) => textDoc([
+        {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+        {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+        {text: `Page 1 ${suffix}`, x: 108, y: 800, size: lineSize, page: 0},
+        ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+        {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+        {text: `Page 2 ${suffix}`, x: 108, y: 800, size: lineSize, page: 1},
+      ]);
+      const oldLone = makeLoneInColumn(false);
+      const newLone = makeLoneInColumn(true);
+      const forward = compare(oldLone, newLone);
+      expect(forward.status).toBe('partial');
+      expect(forward.differences.every(d => d.kind !== 'Moved' && !d.hasTextChange)).toBe(true);
+      expect(forward.unresolved).toHaveLength(1);
+      expect(forward.unresolved[0]?.message).toContain(`Baseline places “${last}” after “Page 1 ${suffix}”`);
+      expect(forward.unresolved[0]?.message).toContain(`Revised places “${last}” before “Page 1 ${suffix}”`);
+      if (lineSize === 8) {
+        expect(forward.alignment.some(entry => entry.passage)).toBe(true);
+        expect(forward.differences[0]?.reviewReasons.some(r => r.includes(`after “Page 1 ${suffix}”`))).toBe(true);
+      }
+      const reverse = compare(newLone, oldLone);
+      expect(reverse.status).toBe('partial');
+      expect(reverse.differences.every(d => d.kind !== 'Moved' && !d.hasTextChange)).toBe(true);
+      expect(reverse.unresolved).toHaveLength(1);
+      expect(reverse.unresolved[0]?.message).toContain(`Baseline places “${last}” before “Page 1 ${suffix}”`);
+      expect(reverse.unresolved[0]?.message).toContain(`Revised places “${last}” after “Page 1 ${suffix}”`);
+    }
+  }
+
+  // Body-size (10 pt) clauses in the body column prove whole-passage Moved.
+  // Stacked smaller-type (8 pt) Page-indexed lines in the body column (whether
+  // Schedule clauses or adjacent archive stamps) cannot prove deterministic
+  // Moved on their own (replaces 406627e's 8 pt Moved assertion): retain the
+  // passage correspondence and surface the before/after order for review.
+  for (const clauseSize of [10, 8] as const) {
+    const oldRelocatedClauses = textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: first, x: 108, y: 635, size: 10, page: 0},
+      {text: last, x: 108, y: 105, size: 10, page: 1},
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      {text: 'Page 2 covers Schedule 1.', x: 108, y: 760, size: clauseSize, page: 1},
+      {text: 'Page 2 covers Schedule 2.', x: 108, y: 790, size: clauseSize, page: 1},
+      {text: 'Page 3 covers Schedule 1.', x: 108, y: 760, size: clauseSize, page: 2},
+      {text: 'Page 3 covers Schedule 2.', x: 108, y: 790, size: clauseSize, page: 2},
+    ]);
+    const newRelocatedClauses = textDoc([
+      {text: 'Page 2 covers Schedule 1.', x: 108, y: 760, size: clauseSize, page: 1},
+      {text: 'Page 2 covers Schedule 2.', x: 108, y: 790, size: clauseSize, page: 1},
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 2},
+      {text: `${first} ${last}`, x: 108, y: 260, size: 10, page: 2},
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 2},
+      {text: 'Page 3 covers Schedule 1.', x: 108, y: 760, size: clauseSize, page: 2},
+      {text: 'Page 3 covers Schedule 2.', x: 108, y: 790, size: clauseSize, page: 2},
+    ]);
+    for (const [rev, [left, right]] of [
+      [false, [oldRelocatedClauses, newRelocatedClauses]],
+      [true, [newRelocatedClauses, oldRelocatedClauses]],
+    ] as const) {
+      const res = compare(left, right);
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.alignment.some(entry => entry.passage)).toBe(true);
+      if (clauseSize === 10) {
+        expect(res.status).toBe('complete_for_scope');
+        expect(res.differences.some(d => d.kind === 'Moved' && d.oldText.includes(first))).toBe(true);
+      } else {
+        expect(res.status).toBe('partial');
+        expect(res.differences.every(d => d.kind !== 'Moved')).toBe(true);
+        expect(res.unresolved).toHaveLength(1);
+        const expectedRel = rev ? ['after', 'before'] : ['before', 'after'];
+        expect(res.unresolved[0]?.message).toContain(
+          `Baseline places “${first} ${last}” ${expectedRel[0]} “Page 2 covers Schedule 1.”, “Page 2 covers Schedule 2.”`,
+        );
+        expect(res.unresolved[0]?.message).toContain(
+          `Revised places “${first} ${last}” ${expectedRel[1]} “Page 2 covers Schedule 1.”, “Page 2 covers Schedule 2.”`,
+        );
+      }
+    }
+  }
+
+  // When a word inside the passage also changes (supervisor -> manager), each
+  // side's order clause must quote that side's own verbatim text rather than
+  // attributing Baseline's wording to Revised (or vice versa on swap).
+  const editedLast = 'to their manager.';
+  const oldSectionEdit = textDoc([
+    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+    {text: first, x: 108, y: 635, size: 10, page: 0},
+    {text: last, x: 108, y: 105, size: 10, page: 1},
+    {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+    {text: 'Page 2 covers Schedule 1.', x: 108, y: 760, size: 8, page: 1},
+    {text: 'Page 2 covers Schedule 2.', x: 108, y: 790, size: 8, page: 1},
+    {text: 'Page 3 covers Schedule 1.', x: 108, y: 760, size: 8, page: 2},
+    {text: 'Page 3 covers Schedule 2.', x: 108, y: 790, size: 8, page: 2},
+  ]);
+  const newSectionEdit = textDoc([
+    {text: 'Page 2 covers Schedule 1.', x: 108, y: 760, size: 8, page: 1},
+    {text: 'Page 2 covers Schedule 2.', x: 108, y: 790, size: 8, page: 1},
+    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 2},
+    {text: `${first} ${editedLast}`, x: 108, y: 260, size: 10, page: 2},
+    {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 2},
+    {text: 'Page 3 covers Schedule 1.', x: 108, y: 760, size: 8, page: 2},
+    {text: 'Page 3 covers Schedule 2.', x: 108, y: 790, size: 8, page: 2},
+  ]);
+  for (const [rev, [left, right]] of [
+    [false, [oldSectionEdit, newSectionEdit]],
+    [true, [newSectionEdit, oldSectionEdit]],
+  ] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.differences.every(d => d.kind !== 'Moved')).toBe(true);
+    expect(res.differences).toHaveLength(1);
+    expect(res.differences[0]?.hasTextChange).toBe(true);
+    const expectedBase = rev ? `${first} ${editedLast}` : `${first} ${last}`;
+    const expectedRev = rev ? `${first} ${last}` : `${first} ${editedLast}`;
+    const expectedRel = rev ? ['after', 'before'] : ['before', 'after'];
+    for (const msg of [res.unresolved[0]?.message ?? '', ...(res.differences[0]?.reviewReasons ?? [])].filter(m => m.startsWith('Source order differs:'))) {
+      expect(msg).toContain(
+        `Baseline places “${expectedBase}” ${expectedRel[0]} “Page 2 covers Schedule 1.”, “Page 2 covers Schedule 2.”`,
+      );
+      expect(msg).toContain(
+        `Revised places “${expectedRev}” ${expectedRel[1]} “Page 2 covers Schedule 1.”, “Page 2 covers Schedule 2.”`,
+      );
+    }
+  }
+
+  // Inserting a blank page on both sides (4-page vs 5-page with updated or
+  // unchanged printed numbers) must not drop the verifiable before/after order.
+  for (const [finalPageIndex, folioShift] of [[3, 0], [4, 0], [4, 1]] as const) {
+    const refPageIndex = finalPageIndex - 1;
+    const printedRef = refPageIndex + 1 - folioShift;
+    const printedFinal = finalPageIndex + 1 - folioShift;
+    const oldBlankRelocated = textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: first, x: 108, y: 635, size: 10, page: 0},
+      {text: last, x: 108, y: 105, size: 10, page: 1},
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+      {text: `Page ${printedRef} covers Schedule 1.`, x: 108, y: 760, size: 8, page: refPageIndex},
+      {text: `Page ${printedRef} covers Schedule 2.`, x: 108, y: 790, size: 8, page: refPageIndex},
+      {text: `Page ${printedFinal} covers Schedule 1.`, x: 108, y: 760, size: 8, page: finalPageIndex},
+      {text: `Page ${printedFinal} covers Schedule 2.`, x: 108, y: 790, size: 8, page: finalPageIndex},
+    ]);
+    const newBlankRelocated = textDoc([
+      {text: `Page ${printedRef} covers Schedule 1.`, x: 108, y: 760, size: 8, page: refPageIndex},
+      {text: `Page ${printedRef} covers Schedule 2.`, x: 108, y: 790, size: 8, page: refPageIndex},
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: finalPageIndex},
+      {text: `${first} ${last}`, x: 108, y: 260, size: 10, page: finalPageIndex},
+      {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: finalPageIndex},
+      {text: `Page ${printedFinal} covers Schedule 1.`, x: 108, y: 760, size: 8, page: finalPageIndex},
+      {text: `Page ${printedFinal} covers Schedule 2.`, x: 108, y: 790, size: 8, page: finalPageIndex},
+    ]);
+    for (const [rev, [left, right]] of [
+      [false, [oldBlankRelocated, newBlankRelocated]],
+      [true, [newBlankRelocated, oldBlankRelocated]],
+    ] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.differences.every(d => d.kind !== 'Moved')).toBe(true);
+      expect(res.alignment.some(entry => entry.passage)).toBe(true);
+      expect(res.unresolved).toHaveLength(1);
+      const expectedRel = rev ? ['after', 'before'] : ['before', 'after'];
+      expect(res.unresolved[0]?.message).toContain(
+        `Baseline places “${first} ${last}” ${expectedRel[0]} “Page ${printedRef} covers Schedule 1.”, “Page ${printedRef} covers Schedule 2.”`,
+      );
+      expect(res.unresolved[0]?.message).toContain(
+        `Revised places “${first} ${last}” ${expectedRel[1]} “Page ${printedRef} covers Schedule 1.”, “Page ${printedRef} covers Schedule 2.”`,
+      );
+    }
+  }
+
+  const repeatSentence = 'Original logs remain on site.';
+  for (const withTrailingLineOnPage2 of [true, false] as const) {
+    const makeRepeatedEdgeProse = (revised: boolean) => textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+      ...(withTrailingLineOnPage2 ? [] : [{text: 'North clause applies.', x: 108, y: 750, size: 10, page: 0}]),
+      {text: repeatSentence, x: 108, y: 780, size: 10, page: 0},
+      ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+      {text: 'Retain inspection records.', x: 108, y: 250, size: 10, page: 1},
+      {text: 'South inspection.', x: 108, y: 750, size: 10, page: 1},
+      {text: repeatSentence, x: 108, y: 780, size: 10, page: 1},
+      ...(withTrailingLineOnPage2 ? [{text: 'South supervisor signs the log.', x: 108, y: 810, size: 10, page: 1}] : []),
+    ]);
+    const oldRepeat = makeRepeatedEdgeProse(false);
+    const newRepeat = makeRepeatedEdgeProse(true);
+    for (const [left, right] of [[oldRepeat, newRepeat], [newRepeat, oldRepeat]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.unresolved).toHaveLength(1);
+      expect(res.unresolved[0]?.message).toContain(`“${repeatSentence}”`);
+    }
+  }
+
+  for (const folioX of [280, 108] as const) {
+    const makeRepeatAboveFolio = (revised: boolean) => textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: revised ? `${first} ${last}` : first, x: 108, y: 750, size: 10, page: 0},
+      {text: repeatSentence, x: 108, y: 780, size: 10, page: 0},
+      {text: 'Page 1 of 2', x: folioX, y: 810, size: 9, page: 0},
+      ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+      {text: 'Retain inspection records.', x: 108, y: 250, size: 10, page: 1},
+      {text: 'South inspection.', x: 108, y: 750, size: 10, page: 1},
+      {text: repeatSentence, x: 108, y: 780, size: 10, page: 1},
+      {text: 'Page 2 of 2', x: folioX, y: 810, size: 9, page: 1},
+    ]);
+    const oldFolioRepeat = makeRepeatAboveFolio(false);
+    const newFolioRepeat = makeRepeatAboveFolio(true);
+    for (const [left, right] of [[oldFolioRepeat, newFolioRepeat], [newFolioRepeat, oldFolioRepeat]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.unresolved).toHaveLength(1);
+      expect(res.unresolved[0]?.message).toContain(`“${repeatSentence}”`);
+    }
+  }
+
+  const makePagePrefixedBoundClauses = (revised: boolean) => textDoc([
+    {text: 'Page 1 coverage conditions.', x: 98, y: 70, size: 10, page: 0},
+    {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+    {text: 'Page 1 covers Schedule 1.', x: 60, y: 760, size: 10, page: 0},
+    {text: 'Page 1 covers Schedule 2.', x: 60, y: 790, size: 10, page: 0},
+    ...(revised ? [] : [{text: last, x: 108, y: 105, size: 10, page: 1}]),
+    {text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1},
+    {text: 'Page 2 covers Schedule 1.', x: 60, y: 760, size: 10, page: 1},
+    {text: 'Page 2 covers Schedule 2.', x: 60, y: 790, size: 10, page: 1},
+  ]);
+  const oldPageBound = makePagePrefixedBoundClauses(false);
+  const newPageBound = makePagePrefixedBoundClauses(true);
+  for (const [left, right] of [[oldPageBound, newPageBound], [newPageBound, oldPageBound]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+    expect(res.unresolved).toHaveLength(1);
+    expect(res.unresolved[0]?.message).toContain('“Page 1 covers Schedule 1.”');
+    expect(res.unresolved[0]?.message).toContain('“Page 1 covers Schedule 2.”');
+  }
+
+  const makeThreePageLaneClauses = (revised: boolean) => textDoc([
+    {text: 'North inspection.', x: 98, y: 180, size: 10, page: 0},
+    {text: revised ? `${first} ${last}` : first, x: 108, y: 635, size: 10, page: 0},
+    {text: 'Page 2 covers Schedule 1.', x: 60, y: 760, size: 10, page: 1},
+    {text: 'Page 2 covers Schedule 2.', x: 60, y: 790, size: 10, page: 1},
+    ...(revised ? [] : [{text: last, x: 108, y: 810, size: 10, page: 1}]),
+    {text: 'Retain inspection records.', x: 108, y: 840, size: 10, page: 1},
+    {text: 'Archive the signed register.', x: 108, y: 410, size: 10, page: 2},
+    {text: 'Page 3 covers Schedule 1.', x: 60, y: 760, size: 10, page: 2},
+    {text: 'Page 3 covers Schedule 2.', x: 60, y: 790, size: 10, page: 2},
+  ]);
+  const oldThreePage = makeThreePageLaneClauses(false);
+  const newThreePage = makeThreePageLaneClauses(true);
+  for (const [left, right] of [[oldThreePage, newThreePage], [newThreePage, oldThreePage]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+    expect(res.unresolved).toHaveLength(1);
+    expect(res.unresolved[0]?.message).toContain('“Page 2 covers Schedule 1.”');
+    expect(res.unresolved[0]?.message).toContain('“Page 2 covers Schedule 2.”');
+  }
+});
+
+it('closes a cross-page prose block at a bilaterally verified sidebar table heading while keeping duplicate-candidate protection', () => {
+  const first = 'Every workshop keeps a daily inventory of its instruments and checks the condition of the';
+  const tail = 'remaining instruments before signing the inventory sheet.';
+  const makeSidebarTableDoc = (revised: boolean, duplicateCopy = false) => textDoc([
+    {text: 'Access is recorded in the shift register.', x: 213, y: 635, size: 9, page: 0},
+    ...(revised ? [] : [{text: first, x: 213, y: 703, size: 9, page: 0}]),
+    {text: 'Stores sheet 1', x: 60, y: 795, size: 8, page: 0},
+    {text: 'Register 1', x: 60, y: 805, size: 8, page: 0},
+    {text: 'Page 1', x: 293, y: 801, size: 8, page: 0},
+    {text: revised ? `${first} ${tail}` : tail, x: 213, y: 61, size: 9, page: 1},
+    ...(revised && duplicateCopy ? [{text: `${first} ${tail}`, x: 213, y: 95, size: 9, page: 1}] : []),
+    {text: 'STORAGE TABLE:', x: 68, y: 135, size: 9, page: 1},
+    {text: 'Item', x: 81, y: 161, size: 9, page: 1},
+    {text: 'Count', x: 315, y: 161, size: 9, page: 1},
+    {text: 'Box A', x: 81, y: 176, size: 9, page: 1},
+    {text: '19', x: 315, y: 176, size: 9, page: 1},
+    {text: 'Stores sheet 2', x: 60, y: 795, size: 8, page: 1},
+    {text: 'Register 2', x: 60, y: 805, size: 8, page: 1},
+    {text: 'Page 2', x: 293, y: 801, size: 8, page: 1},
+  ]);
+
+  const oldDoc = makeSidebarTableDoc(false);
+  const newDoc = makeSidebarTableDoc(true);
+  for (const [left, right] of [[oldDoc, newDoc], [newDoc, oldDoc]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('complete_for_scope');
+    expect(res.unresolved).toEqual([]);
+    expect(res.differences.filter(d => d.hasTextChange || d.kind === 'Moved')).toEqual([]);
+    expect(res.alignment.some(a => a.passage)).toBe(true);
+    expect(res.alignment.some(a => a.leftPage === 1 && a.rightPage === 1 && a.leftY === 135 && a.rightY === 135)).toBe(true);
+    expect(res.alignment.some(a => a.leftPage === 1 && a.rightPage === 1 && a.leftY === 161 && a.rightY === 161)).toBe(true);
+    expect(res.alignment.some(a => a.leftPage === 1 && a.rightPage === 1 && a.leftY === 176 && a.rightY === 176)).toBe(true);
+  }
+
+  const dupDoc = makeSidebarTableDoc(true, true);
+  for (const [left, right] of [[oldDoc, dupDoc], [dupDoc, oldDoc]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.unresolved.some(u => u.reason === 'ambiguous_match')).toBe(true);
+  }
+
+  const makeReorderedTableDoc = (
+    revised: boolean,
+    placement: 'stationary' | 'before-opening' | 'after-opening' | 'page2-before-body',
+    headingX: number,
+  ) => {
+    const tableAt = (page: number, y: number) => [
+      {text: 'STORAGE TABLE:', x: headingX, y, size: 9, page},
+      {text: 'Item', x: 81, y: y + 26, size: 9, page},
+      {text: 'Count', x: 315, y: y + 26, size: 9, page},
+      {text: 'Box A', x: 81, y: y + 41, size: 9, page},
+      {text: '19', x: 315, y: y + 41, size: 9, page},
+    ];
+    return textDoc([
+      ...(revised && placement === 'before-opening' ? tableAt(0, 305) : []),
+      {text: 'Access is recorded in the shift register.', x: 213, y: 635, size: 9, page: 0},
+      ...(revised && placement === 'after-opening' ? tableAt(0, 690) : []),
+      ...(revised ? [] : [{text: first, x: 213, y: 703, size: 9, page: 0}]),
+      {text: 'Page 1', x: 293, y: 801, size: 8, page: 0},
+      ...(revised && placement === 'page2-before-body' ? tableAt(1, 61) : []),
+      {
+        text: revised ? `${first} ${tail}` : tail,
+        x: 213,
+        y: revised && placement === 'page2-before-body' ? 145 : 61,
+        size: 9,
+        page: 1,
+      },
+      ...(!revised || placement === 'stationary' ? tableAt(1, revised ? 135 : 95) : []),
+      {text: 'Stock cards remain on file.', x: 213, y: 290, size: 9, page: 1},
+      {text: 'Page 2', x: 293, y: 801, size: 8, page: 1},
+    ]);
+  };
+
+  for (const headingX of [68, 213]) {
+    const baseline = makeReorderedTableDoc(false, 'stationary', headingX);
+    for (const placement of ['stationary', 'before-opening', 'after-opening', 'page2-before-body'] as const) {
+      const revised = makeReorderedTableDoc(true, placement, headingX);
+      for (const [left, right] of [[baseline, revised], [revised, baseline]] as const) {
+        const res = compare(left, right);
+        expect(res.status).toBe('complete_for_scope');
+        expect(res.unresolved).toEqual([]);
+        expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+        expect(res.alignment.some(a => a.passage)).toBe(true);
+        const moved = res.differences.filter(d => d.kind === 'Moved');
+        if (placement === 'stationary') {
+          expect(moved).toEqual([]);
+        } else {
+          expect(moved.some(d => d.oldText.includes('STORAGE TABLE:'))).toBe(true);
+        }
+      }
+    }
+  }
+
+  const makeMovedClosingDoc = (
+    revised: boolean,
+    opts: {
+      headingX: number;
+      folioX: number;
+      moveClosing: boolean;
+      addedNote?: {text: string; y: number};
+      duplicateCopy?: boolean;
+    },
+  ) => textDoc([
+    {text: 'Access is recorded in the shift register.', x: 213, y: 635, size: 9, page: 0},
+    ...(revised && opts.addedNote ? [{text: opts.addedNote.text, x: 213, y: opts.addedNote.y, size: 9, page: 0}] : []),
+    ...(revised ? [] : [{text: first, x: 213, y: 703, size: 9, page: 0}]),
+    {text: 'Page 1', x: opts.folioX, y: 801, size: 9, page: 0},
+    ...(revised && opts.moveClosing ? [{text: 'Stock cards remain on file.', x: 213, y: 30, size: 9, page: 1}] : []),
+    {text: revised ? `${first} ${tail}` : tail, x: 213, y: 61, size: 9, page: 1},
+    ...(revised && opts.duplicateCopy ? [{text: `${first} ${tail}`, x: 213, y: 95, size: 9, page: 1}] : []),
+    {text: 'STORAGE TABLE:', x: opts.headingX, y: revised ? (opts.duplicateCopy ? 209 : 135) : 95, size: 9, page: 1},
+    {text: 'Item', x: 81, y: (revised ? (opts.duplicateCopy ? 209 : 135) : 95) + 26, size: 9, page: 1},
+    {text: 'Count', x: 315, y: (revised ? (opts.duplicateCopy ? 209 : 135) : 95) + 26, size: 9, page: 1},
+    {text: 'Box A', x: 81, y: (revised ? (opts.duplicateCopy ? 209 : 135) : 95) + 41, size: 9, page: 1},
+    {text: '19', x: 315, y: (revised ? (opts.duplicateCopy ? 209 : 135) : 95) + 41, size: 9, page: 1},
+    ...(!(revised && opts.moveClosing) ? [{text: 'Stock cards remain on file.', x: 213, y: 290, size: 9, page: 1}] : []),
+    {text: 'Page 2', x: opts.folioX, y: 801, size: 9, page: 1},
+  ]);
+
+  for (const headingX of [213, 68]) {
+    for (const folioX of [213, 293]) {
+      for (const moveClosing of [false, true]) {
+        const oldClosing = makeMovedClosingDoc(false, {headingX, folioX, moveClosing});
+        const newClosing = makeMovedClosingDoc(true, {headingX, folioX, moveClosing});
+        for (const [left, right] of [[oldClosing, newClosing], [newClosing, oldClosing]] as const) {
+          const res = compare(left, right);
+          expect(res.status).toBe('complete_for_scope');
+          expect(res.unresolved).toEqual([]);
+          expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+          expect(res.alignment.filter(a => a.passage)).toHaveLength(1);
+          const moved = res.differences.filter(d => d.kind === 'Moved');
+          if (moveClosing) {
+            expect(moved.map(d => d.oldText)).toEqual(['Stock cards remain on file.']);
+          } else {
+            expect(moved).toEqual([]);
+          }
+        }
+      }
+    }
+  }
+
+  for (const addedNote of [
+    {text: 'The north bay opens on Friday.', y: 690},
+    {text: 'The clerk opens the register.', y: 712},
+  ]) {
+    for (const moveClosing of [false, true]) {
+      const oldNote = makeMovedClosingDoc(false, {headingX: 213, folioX: 293, moveClosing, addedNote});
+      const newNote = makeMovedClosingDoc(true, {headingX: 213, folioX: 293, moveClosing, addedNote});
+      for (const [rev, [left, right]] of [[false, [oldNote, newNote]], [true, [newNote, oldNote]]] as const) {
+        const res = compare(left, right);
+        expect(res.status).toBe('complete_for_scope');
+        expect(res.unresolved).toEqual([]);
+        expect(res.alignment.filter(a => a.passage)).toHaveLength(1);
+        const edits = res.differences.filter(d => d.hasTextChange);
+        expect(edits).toHaveLength(1);
+        expect(edits[0].kind).toBe(rev ? 'Removed' : 'Added');
+        expect(rev ? edits[0].oldText : edits[0].newText).toBe(addedNote.text);
+      }
+    }
+  }
+
+  const oldFallbackDup = makeMovedClosingDoc(false, {headingX: 213, folioX: 213, moveClosing: true, duplicateCopy: true});
+  const newFallbackDup = makeMovedClosingDoc(true, {headingX: 213, folioX: 213, moveClosing: true, duplicateCopy: true});
+  for (const [left, right] of [[oldFallbackDup, newFallbackDup], [newFallbackDup, oldFallbackDup]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+    expect(res.unresolved.some(u => u.reason === 'ambiguous_match')).toBe(true);
+  }
+});
+
+it('scales linearly in core checkpoints, candidate pairs, and matching phase cost across 12, 22, and 42 pages', { timeout: 30_000 }, () => {
+  const report = assertPassageScaling(module, aviationProfile);
+  expect(report.passes).toBe(true);
 });
