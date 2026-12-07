@@ -1196,6 +1196,48 @@ it('avoids false Moved on repagination above fixed page-indexed footers while pr
   }
 });
 
+it('closes a cross-page prose block at a bilaterally verified sidebar table heading while keeping duplicate-candidate protection', () => {
+  const first = 'Every workshop keeps a daily inventory of its instruments and checks the condition of the';
+  const tail = 'remaining instruments before signing the inventory sheet.';
+  const makeSidebarTableDoc = (revised: boolean, duplicateCopy = false) => textDoc([
+    {text: 'Access is recorded in the shift register.', x: 213, y: 635, size: 9, page: 0},
+    ...(revised ? [] : [{text: first, x: 213, y: 703, size: 9, page: 0}]),
+    {text: 'Stores sheet 1', x: 60, y: 795, size: 8, page: 0},
+    {text: 'Register 1', x: 60, y: 805, size: 8, page: 0},
+    {text: 'Page 1', x: 293, y: 801, size: 8, page: 0},
+    {text: revised ? `${first} ${tail}` : tail, x: 213, y: 61, size: 9, page: 1},
+    ...(revised && duplicateCopy ? [{text: `${first} ${tail}`, x: 213, y: 95, size: 9, page: 1}] : []),
+    {text: 'STORAGE TABLE:', x: 68, y: 135, size: 9, page: 1},
+    {text: 'Item', x: 81, y: 161, size: 9, page: 1},
+    {text: 'Count', x: 315, y: 161, size: 9, page: 1},
+    {text: 'Box A', x: 81, y: 176, size: 9, page: 1},
+    {text: '19', x: 315, y: 176, size: 9, page: 1},
+    {text: 'Stores sheet 2', x: 60, y: 795, size: 8, page: 1},
+    {text: 'Register 2', x: 60, y: 805, size: 8, page: 1},
+    {text: 'Page 2', x: 293, y: 801, size: 8, page: 1},
+  ]);
+
+  const oldDoc = makeSidebarTableDoc(false);
+  const newDoc = makeSidebarTableDoc(true);
+  for (const [left, right] of [[oldDoc, newDoc], [newDoc, oldDoc]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('complete_for_scope');
+    expect(res.unresolved).toEqual([]);
+    expect(res.differences.filter(d => d.hasTextChange || d.kind === 'Moved')).toEqual([]);
+    expect(res.alignment.some(a => a.passage)).toBe(true);
+    expect(res.alignment.some(a => a.leftPage === 1 && a.rightPage === 1 && a.leftY === 135 && a.rightY === 135)).toBe(true);
+    expect(res.alignment.some(a => a.leftPage === 1 && a.rightPage === 1 && a.leftY === 161 && a.rightY === 161)).toBe(true);
+    expect(res.alignment.some(a => a.leftPage === 1 && a.rightPage === 1 && a.leftY === 176 && a.rightY === 176)).toBe(true);
+  }
+
+  const dupDoc = makeSidebarTableDoc(true, true);
+  for (const [left, right] of [[oldDoc, dupDoc], [dupDoc, oldDoc]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.unresolved.some(u => u.reason === 'ambiguous_match')).toBe(true);
+  }
+});
+
 it('scales linearly in core checkpoints, candidate pairs, and matching phase cost across 12, 22, and 42 pages', { timeout: 30_000 }, () => {
   const report = assertPassageScaling(module, aviationProfile);
   expect(report.passes).toBe(true);

@@ -67,12 +67,47 @@ fn peer_anchor(unit: &Unit, source: &SourceIndex, peer: &SourceIndex) -> Option<
     (unit.m.raw == peer.units[j].m.raw).then_some(j)
 }
 
+// A single-line heading immediately above a multi-row, multi-column table that
+// spans the body column marks the end of the preceding prose block even when
+// the heading itself starts in a left sidebar column.
+fn heads_body_table(index: &SourceIndex, doc: &Doc, k: usize, body: &Unit) -> bool {
+    let heading = &index.units[k];
+    if !prose(heading, doc) || label(heading).is_some() {
+        return false;
+    }
+    let Some(table) = index.units.get(k + 1) else {
+        return false;
+    };
+    if table.page() != heading.page()
+        || table.cells.len() <= 1
+        || index.headers.get(k + 2) != Some(&Some(k + 1))
+    {
+        return false;
+    }
+    let h_last = heading.m.refs.iter().flatten().last().unwrap().ch(doc);
+    let t_first = table.m.refs.iter().flatten().next().unwrap().ch(doc);
+    let dy = t_first.origin[1] - h_last.origin[1];
+    if dy <= 0. || dy > 6. * h_last.size.max(t_first.size) {
+        return false;
+    }
+    let [body_left, body_right] = body.spans[0];
+    let table_left = table.spans.first().unwrap()[0];
+    let table_right = table.spans.last().unwrap()[1];
+    let [h_left, h_right] = heading.spans[0];
+    table_left <= body_right
+        && table_right >= body_left
+        && h_left <= table_right.max(body_right)
+        && table_left.min(body_left) - h_right <= 8. * h_last.size
+}
+
 fn collect_crossings(
     scopes: &mut Map<Scope, [Vec<Span>; 2]>,
     sources: [&SourceIndex; 2],
-    doc: &Doc,
+    docs: [&Doc; 2],
     side: usize,
 ) {
+    let doc = docs[side];
+    let peer_doc = docs[1 - side];
     let source = sources[side];
     let peer = sources[1 - side];
     let units = source.units;
@@ -102,11 +137,26 @@ fn collect_crossings(
                     continue;
                 }
                 // Intervening rows may themselves be candidates, such as
-                // a second copy before the unchanged closing clause.
+                // a second copy before the unchanged closing clause. A
+                // bilaterally verified table heading above a body-spanning
+                // table can also close the prose block from a sidebar column.
                 let Some((after, peer_after)) = (j + 1
                     ..second.end.min(before + MAX_SCOPE_SLOTS + 1))
-                    .filter(|&k| same_column(&units[j], &units[k], doc))
-                    .find_map(|k| peer_anchor(&units[k], source, peer).map(|peer| (k, peer)))
+                    .find_map(|k| {
+                        let same = same_column(&units[j], &units[k], doc);
+                        if !same && !heads_body_table(source, doc, k, &units[j]) {
+                            return None;
+                        }
+                        let peer_after = peer_anchor(&units[k], source, peer)?;
+                        (same
+                            || heads_body_table(
+                                peer,
+                                peer_doc,
+                                peer_after,
+                                &peer.units[peer_before],
+                            ))
+                        .then_some((k, peer_after))
+                    })
                 else {
                     continue;
                 };
@@ -136,10 +186,11 @@ fn scope_passages(
     if units[after].page() > units[before].page() + 1 {
         return;
     }
+    let after_in_column = same_column(&units[before], &units[after], doc);
     let eligible = |i: usize| {
         label(&units[i]).is_none()
             && same_column(&units[before], &units[i], doc)
-            && same_column(&units[after], &units[i], doc)
+            && (!after_in_column || same_column(&units[after], &units[i], doc))
     };
     for i in (before + 1..after).filter(|&i| eligible(i)) {
         spans.push(vec![i]);
@@ -698,6 +749,19 @@ pub struct SourceOrder {
     stacked_bottom_stamps: [Set<usize>; 2],
 }
 
+fn body_column_rows(crossing: &Crossing, side: usize, units: &[Unit], doc: &Doc) -> Vec<usize> {
+    let opening = &units[crossing.spans[side][0]];
+    crossing.spans[side]
+        .iter()
+        .copied()
+        .chain(
+            crossing.bounds[side]
+                .into_iter()
+                .filter(|&b| same_column(&units[b], opening, doc)),
+        )
+        .collect()
+}
+
 fn in_body_lane(
     range: Range<usize>,
     crossing: &Crossing,
@@ -718,9 +782,9 @@ fn in_body_lane(
     // same-page column neighbors sit outside that body range.
     let w0 = range.clone().map(|k| units[k].spans[0][0]).fold(f64::INFINITY, f64::min);
     let w1 = range.clone().map(|k| units[k].spans[0][1]).fold(f64::NEG_INFINITY, f64::max);
-    let body_rows = crossing.spans[side].iter().copied().chain(crossing.bounds[side]);
-    let left = body_rows.clone().map(|i| units[i].spans[0][0]).fold(f64::INFINITY, f64::min);
-    let right = body_rows.map(|i| units[i].spans[0][1]).fold(f64::NEG_INFINITY, f64::max);
+    let body_rows = body_column_rows(crossing, side, units, doc);
+    let left = body_rows.iter().map(|&i| units[i].spans[0][0]).fold(f64::INFINITY, f64::min);
+    let right = body_rows.iter().map(|&i| units[i].spans[0][1]).fold(f64::NEG_INFINITY, f64::max);
     if w0 > right || w1 < left {
         return false;
     }
@@ -897,10 +961,10 @@ impl SourceOrder {
         units: &[Unit],
         doc: &Doc,
     ) -> bool {
-        let body_rows = crossing.spans[side].iter().copied().chain(crossing.bounds[side]);
+        let body_rows = body_column_rows(crossing, side, units, doc);
         range.all(|k| {
             self.top_stamp_units[side].contains(&k)
-                || !body_rows.clone().any(|b| same_column(&units[k], &units[b], doc))
+                || !body_rows.iter().any(|&b| same_column(&units[k], &units[b], doc))
         })
     }
 
@@ -1104,12 +1168,12 @@ impl SourceOrder {
                 let stacked_in_body_col = (0..2).all(|s| {
                     let u = sources[s].units;
                     let range = row[s][0]..row[s][1];
-                    let body_rows = crossing.spans[s].iter().copied().chain(crossing.bounds[s]);
+                    let body_rows = body_column_rows(crossing, s, u, docs[s]);
                     range.clone().any(|k| self.stacked_bottom_stamps[s].contains(&k))
                         && !range.clone().all(|k| self.top_stamp_units[s].contains(&k))
                         && range
                             .clone()
-                            .any(|k| body_rows.clone().any(|b| same_column(&u[k], &u[b], docs[s])))
+                            .any(|k| body_rows.iter().any(|&b| same_column(&u[k], &u[b], docs[s])))
                         && in_body_lane(range, crossing, s, u, docs[s])
                 });
                 if stacked_in_body_col && row[peer][1] <= start {
@@ -1173,8 +1237,8 @@ pub fn plan(
     limit: u64,
 ) -> Option<PaginationPlan> {
     let mut scopes = Map::new();
-    for (side, doc) in docs.into_iter().enumerate() {
-        collect_crossings(&mut scopes, sources, doc, side);
+    for side in 0..2 {
+        collect_crossings(&mut scopes, sources, docs, side);
     }
     let mut scopes: Vec<_> = scopes.into_iter().collect();
     scopes.sort_unstable_by_key(|(scope, _)| *scope);

@@ -1,12 +1,14 @@
 from pathlib import Path
 import sys
 from reportlab.pdfgen import canvas
+from field_layout import inventory_pairs
 
 out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=False)
 a = "The operator must log each inspection and report any observed defects"
 b = "within two working days"
 c = "to the designated supervisor."
+inventory_pairs(out)
 
 # name, near/far distance from page 1 bottom, marginal text, revised break, revised edit
 cases = [

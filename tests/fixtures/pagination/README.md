@@ -1,6 +1,32 @@
 # Issue #36 pagination replay
 
-`generate.py` retains the eight pairs from [Issue #36](https://github.com/wlvh/policy-compare/issues/36) and adds eighty acceptance pairs and thirty separate diagnostic pairs. The PR #39 follow-ups have separately recorded [authored expectations](expectations.md). The generator defines the source text and printer coordinates. In `replay.ts`, the expectations name the intended edit, the source PDF page (one-based), and the line baseline in top-left PDF points. The checker compares those expectations with the exported text and sources and with the SVG highlights in the actual review workspace.
+`generate.py` retains all 125 pairs available at `4189015`, including the eight original pairs from [Issue #36](https://github.com/wlvh/policy-compare/issues/36). It adds the two public inventory layouts to group 1. The PR #39 follow-ups have separately recorded [authored expectations](expectations.md). The generator defines the source text and printer coordinates. In `replay.ts`, the expectations name the intended edit, the source PDF page (one-based), and the line baseline in top-left PDF points. The checker compares those expectations with the exported text and sources and with the SVG highlights in the actual review workspace.
+
+## Field regressions from Issue 36
+
+Use Node 24, the repository's MuPDF dependencies, Chrome, and the Python packages in `validation/requirements.txt`. Build the web app once, then run the group you are reviewing.
+
+```sh
+pnpm build:mupdf
+pnpm test:field-layout formal
+pnpm test:field-layout diagnostics
+```
+
+The command creates PDFs in a fresh directory, serves the built app on loopback, runs both directions, and saves the actual downloads, default card text, per-check outcomes and screenshots. It prints the evidence directory and build fingerprint. An optional second argument selects a new output directory. Set `POLICY_FIELD_BUILD_DIR` to test an existing MuPDF build. The full pagination replay also includes the four formal comparisons. MuPDF CI runs those four cases with bundled Chromium.
+
+| Group | Controlled input | Expected evidence |
+| --- | --- | --- |
+| Formal (4 directions) | Two warehouse inventory PDFs with the subsequent table heading at x=68 or x=213 on both sides | Every glyph of the old two-page passage corresponds, in order, to the new single-page passage. The table and both printed page numbers are separately locatable. A visible change item returns to the original selection. A result with no card can pass with complete paired sources. |
+| Diagnostic (4 directions) | A longer tool-transfer procedure followed by the same left/right table-title contrast | Preserve both pieces and their sources. On the historical failing side layout the long head drops out, whereas the published inventory reduction drops the short tail. |
+| Diagnostic (8 directions) | Aligned or hanging list item, with USD wrapping and the amount fixed or changing from 40,000 to 45,000 | No invented currency insertion or deletion. A real change cites the correct digit or amount in each PDF. |
+| Diagnostic (8 directions) | RATE: at the end of the old page. The next field on the new page is 44 or 106 points away. Its review year is fixed or changes from 2023 to 2024. | Both copies of the label and value are locatable. Only the authored year can produce a content edit. |
+| Diagnostic (8 directions) | Same displayed bullet, with the same Unicode map or U+2022 mapped to U+F0B7. Independently keep Count or change it to Check. | Verify page pixels against the same-word control, preserve both extracted markers and locate any actual word edit. Review how the default UI explains the marker. |
+
+The diagnostic command reports its own failures separately from group 1. For the four remapped-marker directions, a reviewer reads the default cards and compares the highlights to the unchanged-word and real-word controls. Until this review the presentation check reads `NOT_EVALUATED`. To record a decision, use the `reviewKey` from the corresponding `*-checks.json` as a key in a JSON object. Its value contains `status` (PASS or FAIL) and a nonempty `reason`. Supply that file through `POLICY_FIELD_MARKER_REVIEWS` on a replay of the same evidence. The key covers the direction, build manifest, browser version, default card text and downloaded bytes. Human assessment affects only the presentation check. Any failed or unevaluated check gives the named command a nonzero exit.
+
+The grader controls in `tests/field-layout-grader.test.ts` exercise missing heads and tails, incomplete or reversed pairings, a spurious move beside valid evidence, and an edit attributed to the wrong row. All field PDFs are fictional.
+
+## Earlier pagination controls
 
 | Control | Authored text and location |
 | --- | --- |
@@ -31,7 +57,7 @@ pnpm test:pdf
 POLICY_BROWSER_CHANNEL=bundled POLICY_REPORT_DIR="$run_dir/browser-suite" pnpm test:browser:mupdf
 ```
 
-The replay covers 165 formal comparisons. It retains 161 prior replays and adds four comparisons (`footer-dot` and `folio-left` in both directions) covering punctuated multi-line running footers and edge-adjacent numbered body clauses stacked directly above a left-aligned page counter. The centered combinations report the authored amount expectation and measured result separately from the page-number outcome. A previously reproduced missing-amount failure remains a failed amount assessment in the summary. It saves the browser downloads, screenshots of reviewed edit items, and `summary.json` outside the repository. For an unchanged passage with zero cards, the checker requires both complete sources in the accepted `alignment[].passage` of the exported result. It resolves those exact text and coordinate ranges against matching MuPDF extraction snapshots. It checks the SHA-256 of the browser's WASM response against the served build manifest. For the combined candidate, run from a committed checkout so the manifest records the intended source revision.
+The replay now schedules 169 formal comparisons. The 165 earlier comparisons include four (`footer-dot` and `folio-left` in both directions) covering punctuated multi-line running footers and edge-adjacent numbered body clauses stacked directly above a left-aligned page counter. The centered combinations report the authored amount expectation and measured result separately from the page-number outcome. A previously reproduced missing-amount failure remains a failed amount assessment in the summary. It saves the browser downloads, screenshots of reviewed edit items, and `summary.json` outside the repository. For an unchanged passage with zero cards, the checker requires both complete sources in the accepted `alignment[].passage` of the exported result. It resolves those exact text and coordinate ranges against matching MuPDF extraction snapshots. It checks the SHA-256 of the browser's WASM response against the served build manifest. For the combined candidate, run from a committed checkout so the manifest records the intended source revision.
 
 To reproduce the baseline on `c4a2dbd`, serve `STATIC_ROOT=prebuilt/mupdf` on port 8181. Run the same replay with the URL ending in `:8181/`, an output directory such as `"$run_dir/baseline"`, and `baseline` as the final argument. Baseline mode records check failures and keeps all exports.
 

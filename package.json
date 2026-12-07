@@ -15,6 +15,7 @@
     "verify:core": "pnpm build:core && pnpm test:review-readability:core && vitest run",
     "test:review-readability:core": "node tests/fixtures/review-readability/core/checks-self-test.mjs && node tests/fixtures/review-readability/core/reproduce.mjs --wasm packages/rust-core/generated/core.wasm --assert-fixed",
     "test:pdf": "pnpm build:core && tsx scripts/pdf-check.ts",
+    "test:field-layout": "tsx tests/fixtures/pagination/field-suite.ts",
     "test:rules": "pnpm build:core && tsx scripts/acceptance.ts rules",
     "test:browser": "playwright test",
     "bench:browser": "pnpm bench:compare",

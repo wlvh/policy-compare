@@ -6,6 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { chromium, expect, type Browser, type Page } from '@playwright/test';
 import { resolveLocation, snapshotDigest, type CompareResultV2, type DifferenceV2, type DocInput, type SourceLocation } from '../../../packages/contracts/index';
 import { extractPdf } from '../../../engines/mupdf/adapter';
+import { diagnosticLayouts, fieldLayouts, formalLayouts } from './field-layout';
+import { checkMarkerRendering, inspectFieldLayout } from './field-browser';
 
 let output = '';
 
@@ -598,9 +600,11 @@ export const cases: TestCase[] = [
   bodyConnected, reversed(bodyConnected),
   footerDot, reversed(footerDot),
   folioLeft, reversed(folioLeft),
+  ...formalLayouts.flatMap(id => [{id}, reversed({id})]),
 ];
 
 export async function extractSources(paths: string[], sample: TestCase): Promise<[DocInput, DocInput]> {
+  checkMarkerRendering(sample.id, paths);
   const docs: [DocInput, DocInput] = await Promise.all([
     extractPdf(readFileSync(paths[0])),
     extractPdf(readFileSync(paths[1])),
@@ -1533,7 +1537,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     : process.env.POLICY_REPLAY_ORDER_CONTROL_DIAGNOSTIC === '1' ? orderControlDiagnostics.flatMap(s => [s, reversed(s)])
     : process.env.POLICY_REPLAY_MARGIN_ROLE_DIAGNOSTIC === '1' ? marginRoleDiagnostics.flatMap(s => [s, reversed(s)])
     : process.env.POLICY_REPLAY_EDGE_EVIDENCE_DIAGNOSTIC === '1' ? edgeEvidenceDiagnostics.flatMap(s => [s, reversed(s)]) : cases;
-  const selectedCases = replayCases.filter(sample => filter.test(sample.id));
+  const fieldGroup = process.env.POLICY_REPLAY_FIELD;
+  assert.ok(!fieldGroup || ['formal', 'diagnostics'].includes(fieldGroup), 'Unknown field test group');
+  const fieldCases = fieldGroup === 'diagnostics' ? diagnosticLayouts : formalLayouts;
+  const selectedCases = (fieldGroup ? fieldCases.flatMap(id => [{id}, reversed({id})] as TestCase[]) : replayCases)
+    .filter(sample => filter.test(sample.id));
   assert.ok(selectedCases.length, 'POLICY_REPLAY_FILTER did not select any cases');
   let browser: Browser | undefined;
   const summary = [];
@@ -1543,7 +1551,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       // bounded batches while keeping the same server and revision witness.
       if (!browser || index % 12 === 0) {
         await browser?.close();
-        browser = await chromium.launch({ channel: 'chrome' });
+        browser = await chromium.launch({ channel: process.env.POLICY_BROWSER_CHANNEL === 'bundled' ? undefined : 'chrome' });
       }
       const key = sample.id + (sample.reverse ? '-reverse' : '');
       const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
@@ -1568,13 +1576,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       const result: CompareResultV2 = JSON.parse(bytes.toString());
       const { releaseId, revision, engineVersion, coreArtifact } = manifest;
       try {
-        const amounts = await inspect(page, result, docs, sample, key, output);
+        const field = fieldLayouts.has(sample.id);
+        const fieldStatus = field ? await inspectFieldLayout(page, result, docs, sample.id, !!sample.reverse, key, output, manifest, bytes) : undefined;
+        const amounts = field ? undefined : await inspect(page, result, docs, sample, key, output);
         const knownGap = amounts?.status === 'KNOWN_FAIL';
-        summary.push({ key, pass: !knownGap, knownGap, amounts,
+        const pending = fieldStatus === 'NOT_EVALUATED';
+        summary.push({ key, pass: !knownGap && !pending, knownGap, amounts, fieldStatus,
           pageNumbers: sample.pageNumbers ? 'PASS' : undefined, releaseId, revision, engineVersion, coreArtifact });
-        console.log(knownGap ? 'PARTIAL (known amount failure)' : 'PASS', key);
+        console.log(pending ? 'NOT_EVALUATED' : knownGap ? 'PARTIAL (known amount failure)' : 'PASS', key);
       } catch (error) {
-        summary.push({ key, pass: false, error: String(error), releaseId, revision, engineVersion, coreArtifact });
+        summary.push({ key, pass: false, fieldStatus: fieldLayouts.has(sample.id) ? 'FAIL' : undefined,
+          error: String(error), releaseId, revision, engineVersion, coreArtifact });
         console.log('FAIL', key, String(error).split('\n')[0]);
       }
       await page.close();
@@ -1583,5 +1595,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     await browser?.close();
     writeFileSync(join(output, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
   }
-  if (mode !== 'baseline') assert.equal(summary.filter(x => !x.pass && !x.knownGap).length, 0);
+  if (fieldGroup) {
+    const passed = summary.filter(s => s.pass).length;
+    const pending = summary.filter(s => s.fieldStatus === 'NOT_EVALUATED').length;
+    console.log(`${fieldGroup}: ${passed} passed, ${summary.length - passed - pending} failed, ${pending} not evaluated (${summary.length}/${selectedCases.length} executed)`);
+    if (mode !== 'baseline' && passed !== selectedCases.length) process.exitCode = 1;
+  } else if (mode !== 'baseline') {
+    assert.equal(summary.filter(x => !x.pass && !x.knownGap).length, 0);
+  }
 }
