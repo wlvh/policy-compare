@@ -133,4 +133,72 @@ describe('field-layout grader controls', () => {
       expect.objectContaining({name: 'no unsupported movement or unmatched content', status: 'FAIL'}),
     );
   });
+  it('accepts a relocated closing sentence with a genuinely added note and rejects false tail edits or missing movement', () => {
+    const noteText = 'The north bay opens on Friday.';
+    const closingText = 'Stock cards remain on file.';
+    const closingInputs: Docs = [
+      textDoc([
+        {page: 0, x: 213, y: 703, text: start},
+        {page: 1, x: 213, y: 61, text: end},
+        {page: 1, x: 213, y: 290, text: closingText},
+      ]),
+      textDoc([
+        {page: 0, x: 213, y: 690, text: noteText},
+        {page: 1, x: 213, y: 30, text: closingText},
+        {page: 1, x: 213, y: 61, text: start},
+        {page: 1, x: 213, y: 73, text: end},
+      ]),
+    ];
+    const closingTruth: FieldTruth[] = closingInputs.map((doc, idx) => {
+      const rows = doc.pages.flatMap(p => p.lines.map(line => {
+        const chars = p.chars.filter(c => line.charIds.includes(c.id));
+        return {page: p.pageIndex + 1, text: chars.map(c => c.text).join(''), chars};
+      }));
+      const closing = rows.find(r => r.text === closingText)!;
+      const note = rows.find(r => r.text === noteText);
+      const bodyRows = rows.filter(r => r.text !== closingText && r.text !== noteText);
+      return {
+        body: bodyRows,
+        movedRows: [closing],
+        oneSidedRow: note,
+        edit: note ? {source: note, changed: note.chars} : undefined,
+        query: rows,
+      };
+    });
+    const bodyLocs = closingTruth.map((t, i) => t.body!.map(row => location(row, i ? 'right' : 'left')));
+    const closingLocs = closingTruth.map((t, i) => location(t.movedRows![0], i ? 'right' : 'left'));
+    const noteLoc = location(closingTruth[1].oneSidedRow!, 'right');
+
+    const valid = blank(closingInputs);
+    valid.alignment.push({...anchor, passage: {left: bodyLocs[0], right: bodyLocs[1]}});
+    valid.differences.push({...difference([closingLocs[0]], [closingLocs[1]]), kind: 'Moved'});
+    valid.differences.push({
+      ...difference([], [noteLoc]),
+      kind: 'Added',
+      correspondence: 'unmatched',
+      hasTextChange: true,
+      textOps: [{kind: 'insert', text: noteText, left: [], right: [noteLoc]}],
+    });
+    expect(gradeExport(valid, closingInputs, closingTruth).every(c => c.status === 'PASS')).toBe(true);
+
+    const missingClosingMove = blank(closingInputs);
+    missingClosingMove.alignment.push({...anchor, passage: {left: bodyLocs[0], right: bodyLocs[1]}});
+    missingClosingMove.differences.push(valid.differences[1]);
+    expect(gradeExport(missingClosingMove, closingInputs, closingTruth)).toContainEqual(
+      expect.objectContaining({name: 'moved closing sentence reported with both sources', status: 'FAIL'}),
+    );
+
+    const falseTailOrphan = blank(closingInputs);
+    falseTailOrphan.alignment.push({...anchor, passage: {left: bodyLocs[0], right: bodyLocs[1]}});
+    falseTailOrphan.differences.push(...valid.differences, {
+      ...difference([bodyLocs[0][1]], []),
+      kind: 'Removed',
+      correspondence: 'unmatched',
+      hasTextChange: true,
+      textOps: [{kind: 'delete', text: end, left: [bodyLocs[0][1]], right: []}],
+    });
+    expect(gradeExport(falseTailOrphan, closingInputs, closingTruth)).toContainEqual(
+      expect.objectContaining({name: 'no unsupported movement or unmatched content', status: 'FAIL'}),
+    );
+  });
 });

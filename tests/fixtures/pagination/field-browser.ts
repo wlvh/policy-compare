@@ -37,7 +37,10 @@ export async function inspectFieldLayout(page: Page, result: CompareResultV2, do
   const visible = await cards.evaluateAll(ns => ns.map(n => ({id: n.getAttribute('data-change-id'), text: (n as HTMLElement).innerText})));
   const allEdits = truth.flatMap(t => editsOf(t));
   const edits = allEdits.flatMap(e => e.changed);
-  const expectsTableMove = truth.some(t => t.tableMoved);
+  const movedTargets = truth.map(t => t.movedRows ?? (t.tableMoved ? t.table ?? [] : []));
+  const expectsMove = movedTargets.some(rows => rows.length > 0);
+  const expectsOneSidedOnly = truth.some(t => t.oneSidedRow)
+    && truth.every(t => editsOf(t).length === (t.oneSidedRow ? 1 : 0));
   const expectsAmbiguous = truth.some(t => (t.duplicateHeads?.length ?? 0) > 1);
   const bodyAnchor = truth.map(t => t.body?.[0] ?? t.query[0]);
   const relevant = result.differences.find(d => visible.some(c => c.id === d.id) && (
@@ -47,19 +50,22 @@ export async function inspectFieldLayout(page: Page, result: CompareResultV2, do
         d.right.some(l => l.charIds.includes(bodyAnchor[1].chars[0].id)))));
   const card = relevant && page.locator(`.cards [data-change-id="${relevant.id}"]`);
   try {
-    if (expectsTableMove) {
+    if (expectsMove) {
       await page.getByRole('checkbox', {name: 'Synchronized scrolling'}).uncheck();
-      const movedCard = cards.filter({has: page.locator('.badge', {hasText: /^Moved\b/})}).filter({hasText: 'STORAGE TABLE:'}).first();
+      const movedCard = cards.filter({has: page.locator('.badge', {hasText: /^Moved\b/})}).filter({hasText: movedTargets[0][0].text}).first();
       await expect(movedCard).toBeVisible();
       await movedCard.click();
       const viewMoved = movedCard.getByRole('button', {name: /View (both sources|source)/}).first();
       if (await viewMoved.count()) await viewMoved.click();
-      for (const [i, t] of truth.entries()) await glyphInView(page, i, t.table![0]);
+      for (const [i, rows] of movedTargets.entries()) await glyphInView(page, i, rows[0]);
     } else {
       await expect(cards.locator('.badge').filter({hasText: /^Moved\b/})).toHaveCount(0);
     }
     if (!edits.length && !truth[0].marker) {
       await expect(cards.locator('.badge').filter({hasText: /^(Text changed|No correspondence established)$/})).toHaveCount(0, {timeout: 1000});
+    } else if (expectsOneSidedOnly) {
+      await expect(cards.locator('.badge').filter({hasText: /^Text changed$/})).toHaveCount(0, {timeout: 1000});
+      await expect(cards.locator('.badge').filter({hasText: /^No correspondence established$/})).toHaveCount(1);
     }
     if (expectsAmbiguous) {
       const manyIndex = truth.findIndex(t => (t.duplicateHeads?.length ?? 0) > 1);
@@ -85,6 +91,17 @@ export async function inspectFieldLayout(page: Page, result: CompareResultV2, do
           const action = editCard.getByRole('button', {name: /View (both sources|source)/}).first();
           if (await action.count()) await action.click();
           await glyphInView(page, i, edit.source, edit.changed[0]);
+        }
+      }
+      if (truth[0].body) {
+        const bodyDiff = result.differences.find(d => visible.some(c => c.id === d.id) && d.kind !== 'Moved' && !d.hasTextChange &&
+          d.left.some(l => l.charIds.includes(truth[0].body![0].chars[0].id)));
+        if (bodyDiff) {
+          const bodyCard = page.locator(`.cards [data-change-id="${bodyDiff.id}"]`);
+          await bodyCard.click();
+          const action = bodyCard.getByRole('button', {name: /View (both sources|source)/}).first();
+          if (await action.count()) await action.click();
+          for (const [i, t] of truth.entries()) await glyphInView(page, i, t.body![0]);
         }
       }
     } else if (card) {

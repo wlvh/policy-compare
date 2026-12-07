@@ -6,6 +6,10 @@ export const controlLayouts = [
   'field-table-stationary', 'field-table-above-opening', 'field-table-after-opening', 'field-table-true-edits',
   'field-inventory-side-word', 'field-inventory-body-word',
   'field-inventory-side-copy', 'field-inventory-body-copy',
+  'field-ending-center-still', 'field-ending-center-moved',
+  'field-ending-aligned-still', 'field-ending-aligned-moved',
+  'field-ending-side-aligned-moved',
+  'field-ending-note-still', 'field-ending-note-moved',
 ];
 export const diagnosticLayouts = [
   'field-transfer-side', 'field-transfer-body',
@@ -22,6 +26,8 @@ export type FieldTruth = {
   body?: Source[];
   table?: Source[];
   tableMoved?: boolean;
+  movedRows?: Source[];
+  oneSidedRow?: Source;
   duplicateHeads?: Source[];
   query: Source[]; // Real user lookups with independently authored page and position.
   edit?: Edit;
@@ -112,6 +118,42 @@ export function fieldTruth(id: string, doc: DocInput, revised: boolean): FieldTr
         at(2, 213, 290, 'Stock cards remain on file.'),
         at(1, 293, 801, 'Page 1'),
         at(2, 293, 801, folio),
+      ],
+    };
+  }
+  if (id.startsWith('field-ending-')) {
+    const moved = id.endsWith('-moved');
+    const aligned = id.includes('-aligned-');
+    const addedNote = id.includes('-note-');
+    const headingX = id.includes('-side-') ? 68 : 213;
+    const folioX = aligned ? 213 : 293;
+    const page = revised ? 2 : 1, y = revised ? 61 : 703;
+    const body = [0, 10, 20, 30, 40].map(dy => at(page, 213, y + dy));
+    if (!revised) body.push(at(2, 213, 61));
+    assert.equal(body.map(s => s.text).join(' '), inventory, 'Authored inventory paragraph');
+    const headerY = revised ? 135 : 95;
+    const table = [
+      at(2, headingX, headerY, 'STORAGE TABLE:'),
+      at(2, 81, headerY + 26, 'Item'), at(2, 315, headerY + 26, 'Count'),
+      at(2, 81, headerY + 41, 'Box A'), at(2, 315, headerY + 41, '19'),
+    ];
+    const stock = at(2, 213, revised && moved ? 30 : 290, 'Stock cards remain on file.');
+    const note = revised && addedNote ? at(1, 213, 690, 'The north bay opens on Friday.') : undefined;
+    return {
+      body,
+      table,
+      movedRows: moved ? [stock] : undefined,
+      oneSidedRow: note,
+      edit: note ? expectedEdit(note, 0, note.chars.length) : undefined,
+      query: [
+        at(1, 213, 635, 'Access is recorded in the shift register.'),
+        ...(note ? [note] : []),
+        at(page, 213, y, 'Inventory record'),
+        at(2, 213, revised ? 101 : 61, 'remaining instruments'),
+        ...table,
+        stock,
+        at(1, folioX, 801, 'Page 1'),
+        at(2, folioX, 801, 'Page 2'),
       ],
     };
   }
@@ -234,24 +276,29 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
     for (const loc of locations) assert.ok(resolveLocation(loc, docs), 'Wrong source for ' + loc.text);
   });
   const expectsTableMove = truth.some(t => t.tableMoved);
+  const movedTargets = truth.map(t => t.movedRows ?? (t.tableMoved ? t.table ?? [] : []));
+  const expectsMove = movedTargets.some(rows => rows.length > 0);
   const expectsAmbiguous = truth.some(t => (t.duplicateHeads?.length ?? 0) > 1);
-  const tableCharIds = truth.map(t => new Set((t.table ?? []).flatMap(row => row.chars.map(c => c.id))));
+  const movedCharIds = movedTargets.map(rows => new Set(rows.flatMap(row => row.chars.map(c => c.id))));
   check(checks, 'no unsupported movement or unmatched content', () => {
     for (const d of pairs) {
       if (d.kind === 'Moved') {
-        assert.ok(expectsTableMove, 'No content changed its relative order');
+        assert.ok(expectsMove, 'No content changed its relative order');
         assert.ok(
           d.left.length && d.right.length
-          && d.left.every(l => l.charIds.every(id => tableCharIds[0].has(id)))
-          && d.right.every(l => l.charIds.every(id => tableCharIds[1].has(id))),
-          'Moved reported outside the relocated table: ' + (d.oldText || d.newText),
+          && d.left.every(l => l.charIds.every(id => movedCharIds[0].has(id)))
+          && d.right.every(l => l.charIds.every(id => movedCharIds[1].has(id))),
+          'Moved reported outside the relocated content: ' + (d.oldText || d.newText),
         );
       }
       const oneSided = !d.left.length || !d.right.length || d.correspondence === 'unmatched' || d.correspondence === 'ambiguous';
       if (oneSided) {
-        // A separately displayed raw marker is valid when its role remains uncertain.
+        // A separately displayed raw marker or authored one-sided note must match its exact source.
         const sources = [...d.left, ...d.right];
-        assert.ok(sources.length && sources.every(isMarkerSource), 'Unexpected one-sided record: ' + (d.oldText || d.newText));
+        assert.ok(
+          sources.length && sources.every(loc => isMarkerSource(loc) || isOneSidedSource(loc)),
+          'Unexpected one-sided record: ' + (d.oldText || d.newText),
+        );
       }
       if (d.hasTextChange && !truth.some(t => editsOf(t).length || t.marker)) {
         assert.equal(d.oldText.replace(/\s/g, ''), d.newText.replace(/\s/g, ''), 'Unexpected text change');
@@ -267,6 +314,10 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
     const marker = truth[loc.side === 'left' ? 0 : 1].marker;
     return marker && loc.charIds.every(id => marker.chars.some(c => c.id === id));
   }
+  function isOneSidedSource(loc: SourceLocation) {
+    const row = truth[loc.side === 'left' ? 0 : 1].oneSidedRow;
+    return !!row && loc.pageIndex === row.page - 1 && loc.charIds.every(id => row.chars.some(c => c.id === id));
+  }
   if (truth[0].body) {
     check(checks, 'whole paragraph paired across the page break', () => fullCorrespondence(result, truth));
   }
@@ -278,14 +329,17 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
       }
     });
   }
-  if (expectsTableMove) {
-    check(checks, 'moved table reported with both sources', () => {
-      const [leftHeading, rightHeading] = [truth[0].table![0], truth[1].table![0]];
+  if (expectsMove) {
+    const moveCheckName = expectsTableMove
+      ? 'moved table reported with both sources'
+      : 'moved closing sentence reported with both sources';
+    check(checks, moveCheckName, () => {
+      const [leftMoved, rightMoved] = [movedTargets[0][0], movedTargets[1][0]];
       const touches = (locs: SourceLocation[], row: Source) =>
         locs.some(l => l.pageIndex === row.page - 1 && l.charIds.includes(row.chars[0].id));
       assert.ok(
-        pairs.some(d => d.kind === 'Moved' && touches(d.left, leftHeading) && touches(d.right, rightHeading)),
-        'Relocated table heading must be reported as Moved with both sources',
+        pairs.some(d => d.kind === 'Moved' && touches(d.left, leftMoved) && touches(d.right, rightMoved)),
+        'Relocated content must be reported as Moved with both sources',
       );
     });
   }

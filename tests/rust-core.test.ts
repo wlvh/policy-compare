@@ -1288,6 +1288,83 @@ it('closes a cross-page prose block at a bilaterally verified sidebar table head
       }
     }
   }
+
+  const makeMovedClosingDoc = (
+    revised: boolean,
+    opts: {
+      headingX: number;
+      folioX: number;
+      moveClosing: boolean;
+      addedNote?: {text: string; y: number};
+      duplicateCopy?: boolean;
+    },
+  ) => textDoc([
+    {text: 'Access is recorded in the shift register.', x: 213, y: 635, size: 9, page: 0},
+    ...(revised && opts.addedNote ? [{text: opts.addedNote.text, x: 213, y: opts.addedNote.y, size: 9, page: 0}] : []),
+    ...(revised ? [] : [{text: first, x: 213, y: 703, size: 9, page: 0}]),
+    {text: 'Page 1', x: opts.folioX, y: 801, size: 9, page: 0},
+    ...(revised && opts.moveClosing ? [{text: 'Stock cards remain on file.', x: 213, y: 30, size: 9, page: 1}] : []),
+    {text: revised ? `${first} ${tail}` : tail, x: 213, y: 61, size: 9, page: 1},
+    ...(revised && opts.duplicateCopy ? [{text: `${first} ${tail}`, x: 213, y: 95, size: 9, page: 1}] : []),
+    {text: 'STORAGE TABLE:', x: opts.headingX, y: revised ? (opts.duplicateCopy ? 209 : 135) : 95, size: 9, page: 1},
+    {text: 'Item', x: 81, y: (revised ? (opts.duplicateCopy ? 209 : 135) : 95) + 26, size: 9, page: 1},
+    {text: 'Count', x: 315, y: (revised ? (opts.duplicateCopy ? 209 : 135) : 95) + 26, size: 9, page: 1},
+    {text: 'Box A', x: 81, y: (revised ? (opts.duplicateCopy ? 209 : 135) : 95) + 41, size: 9, page: 1},
+    {text: '19', x: 315, y: (revised ? (opts.duplicateCopy ? 209 : 135) : 95) + 41, size: 9, page: 1},
+    ...(!(revised && opts.moveClosing) ? [{text: 'Stock cards remain on file.', x: 213, y: 290, size: 9, page: 1}] : []),
+    {text: 'Page 2', x: opts.folioX, y: 801, size: 9, page: 1},
+  ]);
+
+  for (const headingX of [213, 68]) {
+    for (const folioX of [213, 293]) {
+      for (const moveClosing of [false, true]) {
+        const oldClosing = makeMovedClosingDoc(false, {headingX, folioX, moveClosing});
+        const newClosing = makeMovedClosingDoc(true, {headingX, folioX, moveClosing});
+        for (const [left, right] of [[oldClosing, newClosing], [newClosing, oldClosing]] as const) {
+          const res = compare(left, right);
+          expect(res.status).toBe('complete_for_scope');
+          expect(res.unresolved).toEqual([]);
+          expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+          expect(res.alignment.filter(a => a.passage)).toHaveLength(1);
+          const moved = res.differences.filter(d => d.kind === 'Moved');
+          if (moveClosing) {
+            expect(moved.map(d => d.oldText)).toEqual(['Stock cards remain on file.']);
+          } else {
+            expect(moved).toEqual([]);
+          }
+        }
+      }
+    }
+  }
+
+  for (const addedNote of [
+    {text: 'The north bay opens on Friday.', y: 690},
+    {text: 'The clerk opens the register.', y: 712},
+  ]) {
+    for (const moveClosing of [false, true]) {
+      const oldNote = makeMovedClosingDoc(false, {headingX: 213, folioX: 293, moveClosing, addedNote});
+      const newNote = makeMovedClosingDoc(true, {headingX: 213, folioX: 293, moveClosing, addedNote});
+      for (const [rev, [left, right]] of [[false, [oldNote, newNote]], [true, [newNote, oldNote]]] as const) {
+        const res = compare(left, right);
+        expect(res.status).toBe('complete_for_scope');
+        expect(res.unresolved).toEqual([]);
+        expect(res.alignment.filter(a => a.passage)).toHaveLength(1);
+        const edits = res.differences.filter(d => d.hasTextChange);
+        expect(edits).toHaveLength(1);
+        expect(edits[0].kind).toBe(rev ? 'Removed' : 'Added');
+        expect(rev ? edits[0].oldText : edits[0].newText).toBe(addedNote.text);
+      }
+    }
+  }
+
+  const oldFallbackDup = makeMovedClosingDoc(false, {headingX: 213, folioX: 213, moveClosing: true, duplicateCopy: true});
+  const newFallbackDup = makeMovedClosingDoc(true, {headingX: 213, folioX: 213, moveClosing: true, duplicateCopy: true});
+  for (const [left, right] of [[oldFallbackDup, newFallbackDup], [newFallbackDup, oldFallbackDup]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+    expect(res.unresolved.some(u => u.reason === 'ambiguous_match')).toBe(true);
+  }
 });
 
 it('scales linearly in core checkpoints, candidate pairs, and matching phase cost across 12, 22, and 42 pages', { timeout: 30_000 }, () => {

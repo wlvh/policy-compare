@@ -100,8 +100,14 @@ fn heads_body_table(index: &SourceIndex, doc: &Doc, k: usize, body: &Unit) -> bo
         && table_left.min(body_left) - h_right <= 8. * h_last.size
 }
 
+struct CrossingSeed {
+    side: usize,
+    span: Span,
+    scopes: Vec<Scope>,
+}
+
 fn collect_crossings(
-    scopes: &mut Map<Scope, [Vec<Span>; 2]>,
+    seeds: &mut Vec<CrossingSeed>,
     sources: [&SourceIndex; 2],
     docs: [&Doc; 2],
     side: usize,
@@ -136,12 +142,11 @@ fn collect_crossings(
                 if !same_column(&units[i], &units[j], doc) || label(&units[j]).is_some() {
                     continue;
                 }
-                // Intervening rows may themselves be candidates, such as
-                // a second copy before the unchanged closing clause. Prefer a
-                // non-table same-column bound whose peer window can contain a
-                // body passage; fall back to a table heading (including a
-                // bilaterally verified sidebar table heading) when no later
-                // same-column prose bound closes the scope.
+                // Intervening rows may themselves be candidates, or a candidate
+                // closing line (either ordinary prose or a table heading) may
+                // have moved ahead of the target passage on the peer side. Keep
+                // bilateral closing bounds in priority order so plan() can fall
+                // back within budget when the first window fails to pair [i, j].
                 let end = second.end.min(before + MAX_SCOPE_SLOTS + 1);
                 let valid_peer = |peer_after: usize| {
                     if !(2..=MAX_SCOPE_SLOTS).contains(&peer_after.saturating_sub(peer_before))
@@ -161,41 +166,43 @@ fn collect_crossings(
                                 || same_column(&peer.units[peer_after], &peer.units[m], peer_doc))
                     })
                 };
-                let same_after = (j + 1..end).find_map(|k| {
-                    if !same_column(&units[j], &units[k], doc)
-                        || heads_body_table(source, doc, k, &units[j])
-                    {
-                        return None;
+                let to_scope = |(after, peer_after): (usize, usize)| {
+                    let mut scope = [[before, after], [peer_before, peer_after]];
+                    if side == 1 {
+                        scope.swap(0, 1);
                     }
-                    let peer_after = peer_anchor(&units[k], source, peer)?;
-                    valid_peer(peer_after).then_some((k, peer_after))
-                });
-                let table_after = || {
-                    (j + 1..end).find_map(|k| {
-                        let same = same_column(&units[j], &units[k], doc);
-                        if !same && !heads_body_table(source, doc, k, &units[j]) {
-                            return None;
-                        }
-                        let peer_after = peer_anchor(&units[k], source, peer)?;
-                        (valid_peer(peer_after)
-                            && (same
-                                || heads_body_table(
-                                    peer,
-                                    peer_doc,
-                                    peer_after,
-                                    &peer.units[peer_before],
-                                )))
-                        .then_some((k, peer_after))
-                    })
+                    scope
                 };
-                let Some((after, peer_after)) = same_after.or_else(table_after) else {
-                    continue;
-                };
-                let mut scope = [[before, after], [peer_before, peer_after]];
-                if side == 1 {
-                    scope.swap(0, 1);
+                let mut candidate_scopes = Vec::new();
+                let mut table_scopes = Vec::new();
+                for k in j + 1..end {
+                    let same = same_column(&units[j], &units[k], doc);
+                    let table = heads_body_table(source, doc, k, &units[j]);
+                    if !same && !table {
+                        continue;
+                    }
+                    let Some(peer_after) = peer_anchor(&units[k], source, peer) else {
+                        continue;
+                    };
+                    if !valid_peer(peer_after) {
+                        continue;
+                    }
+                    if same && !table {
+                        candidate_scopes.push(to_scope((k, peer_after)));
+                    } else if same
+                        || heads_body_table(peer, peer_doc, peer_after, &peer.units[peer_before])
+                    {
+                        table_scopes.push(to_scope((k, peer_after)));
+                    }
                 }
-                scopes.entry(scope).or_default()[side].push(vec![i, j]);
+                candidate_scopes.extend(table_scopes);
+                if !candidate_scopes.is_empty() {
+                    seeds.push(CrossingSeed {
+                        side,
+                        span: vec![i, j],
+                        scopes: candidate_scopes,
+                    });
+                }
             }
         }
     }
@@ -1262,124 +1269,162 @@ pub fn plan(
     candidates: &mut u64,
     limit: u64,
 ) -> Option<PaginationPlan> {
-    let mut scopes = Map::new();
+    let mut seeds = Vec::new();
     for side in 0..2 {
-        collect_crossings(&mut scopes, sources, docs, side);
+        collect_crossings(&mut seeds, sources, docs, side);
     }
-    let mut scopes: Vec<_> = scopes.into_iter().collect();
-    scopes.sort_unstable_by_key(|(scope, _)| *scope);
-    let mut hits = Vec::new();
-    let mut claims = [Map::<usize, usize>::new(), Map::new()];
-    let mut witnesses = [Set::new(), Set::new()];
-    for (scope, mut spans) in scopes {
-        for side in 0..2 {
-            scope_passages(
-                sources[side],
-                boundaries[side],
-                docs[side],
-                scope[side],
-                &mut spans[side],
-            );
+    let mut seed_done = vec![false; seeds.len()];
+    let mut tested_pairs = Map::<[Span; 2], bool>::new();
+    let mut tested_retained = Set::<[Span; 2]>::new();
+    let mut pair_scopes = Map::<[Span; 2], Scope>::new();
+    let mut step = 0;
+    loop {
+        let mut batch = Map::<Scope, ([Vec<Span>; 2], Vec<usize>)>::new();
+        for (idx, seed) in seeds.iter().enumerate() {
+            if !seed_done[idx]
+                && let Some(&scope) = seed.scopes.get(step)
+            {
+                let entry = batch.entry(scope).or_default();
+                entry.0[seed.side].push(seed.span.clone());
+                entry.1.push(idx);
+            }
         }
-        let texts = [0, 1].map(|side| {
-            let units = sources[side].units;
-            spans[side]
-                .iter()
-                .map(|span| {
-                    let parts: Vec<_> = span
-                        .iter()
-                        .map(|&i| words(&units[i].m.raw))
-                        .collect();
-                    let crosses = units[span[0]].page() != units[*span.last().unwrap()].page();
-                    let seam = crosses.then(|| parts[0].split(' ').count());
-                    let wording = parts.join(" ");
-                    let length = wording.split(' ').count();
-                    (wording, seam, length)
-                })
-                .collect::<Vec<_>>()
-        });
-        let mut matches = [Set::new(), Set::new()];
-        let mut retained_splits = vec![];
-        let mut count = 0;
-        for (i, old) in spans[0].iter().enumerate() {
-            for (j, new) in spans[1].iter().enumerate() {
-                let (old_text, old_seam, old_len) = &texts[0][i];
-                let (new_text, new_seam, new_len) = &texts[1][j];
-                if old_seam.is_none() && new_seam.is_none() {
-                    continue;
-                }
-                crate::checkpoint();
-                let same_text = old_text == new_text;
-                if same_text && old_seam.is_some() && old_seam == new_seam {
-                    retained_splits.push((i, j));
-                    continue;
-                }
-                // Same-page multi-row chains participate as exact-wording reflow
-                // competitors; wording edits remain on single-row or cross-page spans.
-                if !same_text
-                    && ((old.len() > 1 && old_seam.is_none())
-                        || (new.len() > 1 && new_seam.is_none()))
-                {
-                    continue;
-                }
-                // Check the necessary length and prefix before spending a
-                // shared candidate on a possible wording correspondence.
-                if !same_text {
-                    let allowed_length = if old_seam.is_some() && new_seam.is_some() {
-                        (1..=4).contains(&old_len.abs_diff(*new_len))
-                    } else {
-                        old_len == new_len
-                    };
-                    if !allowed_length
-                        || !old_text.split(' ').take(3).eq(new_text.split(' ').take(3))
+        if batch.is_empty() {
+            break;
+        }
+        step += 1;
+        let mut batch: Vec<_> = batch.into_iter().collect();
+        batch.sort_unstable_by_key(|(scope, _)| *scope);
+        for (scope, (mut spans, seed_indices)) in batch {
+            for side in 0..2 {
+                scope_passages(
+                    sources[side],
+                    boundaries[side],
+                    docs[side],
+                    scope[side],
+                    &mut spans[side],
+                );
+            }
+            let texts = [0, 1].map(|side| {
+                let units = sources[side].units;
+                spans[side]
+                    .iter()
+                    .map(|span| {
+                        let parts: Vec<_> = span
+                            .iter()
+                            .map(|&i| words(&units[i].m.raw))
+                            .collect();
+                        let crosses = units[span[0]].page() != units[*span.last().unwrap()].page();
+                        let seam = crosses.then(|| parts[0].split(' ').count());
+                        let wording = parts.join(" ");
+                        let length = wording.split(' ').count();
+                        (wording, seam, length)
+                    })
+                    .collect::<Vec<_>>()
+            });
+            let mut matches = [Set::new(), Set::new()];
+            let mut retained_splits = vec![];
+            let mut matched_pairs = Vec::new();
+            for (i, old) in spans[0].iter().enumerate() {
+                for (j, new) in spans[1].iter().enumerate() {
+                    let (old_text, old_seam, old_len) = &texts[0][i];
+                    let (new_text, new_seam, new_len) = &texts[1][j];
+                    if old_seam.is_none() && new_seam.is_none() {
+                        continue;
+                    }
+                    crate::checkpoint();
+                    let same_text = old_text == new_text;
+                    if same_text && old_seam.is_some() && old_seam == new_seam {
+                        retained_splits.push((i, j));
+                        continue;
+                    }
+                    // Same-page multi-row chains participate as exact-wording reflow
+                    // competitors; wording edits remain on single-row or cross-page spans.
+                    if !same_text
+                        && ((old.len() > 1 && old_seam.is_none())
+                            || (new.len() > 1 && new_seam.is_none()))
                     {
                         continue;
                     }
-                }
-                if *candidates >= limit {
-                    return None;
-                }
-                *candidates += 1;
-                if same_text || bounded_edit(old_text, new_text, [*old_seam, *new_seam]) {
-                    matches[0].insert(i);
-                    matches[1].insert(j);
-                    count += 1;
-                }
-            }
-        }
-        if count == 0 {
-            continue;
-        }
-        // Ordinary matching handles a retained split in isolation. Include
-        // it here when one of its occurrences has another possible partner.
-        let competitors: Vec<_> = retained_splits
-            .into_iter()
-            .filter(|(i, j)| matches[0].contains(i) || matches[1].contains(j))
-            .collect();
-        count += competitors.len();
-        for (i, j) in competitors {
-            if *candidates >= limit {
-                return None;
-            }
-            *candidates += 1;
-            matches[0].insert(i);
-            matches[1].insert(j);
-        }
-        let supported = [0, 1].map(|side| {
-            witnesses[side].extend(scope[side]);
-            spans[side]
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| matches[side].contains(i))
-                .map(|(_, span)| {
-                    for &i in span {
-                        *claims[side].entry(i).or_default() += 1;
+                    // Check the necessary length and prefix before spending a
+                    // shared candidate on a possible wording correspondence.
+                    if !same_text {
+                        let allowed_length = if old_seam.is_some() && new_seam.is_some() {
+                            (1..=4).contains(&old_len.abs_diff(*new_len))
+                        } else {
+                            old_len == new_len
+                        };
+                        if !allowed_length
+                            || !old_text.split(' ').take(3).eq(new_text.split(' ').take(3))
+                        {
+                            continue;
+                        }
                     }
-                    span.clone()
-                })
-                .collect::<Vec<_>>()
-        });
-        hits.push((scope, supported, count));
+                    let key = [old.clone(), new.clone()];
+                    let ok = if let Some(&cached) = tested_pairs.get(&key) {
+                        cached
+                    } else {
+                        if *candidates >= limit {
+                            return None;
+                        }
+                        *candidates += 1;
+                        let matched =
+                            same_text || bounded_edit(old_text, new_text, [*old_seam, *new_seam]);
+                        tested_pairs.insert(key.clone(), matched);
+                        matched
+                    };
+                    if ok {
+                        matches[0].insert(i);
+                        matches[1].insert(j);
+                        matched_pairs.push(key);
+                    }
+                }
+            }
+            if matched_pairs.is_empty() {
+                continue;
+            }
+            // Ordinary matching handles a retained split in isolation. Include
+            // it here when one of its occurrences has another possible partner.
+            let competitors: Vec<_> = retained_splits
+                .into_iter()
+                .filter(|(i, j)| matches[0].contains(i) || matches[1].contains(j))
+                .collect();
+            for (i, j) in competitors {
+                let key = [spans[0][i].clone(), spans[1][j].clone()];
+                if tested_retained.insert(key.clone()) {
+                    if *candidates >= limit {
+                        return None;
+                    }
+                    *candidates += 1;
+                }
+                matches[0].insert(i);
+                matches[1].insert(j);
+                matched_pairs.push(key);
+            }
+            for &idx in &seed_indices {
+                let seed = &seeds[idx];
+                if matched_pairs.iter().any(|pair| pair[seed.side] == seed.span) {
+                    seed_done[idx] = true;
+                }
+            }
+            for pair in matched_pairs {
+                pair_scopes.entry(pair).or_insert(scope);
+            }
+        }
+    }
+    let mut entries: Vec<_> = pair_scopes.into_iter().collect();
+    entries.sort_unstable_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+    let mut claims = [Map::<usize, usize>::new(), Map::new()];
+    let mut witnesses = [Set::new(), Set::new()];
+    let mut scope_counts = Map::<Scope, usize>::new();
+    for (pair, scope) in &entries {
+        *scope_counts.entry(*scope).or_default() += 1;
+        for side in 0..2 {
+            witnesses[side].extend(scope[side]);
+            for &i in &pair[side] {
+                *claims[side].entry(i).or_default() += 1;
+            }
+        }
     }
     let mut result = PaginationPlan {
         confirmed: vec![],
@@ -1389,19 +1434,19 @@ pub fn plan(
     let mut forward = Map::<usize, Set<usize>>::new();
     let mut backward = Map::<usize, Set<usize>>::new();
     let mut joined_rows = [Set::new(), Set::new()];
-    for (scope, spans, count) in hits {
-        if count != 1
+    let mut uncertain_entries = Vec::<([Span; 2], Scope)>::new();
+    for (pair, scope) in entries {
+        if scope_counts[&scope] != 1
             || (0..2).any(|s| {
-                spans[s][0]
+                pair[s]
                     .iter()
                     .any(|i| claims[s][i] > 1 || witnesses[s].contains(i))
             })
             || (0..2).any(|s| scope[s].iter().any(|i| claims[s].contains_key(i)))
         {
-            result.uncertain.push(spans);
+            uncertain_entries.push((pair, scope));
             continue;
         }
-        let pair = spans.map(|mut spans| spans.pop().unwrap());
         for anchor in 0..2 {
             let old = sources[0].units[scope[0][anchor]].page();
             let new = sources[1].units[scope[1][anchor]].page();
@@ -1412,6 +1457,36 @@ pub fn plan(
             joined_rows[side].extend(pair[side].iter().copied());
         }
         result.confirmed.push(Crossing { spans: pair, bounds: scope });
+    }
+    let mut used_uncertain = vec![false; uncertain_entries.len()];
+    for start_idx in 0..uncertain_entries.len() {
+        if used_uncertain[start_idx] {
+            continue;
+        }
+        used_uncertain[start_idx] = true;
+        let mut queue = vec![start_idx];
+        let mut group = [Vec::new(), Vec::new()];
+        while let Some(curr) = queue.pop() {
+            let (ref pair_a, scope_a) = uncertain_entries[curr];
+            group[0].push(pair_a[0].clone());
+            group[1].push(pair_a[1].clone());
+            for (next, (pair_b, scope_b)) in uncertain_entries.iter().enumerate() {
+                if used_uncertain[next] {
+                    continue;
+                }
+                let shares = scope_a == *scope_b
+                    || (0..2).any(|s| pair_a[s].iter().any(|u| pair_b[s].contains(u)));
+                if shares {
+                    used_uncertain[next] = true;
+                    queue.push(next);
+                }
+            }
+        }
+        for spans in &mut group {
+            spans.sort_unstable();
+            spans.dedup();
+        }
+        result.uncertain.push(group);
     }
 
     // Same-slot page text can have its own edit. Only use a one-to-one page

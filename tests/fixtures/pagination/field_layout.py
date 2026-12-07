@@ -143,6 +143,62 @@ def control_pairs(root):
     for where, x in [("side", 68), ("body", 213)]:
         for variant in ("word", "copy"):
             pair(root, f"field-inventory-{where}-{variant}", lambda pdf, new, hx=x, v=variant: inventory_positive(pdf, hx, new, v))
+    for margin, fx in [("center", 293), ("aligned", 213)]:
+        for state, moved in [("still", False), ("moved", True)]:
+            pair(
+                root,
+                f"field-ending-{margin}-{state}",
+                lambda pdf, new, x=fx, m=moved: inventory_ending_order(pdf, new, x, m),
+            )
+    pair(
+        root,
+        "field-ending-side-aligned-moved",
+        lambda pdf, new: inventory_ending_order(pdf, new, 213, True, heading_x=68),
+    )
+    for state, moved in [("still", False), ("moved", True)]:
+        pair(
+            root,
+            f"field-ending-note-{state}",
+            lambda pdf, new, m=moved: inventory_ending_order(pdf, new, 293, m, added_note=True),
+        )
+
+
+def inventory_ending_order(pdf, revised, folio_x, move, heading_x=213, added_note=False):
+    first = ("Every workshop keeps a daily inventory of its instruments. "
+             "At closing time the clerk counts the boxes, compares the seals against the register, "
+             "writes down the storage location, and checks the condition of the")
+    tail = "remaining instruments before signing the inventory sheet."
+    stock = "Stock cards remain on file."
+
+    def line(x, y, text, font="Helvetica"):
+        pdf.setFont(font, 9)
+        for printed in simpleSplit(text, font, 9, 282):
+            pdf.drawString(x, 842 - y, printed)
+            y += 10
+        return y
+
+    line(213, 635, "Access is recorded in the shift register.")
+    if revised and added_note:
+        line(213, 690, "The north bay opens on Friday.")
+    if not revised:
+        y = line(213, 703, "Inventory record", "Helvetica-Bold")
+        line(213, y, first)
+    line(folio_x, 801, "Page 1")
+    pdf.showPage()
+    if revised and move:
+        line(213, 30, stock)
+    if revised:
+        y = line(213, 61, "Inventory record", "Helvetica-Bold")
+        end = line(213, y, first + " " + tail)
+    else:
+        end = line(213, 61, tail)
+    line(heading_x, end + 24, "STORAGE TABLE:", "Helvetica-Bold")
+    for x, label, value in [(81, "Item", "Box A"), (315, "Count", "19")]:
+        line(x, end + 50, label)
+        line(x, end + 65, value)
+    if not (revised and move):
+        line(213, 290, stock)
+    line(folio_x, 801, "Page 2")
 
 
 def transfer(pdf, revised, title_x):
