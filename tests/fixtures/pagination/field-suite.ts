@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { preview } from 'vite';
 
 const [group = 'formal', destination] = process.argv.slice(2);
-assert.ok(['formal', 'diagnostics'].includes(group), 'Usage: pnpm test:field-layout [formal|diagnostics] [new output directory]');
+assert.ok(['formal', 'controls', 'diagnostics'].includes(group), 'Usage: pnpm test:field-layout [formal|controls|diagnostics] [new output directory]');
 const build = resolve(process.env.POLICY_FIELD_BUILD_DIR || 'dist/mupdf');
 const manifest = JSON.parse(readFileSync(join(build, 'build-info.json'), 'utf8'));
 assert.equal(manifest.engine, 'mupdf');

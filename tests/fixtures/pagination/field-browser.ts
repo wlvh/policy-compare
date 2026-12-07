@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { PdfSession } from '../../../engines/mupdf/adapter';
 import type { CompareResultV2 } from '../../../packages/contracts/index';
-import { fieldTruth, gradeExport, type Docs, type Source, type Checks } from './field-layout';
+import { editsOf, fieldTruth, gradeExport, type Docs, type Source, type Checks } from './field-layout';
 
 export function checkMarkerRendering(id: string, paths: string[]) {
   if (!id.startsWith('field-marker-')) return;
@@ -35,24 +35,63 @@ export async function inspectFieldLayout(page: Page, result: CompareResultV2, do
   const checks = gradeExport(result, docs, truth);
   const cards = page.locator('.cards [data-change-id]');
   const visible = await cards.evaluateAll(ns => ns.map(n => ({id: n.getAttribute('data-change-id'), text: (n as HTMLElement).innerText})));
-  const edits = truth.flatMap(t => t.edit ? t.edit.changed : []);
+  const allEdits = truth.flatMap(t => editsOf(t));
+  const edits = allEdits.flatMap(e => e.changed);
+  const expectsTableMove = truth.some(t => t.tableMoved);
+  const expectsAmbiguous = truth.some(t => (t.duplicateHeads?.length ?? 0) > 1);
+  const bodyAnchor = truth.map(t => t.body?.[0] ?? t.query[0]);
   const relevant = result.differences.find(d => visible.some(c => c.id === d.id) && (
     edits.length ? d.textOps.some(o => o.kind !== 'equal' && [...o.left, ...o.right].some(l => edits.some(c => l.charIds.includes(c.id)))) :
-      d.left.some(l => l.charIds.includes(truth[0].query[0].chars[0].id)) ||
-      d.right.some(l => l.charIds.includes(truth[1].query[0].chars[0].id))));
+      d.kind !== 'Moved' && (
+        d.left.some(l => l.charIds.includes(bodyAnchor[0].chars[0].id)) ||
+        d.right.some(l => l.charIds.includes(bodyAnchor[1].chars[0].id)))));
   const card = relevant && page.locator(`.cards [data-change-id="${relevant.id}"]`);
   try {
-    await expect(cards.locator('.badge').filter({hasText: /^Moved\b/})).toHaveCount(0);
+    if (expectsTableMove) {
+      await page.getByRole('checkbox', {name: 'Synchronized scrolling'}).uncheck();
+      const movedCard = cards.filter({has: page.locator('.badge', {hasText: /^Moved\b/})}).filter({hasText: 'STORAGE TABLE:'}).first();
+      await expect(movedCard).toBeVisible();
+      await movedCard.click();
+      const viewMoved = movedCard.getByRole('button', {name: /View (both sources|source)/}).first();
+      if (await viewMoved.count()) await viewMoved.click();
+      for (const [i, t] of truth.entries()) await glyphInView(page, i, t.table![0]);
+    } else {
+      await expect(cards.locator('.badge').filter({hasText: /^Moved\b/})).toHaveCount(0);
+    }
     if (!edits.length && !truth[0].marker) {
       await expect(cards.locator('.badge').filter({hasText: /^(Text changed|No correspondence established)$/})).toHaveCount(0, {timeout: 1000});
     }
+    if (expectsAmbiguous) {
+      const manyIndex = truth.findIndex(t => (t.duplicateHeads?.length ?? 0) > 1);
+      const manySide = manyIndex === 1 ? 'right' : 'left';
+      const panel = page.locator('.match-notices');
+      await panel.locator('summary').click();
+      const hits = panel.locator(`button[data-side="${manySide}"]`).filter({has: page.locator('span', {hasText: /^Inventory record$/})});
+      await expect(hits).toHaveCount(truth[manyIndex].duplicateHeads!.length);
+      for (const [j, head] of truth[manyIndex].duplicateHeads!.entries()) {
+        await hits.nth(j).click();
+        await glyphInView(page, manyIndex, head);
+      }
+    }
     if (edits.length) assert.ok(card, 'Actual word or amount must be discoverable in the default results');
-    if (card) {
+    if (edits.length) {
+      for (const [i, t] of truth.entries()) {
+        for (const edit of editsOf(t)) {
+          const editDiff = result.differences.find(d => visible.some(c => c.id === d.id) &&
+            d.textOps.some(o => o.kind !== 'equal' && [...o.left, ...o.right].some(l => edit.changed.some(c => l.charIds.includes(c.id)))));
+          assert.ok(editDiff, 'Visible card required for authored edit in ' + edit.source.text);
+          const editCard = page.locator(`.cards [data-change-id="${editDiff.id}"]`);
+          await editCard.click();
+          const action = editCard.getByRole('button', {name: /View (both sources|source)/}).first();
+          if (await action.count()) await action.click();
+          await glyphInView(page, i, edit.source, edit.changed[0]);
+        }
+      }
+    } else if (card) {
       await card.click();
       const action = card.getByRole('button', {name: /View (both sources|source)/}).first();
       if (await action.count()) await action.click();
       for (const [i, t] of truth.entries()) {
-        if (t.edit) await glyphInView(page, i, t.edit.source, t.edit.changed[0]);
         if (t.body) await glyphInView(page, i, t.body[0]);
       }
     }

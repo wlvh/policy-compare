@@ -137,34 +137,60 @@ fn collect_crossings(
                     continue;
                 }
                 // Intervening rows may themselves be candidates, such as
-                // a second copy before the unchanged closing clause. A
-                // bilaterally verified table heading above a body-spanning
-                // table can also close the prose block from a sidebar column.
-                let Some((after, peer_after)) = (j + 1
-                    ..second.end.min(before + MAX_SCOPE_SLOTS + 1))
-                    .find_map(|k| {
+                // a second copy before the unchanged closing clause. Prefer a
+                // non-table same-column bound whose peer window can contain a
+                // body passage; fall back to a table heading (including a
+                // bilaterally verified sidebar table heading) when no later
+                // same-column prose bound closes the scope.
+                let end = second.end.min(before + MAX_SCOPE_SLOTS + 1);
+                let valid_peer = |peer_after: usize| {
+                    if !(2..=MAX_SCOPE_SLOTS).contains(&peer_after.saturating_sub(peer_before))
+                        || peer.units[peer_after].page() > peer.units[peer_before].page() + 1
+                    {
+                        return false;
+                    }
+                    let after_in_col = same_column(
+                        &peer.units[peer_before],
+                        &peer.units[peer_after],
+                        peer_doc,
+                    );
+                    (peer_before + 1..peer_after).any(|m| {
+                        label(&peer.units[m]).is_none()
+                            && same_column(&peer.units[peer_before], &peer.units[m], peer_doc)
+                            && (!after_in_col
+                                || same_column(&peer.units[peer_after], &peer.units[m], peer_doc))
+                    })
+                };
+                let same_after = (j + 1..end).find_map(|k| {
+                    if !same_column(&units[j], &units[k], doc)
+                        || heads_body_table(source, doc, k, &units[j])
+                    {
+                        return None;
+                    }
+                    let peer_after = peer_anchor(&units[k], source, peer)?;
+                    valid_peer(peer_after).then_some((k, peer_after))
+                });
+                let table_after = || {
+                    (j + 1..end).find_map(|k| {
                         let same = same_column(&units[j], &units[k], doc);
                         if !same && !heads_body_table(source, doc, k, &units[j]) {
                             return None;
                         }
                         let peer_after = peer_anchor(&units[k], source, peer)?;
-                        (same
-                            || heads_body_table(
-                                peer,
-                                peer_doc,
-                                peer_after,
-                                &peer.units[peer_before],
-                            ))
+                        (valid_peer(peer_after)
+                            && (same
+                                || heads_body_table(
+                                    peer,
+                                    peer_doc,
+                                    peer_after,
+                                    &peer.units[peer_before],
+                                )))
                         .then_some((k, peer_after))
                     })
-                else {
+                };
+                let Some((after, peer_after)) = same_after.or_else(table_after) else {
                     continue;
                 };
-                if after - before > MAX_SCOPE_SLOTS
-                    || !(2..=MAX_SCOPE_SLOTS).contains(&peer_after.saturating_sub(peer_before))
-                {
-                    continue;
-                }
                 let mut scope = [[before, after], [peer_before, peer_after]];
                 if side == 1 {
                     scope.swap(0, 1);

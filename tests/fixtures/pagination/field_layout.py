@@ -57,6 +57,94 @@ def inventory_pairs(root):
         pair(root, "field-inventory-" + layout, lambda pdf, new: inventory(pdf, new, x))
 
 
+def inventory_table_order(pdf, revised, placement, changed=False):
+    first = ("Every workshop keeps a daily inventory of its instruments. "
+             "At closing time the clerk counts the boxes, compares the seals against the register, "
+             "writes down the storage location, and checks the condition of the")
+    tail = "remaining instruments before signing the inventory sheet."
+    after = "Stock cards remain on file."
+
+    def wrap(x, y, string, font="Helvetica"):
+        pdf.setFont(font, 9)
+        for row in simpleSplit(string, font, 9, 282):
+            pdf.drawString(x, 842 - y, row)
+            y += 10
+        return y
+
+    def table(y):
+        wrap(68, y, "STORAGE TABLE:", "Helvetica-Bold")
+        for x, label, value in [(81, "Item", "Box A"), (315, "Count", "27" if revised and changed else "19")]:
+            wrap(x, y + 26, label)
+            wrap(x, y + 41, value)
+
+    wrap(213, 635, "Access is recorded in the shift register.")
+    if not revised:
+        y = wrap(213, 703, "Inventory record", "Helvetica-Bold")
+        wrap(213, y, first)
+    elif placement in ("before-opening", "after-opening"):
+        table(305 if placement == "before-opening" else 690)
+    wrap(293, 801, "Page 1")
+    pdf.showPage()
+    wording = tail.replace("signing", "filing") if revised and changed else tail
+    if revised:
+        y = wrap(213, 61, "Inventory record", "Helvetica-Bold")
+        end = wrap(213, y, first + " " + wording)
+    else:
+        end = wrap(213, 61, tail)
+    if not revised or placement == "after-paragraph":
+        table(end + 24)
+    wrap(213, 290, after)
+    wrap(293, 801, "Page 3" if revised and changed else "Page 2")
+
+
+def inventory_positive(pdf, heading_x, revised, variant):
+    first = ("Every workshop keeps a daily inventory of its instruments. "
+             "At closing time the clerk counts the boxes, compares the seals against the register, "
+             "writes down the storage location, and checks the condition of the")
+    tail = "remaining instruments before signing the inventory sheet."
+
+    def wrap(x, y, text, font="Helvetica"):
+        pdf.setFont(font, 9)
+        for line in simpleSplit(text, font, 9, 282):
+            pdf.drawString(x, 842 - y, line)
+            y += 10
+        return y
+
+    wrap(213, 635, "Access is recorded in the shift register.")
+    if not revised:
+        y = wrap(213, 703, "Inventory record", "Helvetica-Bold")
+        wrap(213, y, first)
+    wrap(293, 801, "Page 1")
+    pdf.showPage()
+    if not revised:
+        end = wrap(213, 61, tail)
+    else:
+        y = wrap(213, 61, "Inventory record", "Helvetica-Bold")
+        wording = tail.replace("signing", "sealing") if variant == "word" else tail
+        end = wrap(213, y, first + " " + wording)
+        if variant == "copy":
+            y = wrap(213, end + 24, "Inventory record", "Helvetica-Bold")
+            end = wrap(213, y, first + " " + tail)
+    wrap(heading_x, end + 24, "STORAGE TABLE:", "Helvetica-Bold")
+    for col, label, value in [(81, "Item", "Box A"), (315, "Count", "19")]:
+        wrap(col, end + 50, label)
+        wrap(col, end + 65, value)
+    wrap(293, 801, "Page 2")
+
+
+def control_pairs(root):
+    for name, placement, change in [
+        ("field-table-stationary", "after-paragraph", False),
+        ("field-table-above-opening", "before-opening", False),
+        ("field-table-after-opening", "after-opening", False),
+        ("field-table-true-edits", "after-paragraph", True),
+    ]:
+        pair(root, name, lambda pdf, new, p=placement, c=change: inventory_table_order(pdf, new, p, c))
+    for where, x in [("side", 68), ("body", 213)]:
+        for variant in ("word", "copy"):
+            pair(root, f"field-inventory-{where}-{variant}", lambda pdf, new, hx=x, v=variant: inventory_positive(pdf, hx, new, v))
+
+
 def transfer(pdf, revised, title_x):
     # A second reduction produces the opposite mistake: the long first piece
     # is left unmatched. This is a diagnostic for the same group 1 requirement.
@@ -176,9 +264,11 @@ def diagnostics(root):
 if __name__ == "__main__":
     output = Path(sys.argv[1])
     group = sys.argv[2] if len(sys.argv) > 2 else "all"
-    if group not in ("formal", "diagnostics", "all"):
-        sys.exit("Expected formal, diagnostics or all")
-    if group != "diagnostics":
+    if group not in ("formal", "controls", "diagnostics", "all"):
+        sys.exit("Expected formal, controls, diagnostics or all")
+    if group in ("formal", "all"):
         inventory_pairs(output)
-    if group != "formal":
+    if group in ("controls", "all"):
+        control_pairs(output)
+    if group in ("diagnostics", "all"):
         diagnostics(output)

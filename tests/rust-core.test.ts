@@ -1236,6 +1236,58 @@ it('closes a cross-page prose block at a bilaterally verified sidebar table head
     expect(res.status).toBe('partial');
     expect(res.unresolved.some(u => u.reason === 'ambiguous_match')).toBe(true);
   }
+
+  const makeReorderedTableDoc = (
+    revised: boolean,
+    placement: 'stationary' | 'before-opening' | 'after-opening' | 'page2-before-body',
+    headingX: number,
+  ) => {
+    const tableAt = (page: number, y: number) => [
+      {text: 'STORAGE TABLE:', x: headingX, y, size: 9, page},
+      {text: 'Item', x: 81, y: y + 26, size: 9, page},
+      {text: 'Count', x: 315, y: y + 26, size: 9, page},
+      {text: 'Box A', x: 81, y: y + 41, size: 9, page},
+      {text: '19', x: 315, y: y + 41, size: 9, page},
+    ];
+    return textDoc([
+      ...(revised && placement === 'before-opening' ? tableAt(0, 305) : []),
+      {text: 'Access is recorded in the shift register.', x: 213, y: 635, size: 9, page: 0},
+      ...(revised && placement === 'after-opening' ? tableAt(0, 690) : []),
+      ...(revised ? [] : [{text: first, x: 213, y: 703, size: 9, page: 0}]),
+      {text: 'Page 1', x: 293, y: 801, size: 8, page: 0},
+      ...(revised && placement === 'page2-before-body' ? tableAt(1, 61) : []),
+      {
+        text: revised ? `${first} ${tail}` : tail,
+        x: 213,
+        y: revised && placement === 'page2-before-body' ? 145 : 61,
+        size: 9,
+        page: 1,
+      },
+      ...(!revised || placement === 'stationary' ? tableAt(1, revised ? 135 : 95) : []),
+      {text: 'Stock cards remain on file.', x: 213, y: 290, size: 9, page: 1},
+      {text: 'Page 2', x: 293, y: 801, size: 8, page: 1},
+    ]);
+  };
+
+  for (const headingX of [68, 213]) {
+    const baseline = makeReorderedTableDoc(false, 'stationary', headingX);
+    for (const placement of ['stationary', 'before-opening', 'after-opening', 'page2-before-body'] as const) {
+      const revised = makeReorderedTableDoc(true, placement, headingX);
+      for (const [left, right] of [[baseline, revised], [revised, baseline]] as const) {
+        const res = compare(left, right);
+        expect(res.status).toBe('complete_for_scope');
+        expect(res.unresolved).toEqual([]);
+        expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+        expect(res.alignment.some(a => a.passage)).toBe(true);
+        const moved = res.differences.filter(d => d.kind === 'Moved');
+        if (placement === 'stationary') {
+          expect(moved).toEqual([]);
+        } else {
+          expect(moved.some(d => d.oldText.includes('STORAGE TABLE:'))).toBe(true);
+        }
+      }
+    }
+  }
 });
 
 it('scales linearly in core checkpoints, candidate pairs, and matching phase cost across 12, 22, and 42 pages', { timeout: 30_000 }, () => {

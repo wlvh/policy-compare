@@ -87,6 +87,7 @@ jobs:
         run: |
           python -m pip install -r validation/requirements.txt
           pnpm test:field-layout formal reports/field-layout-mupdf
+          pnpm test:field-layout controls reports/field-controls-mupdf
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -103,6 +104,7 @@ jobs:
             reports/browser-review-regressions-${{ matrix.engine }}.json
             reports/browser-tests-${{ matrix.engine }}.json
             reports/field-layout-mupdf/
+            reports/field-controls-mupdf/
             reports/browser-rules-${{ matrix.engine }}.json
             reports/cancellation-${{ matrix.engine }}.json
             reports/browser-review-${{ matrix.engine }}.png

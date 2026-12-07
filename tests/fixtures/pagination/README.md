@@ -9,14 +9,16 @@ Use Node 24, the repository's MuPDF dependencies, Chrome, and the Python package
 ```sh
 pnpm build:mupdf
 pnpm test:field-layout formal
+pnpm test:field-layout controls
 pnpm test:field-layout diagnostics
 ```
 
-The command creates PDFs in a fresh directory, serves the built app on loopback, runs both directions, and saves the actual downloads, default card text, per-check outcomes and screenshots. It prints the evidence directory and build fingerprint. An optional second argument selects a new output directory. Set `POLICY_FIELD_BUILD_DIR` to test an existing MuPDF build. The full pagination replay also includes the four formal comparisons. MuPDF CI runs those four cases with bundled Chromium.
+The command creates PDFs in a fresh directory, serves the built app on loopback, runs both directions, and saves the actual downloads, default card text, per-check outcomes and screenshots. It prints the evidence directory and build fingerprint. An optional second argument selects a new output directory. Set `POLICY_FIELD_BUILD_DIR` to test an existing MuPDF build. The full pagination replay also includes the four formal comparisons. MuPDF CI runs the four formal cases and the 16 table-order and positive controls with bundled Chromium.
 
 | Group | Controlled input | Expected evidence |
 | --- | --- | --- |
 | Formal (4 directions) | Two warehouse inventory PDFs with the subsequent table heading at x=68 or x=213 on both sides | Every glyph of the old two-page passage corresponds, in order, to the new single-page passage. The table and both printed page numbers are separately locatable. A visible change item returns to the original selection. A result with no card can pass with complete paired sources. |
+| Controls (16 directions) | Relocate the warehouse table above or after the opening clause before the full paragraph (plus stationary and `signing → filing` / `19 → 27` / `Page 2 → Page 3` controls), and exercise `signing → sealing` and duplicate-clause controls for both heading columns | Relocating the table preserves complete cross-page paragraph correspondence with zero false prose edits while reporting the relocated table as `Moved` with both sources. True word/count/folio edits locate their exact glyphs, and duplicate clauses retain both selectable `ambiguous_match` candidates. |
 | Diagnostic (4 directions) | A longer tool-transfer procedure followed by the same left/right table-title contrast | Preserve both pieces and their sources. On the historical failing side layout the long head drops out, whereas the published inventory reduction drops the short tail. |
 | Diagnostic (8 directions) | Aligned or hanging list item, with USD wrapping and the amount fixed or changing from 40,000 to 45,000 | No invented currency insertion or deletion. A real change cites the correct digit or amount in each PDF. |
 | Diagnostic (8 directions) | RATE: at the end of the old page. The next field on the new page is 44 or 106 points away. Its review year is fixed or changes from 2023 to 2024. | Both copies of the label and value are locatable. Only the authored year can produce a content edit. |

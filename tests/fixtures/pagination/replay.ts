@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium, expect, type Browser, type Page } from '@playwright/test';
 import { resolveLocation, snapshotDigest, type CompareResultV2, type DifferenceV2, type DocInput, type SourceLocation } from '../../../packages/contracts/index';
 import { extractPdf } from '../../../engines/mupdf/adapter';
-import { diagnosticLayouts, fieldLayouts, formalLayouts } from './field-layout';
+import { controlLayouts, diagnosticLayouts, fieldLayouts, formalLayouts } from './field-layout';
 import { checkMarkerRendering, inspectFieldLayout } from './field-browser';
 
 let output = '';
@@ -1538,18 +1538,23 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     : process.env.POLICY_REPLAY_MARGIN_ROLE_DIAGNOSTIC === '1' ? marginRoleDiagnostics.flatMap(s => [s, reversed(s)])
     : process.env.POLICY_REPLAY_EDGE_EVIDENCE_DIAGNOSTIC === '1' ? edgeEvidenceDiagnostics.flatMap(s => [s, reversed(s)]) : cases;
   const fieldGroup = process.env.POLICY_REPLAY_FIELD;
-  assert.ok(!fieldGroup || ['formal', 'diagnostics'].includes(fieldGroup), 'Unknown field test group');
-  const fieldCases = fieldGroup === 'diagnostics' ? diagnosticLayouts : formalLayouts;
+  assert.ok(!fieldGroup || ['formal', 'controls', 'diagnostics'].includes(fieldGroup), 'Unknown field test group');
+  const fieldCases = fieldGroup === 'diagnostics'
+    ? diagnosticLayouts
+    : fieldGroup === 'controls'
+      ? controlLayouts
+      : formalLayouts;
   const selectedCases = (fieldGroup ? fieldCases.flatMap(id => [{id}, reversed({id})] as TestCase[]) : replayCases)
     .filter(sample => filter.test(sample.id));
   assert.ok(selectedCases.length, 'POLICY_REPLAY_FILTER did not select any cases');
   let browser: Browser | undefined;
   const summary = [];
   try {
+    const batchSize = fieldGroup ? 6 : 12;
     for (const [index, sample] of selectedCases.entries()) {
       // Long replays repeatedly load the PDF engines. Restart Chrome in
       // bounded batches while keeping the same server and revision witness.
-      if (!browser || index % 12 === 0) {
+      if (!browser || index % batchSize === 0) {
         await browser?.close();
         browser = await chromium.launch({ channel: process.env.POLICY_BROWSER_CHANNEL === 'bundled' ? undefined : 'chrome' });
       }

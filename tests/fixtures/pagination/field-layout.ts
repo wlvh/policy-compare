@@ -2,13 +2,18 @@ import assert from 'node:assert/strict';
 import { resolveLocation, snapshotDigest, type Character, type CompareResultV2, type DocInput, type SourceLocation } from '../../../packages/contracts/index';
 
 export const formalLayouts = ['field-inventory-side', 'field-inventory-body'];
+export const controlLayouts = [
+  'field-table-stationary', 'field-table-above-opening', 'field-table-after-opening', 'field-table-true-edits',
+  'field-inventory-side-word', 'field-inventory-body-word',
+  'field-inventory-side-copy', 'field-inventory-body-copy',
+];
 export const diagnosticLayouts = [
   'field-transfer-side', 'field-transfer-body',
   ...['aligned', 'hanging'].flatMap(layout => ['', '-amount'].map(edit => 'field-usd-' + layout + edit)),
   ...['near', 'far'].flatMap(layout => ['', '-year'].map(edit => 'field-rate-' + layout + edit)),
   ...['plain', 'encoded'].flatMap(layout => ['', '-word'].map(edit => 'field-marker-' + layout + edit)),
 ];
-export const fieldLayouts = new Set([...formalLayouts, ...diagnosticLayouts]);
+export const fieldLayouts = new Set([...formalLayouts, ...controlLayouts, ...diagnosticLayouts]);
 export type Docs = [DocInput, DocInput];
 export type Source = { page: number; chars: Character[]; text: string };
 type Edit = { source: Source; changed: Character[] };
@@ -16,10 +21,17 @@ type Edit = { source: Source; changed: Character[] };
 export type FieldTruth = {
   body?: Source[];
   table?: Source[];
+  tableMoved?: boolean;
+  duplicateHeads?: Source[];
   query: Source[]; // Real user lookups with independently authored page and position.
   edit?: Edit;
+  edits?: Edit[];
   marker?: Source;
 };
+
+export function editsOf(truth: FieldTruth): Edit[] {
+  return [...(truth.edit ? [truth.edit] : []), ...(truth.edits ?? [])];
+}
 export type Checks = { name: string; status: 'PASS' | 'FAIL' | 'NOT_EVALUATED'; detail?: string }[];
 
 const inventory = 'Inventory record Every workshop keeps a daily inventory of its instruments. At closing time the clerk counts the boxes, compares the seals against the register, writes down the storage location, and checks the condition of the remaining instruments before signing the inventory sheet.';
@@ -64,6 +76,85 @@ export function fieldTruth(id: string, doc: DocInput, revised: boolean): FieldTr
       at(page, 213, y, 'Inventory record'), at(2, 213, revised ? 101 : 61, 'remaining instruments'), ...table,
       at(1, 293, 801, 'Page 1'), at(2, 293, 801, 'Page 2'),
     ] };
+  }
+  if (id.startsWith('field-table-')) {
+    const edited = id === 'field-table-true-edits';
+    const tableMoved = id === 'field-table-above-opening' || id === 'field-table-after-opening';
+    const page = revised ? 2 : 1, y = revised ? 61 : 703;
+    const body = [0, 10, 20, 30, 40].map(dy => at(page, 213, y + dy));
+    if (!revised) body.push(at(2, 213, 61));
+    assert.equal(body.map(s => s.text).join(' '), revised && edited ? inventory.replace('signing', 'filing') : inventory,
+      'Authored inventory paragraph');
+    const tablePage = !revised ? 2 : id === 'field-table-above-opening' ? 1 : id === 'field-table-after-opening' ? 1 : 2;
+    const headerY = !revised ? 95 : id === 'field-table-above-opening' ? 305 : id === 'field-table-after-opening' ? 690 : 135;
+    const countVal = revised && edited ? '27' : '19';
+    const folio = revised && edited ? 'Page 3' : 'Page 2';
+    const table = [
+      at(tablePage, 68, headerY, 'STORAGE TABLE:'),
+      at(tablePage, 81, headerY + 26, 'Item'), at(tablePage, 315, headerY + 26, 'Count'),
+      at(tablePage, 81, headerY + 41, 'Box A'), at(tablePage, 315, headerY + 41, countVal),
+    ];
+    const edits = edited ? [
+      expectedEdit(at(2, 213, revised ? 101 : 61, revised ? 'filing' : 'signing'), 0, revised ? 3 : 4),
+      expectedEdit(table[4], 0, 2),
+      expectedEdit(at(2, 293, 801, folio), 5, 6),
+    ] : undefined;
+    return {
+      body: edited ? undefined : body,
+      table,
+      tableMoved,
+      edits,
+      query: [
+        at(1, 213, 635, 'Access is recorded in the shift register.'),
+        at(page, 213, y, 'Inventory record'),
+        at(2, 213, revised ? 101 : 61, 'remaining instruments'),
+        ...table,
+        at(2, 213, 290, 'Stock cards remain on file.'),
+        at(1, 293, 801, 'Page 1'),
+        at(2, 293, 801, folio),
+      ],
+    };
+  }
+  if (id.endsWith('-word') && id.startsWith('field-inventory-')) {
+    const page = revised ? 2 : 1, y = revised ? 61 : 703;
+    const headerX = id.includes('-side-') ? 68 : 213, headerY = revised ? 135 : 95;
+    const table = [
+      at(2, headerX, headerY, 'STORAGE TABLE:'),
+      at(2, 81, headerY + 26, 'Item'), at(2, 315, headerY + 26, 'Count'),
+      at(2, 81, headerY + 41, 'Box A'), at(2, 315, headerY + 41, '19'),
+    ];
+    return {
+      table,
+      edit: expectedEdit(at(2, 213, revised ? 101 : 61, revised ? 'sealing' : 'signing'), 1, 4),
+      query: [
+        at(page, 213, y, 'Inventory record'),
+        at(2, 213, revised ? 101 : 61, 'remaining instruments'),
+        ...table,
+        at(1, 293, 801, 'Page 1'),
+        at(2, 293, 801, 'Page 2'),
+      ],
+    };
+  }
+  if (id.endsWith('-copy') && id.startsWith('field-inventory-')) {
+    const headerX = id.includes('-side-') ? 68 : 213, headerY = revised ? 209 : 95;
+    const duplicateHeads = revised
+      ? [at(2, 213, 61, 'Inventory record'), at(2, 213, 135, 'Inventory record')]
+      : [at(1, 213, 703, 'Inventory record')];
+    const table = [
+      at(2, headerX, headerY, 'STORAGE TABLE:'),
+      at(2, 81, headerY + 26, 'Item'), at(2, 315, headerY + 26, 'Count'),
+      at(2, 81, headerY + 41, 'Box A'), at(2, 315, headerY + 41, '19'),
+    ];
+    return {
+      table,
+      duplicateHeads,
+      query: [
+        at(1, 213, 635, 'Access is recorded in the shift register.'),
+        ...table,
+        at(1, 293, 801, 'Page 1'),
+        at(2, 293, 801, 'Page 2'),
+      ],
+    };
   }
   if (id.startsWith('field-transfer-')) {
     const page = revised ? 2 : 1, y = revised ? 88 : 510;
@@ -142,20 +233,32 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
     assert.ok(['partial', 'complete_for_scope'].includes(result.status));
     for (const loc of locations) assert.ok(resolveLocation(loc, docs), 'Wrong source for ' + loc.text);
   });
+  const expectsTableMove = truth.some(t => t.tableMoved);
+  const expectsAmbiguous = truth.some(t => (t.duplicateHeads?.length ?? 0) > 1);
+  const tableCharIds = truth.map(t => new Set((t.table ?? []).flatMap(row => row.chars.map(c => c.id))));
   check(checks, 'no unsupported movement or unmatched content', () => {
     for (const d of pairs) {
-      assert.notEqual(d.kind, 'Moved', 'No content changed its relative order');
+      if (d.kind === 'Moved') {
+        assert.ok(expectsTableMove, 'No content changed its relative order');
+        assert.ok(
+          d.left.length && d.right.length
+          && d.left.every(l => l.charIds.every(id => tableCharIds[0].has(id)))
+          && d.right.every(l => l.charIds.every(id => tableCharIds[1].has(id))),
+          'Moved reported outside the relocated table: ' + (d.oldText || d.newText),
+        );
+      }
       const oneSided = !d.left.length || !d.right.length || d.correspondence === 'unmatched' || d.correspondence === 'ambiguous';
       if (oneSided) {
         // A separately displayed raw marker is valid when its role remains uncertain.
         const sources = [...d.left, ...d.right];
         assert.ok(sources.length && sources.every(isMarkerSource), 'Unexpected one-sided record: ' + (d.oldText || d.newText));
       }
-      if (d.hasTextChange && !truth.some(t => t.edit || t.marker)) {
+      if (d.hasTextChange && !truth.some(t => editsOf(t).length || t.marker)) {
         assert.equal(d.oldText.replace(/\s/g, ''), d.newText.replace(/\s/g, ''), 'Unexpected text change');
       }
     }
     for (const notice of result.unresolved) {
+      if (expectsAmbiguous && notice.reason === 'ambiguous_match') continue;
       const sources = [...notice.left, ...notice.right];
       assert.ok(sources.length && sources.every(isMarkerSource), 'Unexpected unresolved content: ' + notice.message);
     }
@@ -166,13 +269,42 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
   }
   if (truth[0].body) {
     check(checks, 'whole paragraph paired across the page break', () => fullCorrespondence(result, truth));
-    if (truth[0].table) check(checks, 'separate table rows in the exported correspondence', () => {
+  }
+  if (truth[0].table) {
+    check(checks, 'separate table rows in the exported correspondence', () => {
       for (const [i, left] of truth[0].table!.entries()) {
         const right = truth[1].table![i];
         assert.ok(hasRowPair(left, right), 'Missing independent table row for ' + left.text);
       }
     });
-  } else {
+  }
+  if (expectsTableMove) {
+    check(checks, 'moved table reported with both sources', () => {
+      const [leftHeading, rightHeading] = [truth[0].table![0], truth[1].table![0]];
+      const touches = (locs: SourceLocation[], row: Source) =>
+        locs.some(l => l.pageIndex === row.page - 1 && l.charIds.includes(row.chars[0].id));
+      assert.ok(
+        pairs.some(d => d.kind === 'Moved' && touches(d.left, leftHeading) && touches(d.right, rightHeading)),
+        'Relocated table heading must be reported as Moved with both sources',
+      );
+    });
+  }
+  if (expectsAmbiguous) {
+    check(checks, 'competing paragraph candidates retained without guessing', () => {
+      assert.equal(result.status, 'partial');
+      const notice = result.unresolved.find(u => u.reason === 'ambiguous_match');
+      assert.ok(notice, 'Expected ambiguous_match unresolved notice');
+      for (const [i, side] of (['left', 'right'] as const).entries()) {
+        for (const head of truth[i].duplicateHeads!) {
+          assert.ok(
+            notice[side].some(l => l.pageIndex === head.page - 1 && l.charIds.includes(head.chars[0].id)),
+            `Missing candidate heading on ${side} at p${head.page}`,
+          );
+        }
+      }
+    });
+  }
+  if (!truth[0].body && !truth[0].table && !expectsAmbiguous) {
     check(checks, 'export contains the corresponding field row or explicit paired sources', () => {
       const rows = truth.map(t => t.query[0]);
       // For the currency wrap the numbered field starts on the upper line in both PDFs.
@@ -187,10 +319,11 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
       result.alignment.some(a => a.passage && touches(a.passage.left, left) && touches(a.passage.right, right));
   }
   for (const [i, side] of (['left', 'right'] as const).entries()) {
-    const {edit, marker} = truth[i];
+    const edits = editsOf(truth[i]);
+    const {marker} = truth[i];
     const ops = pairs.flatMap(d => d.textOps.filter(o => o.kind === (i ? 'insert' : 'delete')));
     const changes = ops.flatMap(o => o[side]).flatMap(l => l.charIds);
-    const allowed = new Set([...(edit?.source.chars ?? []), ...(marker?.chars ?? [])].map(c => c.id));
+    const allowed = new Set([...edits.flatMap(e => e.source.chars), ...(marker?.chars ?? [])].map(c => c.id));
     check(checks, side + ' edits confined to authored changes', () => {
       const nonspace = new Set(docs[i].pages.flatMap(p => p.chars.filter(c => c.text.trim()).map(c => c.id)));
       for (const op of ops) if (op.text.trim()) {
@@ -199,9 +332,14 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
       }
       assert.ok(changes.every(id => !nonspace.has(id) || allowed.has(id)), 'Unchanged glyphs reported as an edit');
     });
-    if (edit) check(checks, side + ' true edit found at its own coordinates', () => {
-      assert.ok(edit.changed.every(c => changes.includes(c.id)), 'Lost the actual edit in ' + edit.source.text);
-    });
+    for (const edit of edits) {
+      const label = edits.length > 1
+        ? `${side} true edit found at its own coordinates (${edit.source.text})`
+        : `${side} true edit found at its own coordinates`;
+      check(checks, label, () => {
+        assert.ok(edit.changed.every(c => changes.includes(c.id)), 'Lost the actual edit in ' + edit.source.text);
+      });
+    }
     if (marker) check(checks, side + ' raw list marker retained in the export', () => {
       const evidence = [...pairs.flatMap(d => d[side]), ...ops.flatMap(o => o[side]), ...result.unresolved.flatMap(u => u[side])];
       assert.ok(evidence.some(l => marker.chars.every(c => l.charIds.includes(c.id))), 'Lost raw marker and its source');

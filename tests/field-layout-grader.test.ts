@@ -88,4 +88,49 @@ describe('field-layout grader controls', () => {
     row.textOps[1].right=[location({chars:[other],page:1,text:'5'},'right')];
     expect(gradeExport(result,inputs,t)).toContainEqual(expect.objectContaining({name:'right true edit found at its own coordinates',status:'FAIL'}));
   });
+  it('accepts a relocated table alongside paired cross-page prose and rejects missing or misattributed table movement', () => {
+    const tableInputs: Docs = [
+      textDoc([
+        {page: 0, x: 213, y: 703, text: start},
+        {page: 1, x: 213, y: 61, text: end},
+        {page: 1, x: 68, y: 95, text: 'STORAGE TABLE:'},
+      ]),
+      textDoc([
+        {page: 0, x: 68, y: 305, text: 'STORAGE TABLE:'},
+        {page: 1, x: 213, y: 61, text: start},
+        {page: 1, x: 213, y: 73, text: end},
+      ]),
+    ];
+    const tableTruth: FieldTruth[] = tableInputs.map((doc, idx) => {
+      const rows = doc.pages.flatMap(p => p.lines.map(line => {
+        const chars = p.chars.filter(c => line.charIds.includes(c.id));
+        return {page: p.pageIndex + 1, text: chars.map(c => c.text).join(''), chars};
+      }));
+      const heading = rows.find(r => r.text === 'STORAGE TABLE:')!;
+      const bodyRows = rows.filter(r => r.text !== 'STORAGE TABLE:');
+      return {body: bodyRows, table: [heading], tableMoved: true, query: [...bodyRows, heading]};
+    });
+    const bodyLocs = tableTruth.map((t, i) => t.body!.map(row => location(row, i ? 'right' : 'left')));
+    const headingLocs = tableTruth.map((t, i) => location(t.table![0], i ? 'right' : 'left'));
+
+    const missingMove = blank(tableInputs);
+    missingMove.alignment.push({...anchor, passage: {left: bodyLocs[0], right: bodyLocs[1]}});
+    missingMove.alignment.push({leftPage: 1, leftY: 95, rightPage: 0, rightY: 305});
+    expect(gradeExport(missingMove, tableInputs, tableTruth)).toContainEqual(
+      expect.objectContaining({name: 'moved table reported with both sources', status: 'FAIL'}),
+    );
+
+    const validMove = blank(tableInputs);
+    validMove.alignment.push({...anchor, passage: {left: bodyLocs[0], right: bodyLocs[1]}});
+    validMove.differences.push({...difference([headingLocs[0]], [headingLocs[1]]), kind: 'Moved'});
+    expect(gradeExport(validMove, tableInputs, tableTruth).every(c => c.status === 'PASS')).toBe(true);
+
+    const proseMove = blank(tableInputs);
+    proseMove.alignment.push({...anchor, passage: {left: bodyLocs[0], right: bodyLocs[1]}});
+    proseMove.differences.push({...difference([headingLocs[0]], [headingLocs[1]]), kind: 'Moved'});
+    proseMove.differences.push({...difference(bodyLocs[0], bodyLocs[1]), kind: 'Moved'});
+    expect(gradeExport(proseMove, tableInputs, tableTruth)).toContainEqual(
+      expect.objectContaining({name: 'no unsupported movement or unmatched content', status: 'FAIL'}),
+    );
+  });
 });
