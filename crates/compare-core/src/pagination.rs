@@ -24,6 +24,95 @@ pub struct Crossing {
     bounds: Scope,
 }
 
+#[derive(Clone, Copy, Default)]
+pub struct BodyInversion {
+    pub any: bool,
+    pub against_stationary: bool,
+}
+
+fn same_glyph_positions(
+    row: [[usize; 2]; 2],
+    sources: [&SourceIndex; 2],
+    docs: [&Doc; 2],
+) -> bool {
+    let iter = |s: usize| {
+        sources[s].units[row[s][0]..row[s][1]]
+            .iter()
+            .flat_map(|u| u.m.refs.iter().flatten())
+            .map(move |r| (r.p, r.ch(docs[s]).quad, r.line(docs[s]).direction))
+    };
+    iter(0).eq(iter(1))
+}
+
+fn span_mask(span: &[usize], base: usize) -> u32 {
+    let mut mask = 0u32;
+    for &u in span {
+        mask |= 1u32 << (u - base);
+    }
+    mask
+}
+
+fn best_disjoint_matching(edges: &[(u32, u32, u64)]) -> (usize, u64) {
+    if edges.is_empty() {
+        return (0, 0);
+    }
+    let mut dedup = Map::<(u32, u32), u64>::new();
+    for &(m0, m1, w) in edges {
+        let entry = dedup.entry((m0, m1)).or_default();
+        if w > *entry {
+            *entry = w;
+        }
+    }
+    let mut by_lsb: [Vec<(u32, u32, u64)>; 32] = std::array::from_fn(|_| Vec::new());
+    for ((m0, m1), w) in dedup {
+        let lsb = m0.trailing_zeros() as usize;
+        if lsb < 32 {
+            by_lsb[lsb].push((m0, m1, w));
+        }
+    }
+    fn solve(
+        mut bit: usize,
+        used0: u32,
+        used1: u32,
+        by_lsb: &[Vec<(u32, u32, u64)>; 32],
+        memo: &mut Map<(usize, u32, u32), (usize, u64)>,
+    ) -> (usize, u64) {
+        while bit < 32 && ((used0 & (1u32 << bit)) != 0 || by_lsb[bit].is_empty()) {
+            bit += 1;
+        }
+        if bit >= 32 {
+            return (0, 0);
+        }
+        let tail_mask = if bit == 0 { !0u32 } else { !((1u32 << bit) - 1) };
+        let used0_tail = used0 & tail_mask;
+        if let Some(&cached) = memo.get(&(bit, used0_tail, used1)) {
+            return cached;
+        }
+        crate::checkpoint();
+        let mut best = solve(bit + 1, used0_tail, used1, by_lsb, memo);
+        for &(m0, m1, w) in &by_lsb[bit] {
+            if (m0 & used0_tail) == 0 && (m1 & used1) == 0 {
+                let sub = solve(bit + 1, used0_tail | m0, used1 | m1, by_lsb, memo);
+                let cand = (sub.0 + 1, sub.1 + w);
+                if cand > best {
+                    best = cand;
+                }
+            }
+        }
+        memo.insert((bit, used0_tail, used1), best);
+        best
+    }
+    let mut memo = Map::new();
+    solve(0, 0, 0, &by_lsb, &mut memo)
+}
+
+fn bounded_word_weight(old_t: &str, new_t: &str) -> u64 {
+    let a: Vec<_> = old_t.split(' ').collect();
+    let b: Vec<_> = new_t.split(' ').collect();
+    let (pre, suf) = shared_word_ends(&a, &b);
+    ((20_000 * (pre + suf) as u64) / (a.len() + b.len()).max(1) as u64).clamp(1, 9_999)
+}
+
 pub fn passage(units: &[Unit], span: &[usize]) -> Unit {
     joined(&span.iter().map(|&i| units[i].clone()).collect::<Vec<_>>())
 }
@@ -1156,25 +1245,70 @@ impl SourceOrder {
         Some(false)
     }
 
-    pub fn has_body_inversion(
+    pub fn body_inversion(
         &self,
         crossing: &Crossing,
         sources: [&SourceIndex; 2],
         docs: [&Doc; 2],
-    ) -> bool {
+    ) -> BodyInversion {
         let [old, new] = &crossing.spans;
+        let [[b0, a0], [b1, a1]] = crossing.bounds;
         let (old_start, old_end) = (old[0], *old.last().unwrap());
         let (new_start, new_end) = (new[0], *new.last().unwrap());
-        self.by_side[0].iter().copied().any(|row| {
-            crate::checkpoint();
-            let inverted = (row[0][1] <= old_start && row[1][0] > new_end)
-                || (row[0][0] > old_end && row[1][1] <= new_start);
-            inverted
-                && !self.is_smaller_stamp(row, crossing, sources, docs)
+        let mut inv = BodyInversion::default();
+        let mut record = |row: [[usize; 2]; 2]| -> bool {
+            if !self.is_smaller_stamp(row, crossing, sources, docs)
                 && (0..2).all(|s| {
                     in_body_lane(row[s][0]..row[s][1], crossing, s, sources[s].units, docs[s])
                 })
-        })
+            {
+                inv.any = true;
+                if same_glyph_positions(row, sources, docs) {
+                    inv.against_stationary = true;
+                    return true;
+                }
+            }
+            false
+        };
+        let rows0 = &self.by_side[0];
+        for &row in &rows0[rows0.partition_point(|r| r[0][0] <= b0)..] {
+            if row[0][0] >= old_start {
+                break;
+            }
+            crate::checkpoint();
+            if row[0][1] <= old_start && row[1][0] > new_end && record(row) {
+                return inv;
+            }
+        }
+        for &row in &rows0[rows0.partition_point(|r| r[0][0] <= old_end)..] {
+            if row[0][0] >= a0 {
+                break;
+            }
+            crate::checkpoint();
+            if row[1][1] <= new_start && record(row) {
+                return inv;
+            }
+        }
+        let rows1 = &self.by_side[1];
+        for &row in &rows1[rows1.partition_point(|r| r[1][0] <= b1)..] {
+            if row[1][0] >= new_start {
+                break;
+            }
+            crate::checkpoint();
+            if row[1][1] <= new_start && row[0][0] > old_end && record(row) {
+                return inv;
+            }
+        }
+        for &row in &rows1[rows1.partition_point(|r| r[1][0] <= new_end)..] {
+            if row[1][0] >= a1 {
+                break;
+            }
+            crate::checkpoint();
+            if row[0][1] <= old_start && record(row) {
+                return inv;
+            }
+        }
+        inv
     }
 
     pub fn ambiguous_passage_stamps(
@@ -1375,7 +1509,7 @@ pub fn plan(
         .then(|| [0, 1].map(|s| running_page_slots(sources[s], boundaries[s], docs[s])));
     let mut seed_done = vec![false; seeds.len()];
     let mut tested_pairs = Map::<[Span; 2], bool>::new();
-    let mut tested_local = Map::<[Span; 2], bool>::new();
+    let mut tested_local = Map::<[Span; 2], u64>::new();
     let mut tested_retained = Set::<[Span; 2]>::new();
     let mut pair_scopes = Map::<[Span; 2], Scope>::new();
     let mut step = 0;
@@ -1449,33 +1583,43 @@ pub fn plan(
                     })
                     .collect::<Vec<_>>()
             });
-            let mut local_corresponds = |i_loc: usize,
-                                         j_loc: usize,
-                                         candidates: &mut u64,
-                                         products: &mut u64|
-             -> Option<bool> {
+            let mut local_weight = |i_loc: usize,
+                                    j_loc: usize,
+                                    candidates: &mut u64,
+                                    products: &mut u64|
+             -> Option<u64> {
                 let old_loc = &spans[0][i_loc];
                 let new_loc = &spans[1][j_loc];
                 let (old_t, old_s, _) = &texts[0][i_loc];
                 let (new_t, new_s, _) = &texts[1][j_loc];
                 if old_t == new_t {
-                    return Some(true);
-                }
-                if (old_loc.len() > 1 && old_s.is_none()) || (new_loc.len() > 1 && new_s.is_none())
-                {
-                    return Some(false);
+                    return Some(10_000);
                 }
                 let key = [old_loc.clone(), new_loc.clone()];
                 if let Some(&cached) = tested_local.get(&key) {
                     return Some(cached);
+                }
+                if (old_loc.len() > 1 && old_s.is_none()) || (new_loc.len() > 1 && new_s.is_none())
+                {
+                    if *candidates >= limit {
+                        return None;
+                    }
+                    if bounded_edit(old_t, new_t, [*old_s, *new_s]) {
+                        *candidates += 1;
+                        let w = bounded_word_weight(old_t, new_t);
+                        tested_local.insert(key, w);
+                        return Some(w);
+                    }
+                    return Some(0);
                 }
                 if *candidates >= limit {
                     return None;
                 }
                 if bounded_edit(old_t, new_t, [*old_s, *new_s]) {
                     *candidates += 1;
-                    tested_local.insert(key, true);
-                    return Some(true);
+                    let w = bounded_word_weight(old_t, new_t);
+                    tested_local.insert(key, w);
+                    return Some(w);
                 }
                 if old_loc.len() == 1 && new_loc.len() == 1 {
                     let ta = tokenize(&sources[0].units[old_loc[0]].m.text);
@@ -1486,15 +1630,22 @@ pub fn plan(
                     }
                     *candidates += 1;
                     *products += work;
-                    let ok = !ta.is_empty()
-                        && !tb.is_empty()
-                        && token_score(lcs_length(&ta, &tb), ta.len(), tb.len()) >= MIN_SCORE;
-                    tested_local.insert(key, ok);
-                    return Some(ok);
+                    let score = if !ta.is_empty() && !tb.is_empty() {
+                        token_score(lcs_length(&ta, &tb), ta.len(), tb.len())
+                    } else {
+                        0.0
+                    };
+                    let w = if score >= MIN_SCORE {
+                        ((score * 10_000.0).round() as u64).clamp(1, 9_999)
+                    } else {
+                        0
+                    };
+                    tested_local.insert(key, w);
+                    return Some(w);
                 }
                 *candidates += 1;
-                tested_local.insert(key, false);
-                Some(false)
+                tested_local.insert(key, 0);
+                Some(0)
             };
             let mut matches = [Set::new(), Set::new()];
             let mut retained_splits = vec![];
@@ -1549,28 +1700,105 @@ pub fn plan(
                         matched
                     };
                     if ok && crosses_section(old, new) {
+                        let w_cross = if same_text {
+                            10_000
+                        } else {
+                            bounded_word_weight(old_text, new_text)
+                        };
+                        let base0 = scope[0][0] + 1;
+                        let base1 = scope[1][0] + 1;
                         let mut preempted = false;
+
+                        let mut touches_new = false;
                         for i_loc in 0..spans[0].len() {
                             crate::checkpoint();
                             if disjoint(&spans[0][i_loc], old)
                                 && same_section(&spans[0][i_loc], new)
                                 && anchor_consistent(&spans[0][i_loc], new)
-                                && local_corresponds(i_loc, j, candidates, products)?
+                                && local_weight(i_loc, j, candidates, products)? > 0
                             {
-                                preempted = true;
+                                touches_new = true;
                                 break;
                             }
                         }
+                        if touches_new {
+                            let mut all_edges = Vec::new();
+                            let mut free_edges = Vec::new();
+                            for i_s in 0..spans[0].len() {
+                                if !disjoint(&spans[0][i_s], old)
+                                    || !same_section(&spans[0][i_s], new)
+                                {
+                                    continue;
+                                }
+                                let m0 = span_mask(&spans[0][i_s], base0);
+                                for j_s in 0..spans[1].len() {
+                                    crate::checkpoint();
+                                    if !same_section(&spans[0][i_s], &spans[1][j_s])
+                                        || !anchor_consistent(&spans[0][i_s], &spans[1][j_s])
+                                    {
+                                        continue;
+                                    }
+                                    let w = local_weight(i_s, j_s, candidates, products)?;
+                                    if w > 0 {
+                                        let m1 = span_mask(&spans[1][j_s], base1);
+                                        all_edges.push((m0, m1, w));
+                                        if disjoint(&spans[1][j_s], new) {
+                                            free_edges.push((m0, m1, w));
+                                        }
+                                    }
+                                }
+                            }
+                            let without = best_disjoint_matching(&all_edges);
+                            let with = best_disjoint_matching(&free_edges);
+                            if with.0 < without.0 || with.1 + w_cross <= without.1 {
+                                preempted = true;
+                            }
+                        }
+
                         if !preempted {
+                            let mut touches_old = false;
                             for j_loc in 0..spans[1].len() {
                                 crate::checkpoint();
                                 if disjoint(&spans[1][j_loc], new)
                                     && same_section(old, &spans[1][j_loc])
                                     && anchor_consistent(old, &spans[1][j_loc])
-                                    && local_corresponds(i, j_loc, candidates, products)?
+                                    && local_weight(i, j_loc, candidates, products)? > 0
                                 {
-                                    preempted = true;
+                                    touches_old = true;
                                     break;
+                                }
+                            }
+                            if touches_old {
+                                let mut all_edges = Vec::new();
+                                let mut free_edges = Vec::new();
+                                for j_s in 0..spans[1].len() {
+                                    if !disjoint(&spans[1][j_s], new)
+                                        || !same_section(old, &spans[1][j_s])
+                                    {
+                                        continue;
+                                    }
+                                    let m1 = span_mask(&spans[1][j_s], base1);
+                                    for i_s in 0..spans[0].len() {
+                                        crate::checkpoint();
+                                        if !same_section(&spans[0][i_s], &spans[1][j_s])
+                                            || !anchor_consistent(&spans[0][i_s], &spans[1][j_s])
+                                        {
+                                            continue;
+                                        }
+                                        let w = local_weight(i_s, j_s, candidates, products)?;
+                                        if w > 0 {
+                                            let m0 = span_mask(&spans[0][i_s], base0);
+                                            all_edges.push((m0, m1, w));
+                                            if disjoint(&spans[0][i_s], old) {
+                                                free_edges.push((m0, m1, w));
+                                            }
+                                        }
+                                    }
+                                }
+                                let without = best_disjoint_matching(&all_edges);
+                                let with = best_disjoint_matching(&free_edges);
+                                if with.0 < without.0 || with.1 + w_cross <= without.1 {
+                                    preempted = true;
                                 }
                             }
                         }
@@ -1596,12 +1824,15 @@ pub fn plan(
                 .into_iter()
                 .filter(|(i, j)| matches[0].contains(i) || matches[1].contains(j))
                 .collect();
+            let mut degree = [Map::<usize, usize>::new(), Map::new()];
+            for &(i_m, j_m) in &matched_indices {
+                *degree[0].entry(i_m).or_default() += 1;
+                *degree[1].entry(j_m).or_default() += 1;
+            }
             let mut same_page_seen = Set::new();
             for &(i_m, j_m) in &matched_indices {
-                if !same_section(&spans[0][i_m], &spans[1][j_m]) {
-                    continue;
-                }
-                if texts[1][j_m].1.is_none() {
+                let in_same = same_section(&spans[0][i_m], &spans[1][j_m]);
+                if (in_same || degree[0][&i_m] > 1) && texts[1][j_m].1.is_none() {
                     for i_c in 0..spans[0].len() {
                         crate::checkpoint();
                         if texts[0][i_c].1.is_none()
@@ -1627,7 +1858,7 @@ pub fn plan(
                         }
                     }
                 }
-                if texts[0][i_m].1.is_none() {
+                if (in_same || degree[1][&j_m] > 1) && texts[0][i_m].1.is_none() {
                     for j_c in 0..spans[1].len() {
                         crate::checkpoint();
                         if texts[1][j_c].1.is_none()

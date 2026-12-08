@@ -12,6 +12,8 @@ export const controlLayouts = [
   'field-ending-note-still', 'field-ending-note-moved',
   'field-section-both-retained', 'field-section-north-removed', 'field-section-south-removed',
   'field-section-north-removed-south-edit', 'field-section-north-moved-to-south',
+  'field-section-moved-only-north-title', 'field-section-north-stays',
+  'field-section-retained-distinct', 'field-section-edited-distinct',
 ];
 export const diagnosticLayouts = [
   'field-transfer-side', 'field-transfer-body',
@@ -30,6 +32,7 @@ export type FieldTruth = {
   pairedRows?: Source[];
   tableMoved?: boolean;
   movedRows?: Source[];
+  orderWitnesses?: Source[];
   oneSidedRow?: Source;
   oneSidedRows?: Source[];
   duplicateHeads?: Source[];
@@ -175,16 +178,46 @@ export function fieldTruth(id: string, doc: DocInput, revised: boolean): FieldTr
     const southEnd = at(2, 108, 390, 'End of south inspection.');
     const folio1 = at(1, 288, 818, 'Page 1');
     const folio2 = at(2, 288, 818, 'Page 2');
-    if (id === 'field-section-north-moved-to-south') {
-      const central = at(2, 108, 198, 'Central inspection. All gates remained locked throughout the shift.');
-      const body = revised
-        ? [at(2, 108, 305, full)]
-        : [at(1, 108, 635, first), at(2, 108, 95, tail)];
+    const moveVariants = new Set([
+      'field-section-north-moved-to-south',
+      'field-section-moved-only-north-title',
+      'field-section-north-stays',
+      'field-section-retained-distinct',
+      'field-section-edited-distinct',
+    ]);
+    if (moveVariants.has(id)) {
+      const hasCentral = id === 'field-section-north-moved-to-south'
+        || id === 'field-section-retained-distinct'
+        || id === 'field-section-edited-distinct';
+      const hasDrivers = id === 'field-section-retained-distinct' || id === 'field-section-edited-distinct';
+      const editedDrivers = id === 'field-section-edited-distinct';
+      const movedToSouth = id !== 'field-section-north-stays';
+      const central = hasCentral
+        ? at(2, 108, 198, 'Central inspection. All gates remained locked throughout the shift.')
+        : undefined;
+      const body = !revised
+        ? [at(1, 108, 635, first), at(2, 108, 95, tail)]
+        : [at(2, 108, movedToSouth ? 305 : 95, full)];
+      const verb = editedDrivers && revised ? 'log' : 'report';
+      const drivers = hasDrivers
+        ? at(2, 108, 340, `Drivers must ${verb} observed faults to their supervisor.`)
+        : undefined;
+      const witnesses = [northEnd, ...(central ? [central] : []), southHead];
+      const pairedRows = [
+        northHead,
+        northEnd,
+        ...(central ? [central] : []),
+        southHead,
+        ...(drivers ? [drivers] : []),
+        southEnd,
+      ];
       return {
         body,
-        movedRows: body,
-        pairedRows: [northHead, northEnd, central, southHead, southEnd],
-        query: [northHead, northEnd, central, southHead, southEnd, folio1, folio2],
+        movedRows: movedToSouth ? body : undefined,
+        orderWitnesses: movedToSouth ? witnesses : undefined,
+        pairedRows,
+        edit: editedDrivers ? expectedEdit(at(2, 108, 340, verb), 0, verb.length) : undefined,
+        query: [...pairedRows, folio1, folio2],
       };
     }
     const keptNorth = id === 'field-section-both-retained' || id === 'field-section-south-removed';
@@ -347,8 +380,25 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
   const expectsTableMove = truth.some(t => t.tableMoved);
   const movedTargets = truth.map(t => t.movedRows ?? (t.tableMoved ? t.table ?? [] : []));
   const expectsMove = movedTargets.some(rows => rows.length > 0);
+  const allowsOrderNoticeForMove = expectsMove && truth.every(t => (t.orderWitnesses?.length ?? 0) > 0);
   const expectsAmbiguous = truth.some(t => (t.duplicateHeads?.length ?? 0) > 1);
   const movedCharIds = movedTargets.map(rows => new Set(rows.flatMap(row => row.chars.map(c => c.id))));
+  const witnessCharIds = truth.map(t => new Set((t.orderWitnesses ?? []).flatMap(row => row.chars.map(c => c.id))));
+  const touchesRow = (locs: SourceLocation[], row: Source) =>
+    locs.some(l => l.pageIndex === row.page - 1 && l.charIds.includes(row.chars[0].id));
+  function isValidOrderNotice(notice: CompareResultV2['unresolved'][number]) {
+    if (!allowsOrderNoticeForMove || notice.reason !== 'ambiguous_match' || !notice.defaultVisible) return false;
+    if (!notice.message.startsWith('Source order differs:')) return false;
+    const allowedLeft = (loc: SourceLocation) => loc.charIds.every(id => movedCharIds[0].has(id) || witnessCharIds[0].has(id));
+    const allowedRight = (loc: SourceLocation) => loc.charIds.every(id => movedCharIds[1].has(id) || witnessCharIds[1].has(id));
+    if (!notice.left.length || !notice.right.length) return false;
+    if (!notice.left.every(allowedLeft) || !notice.right.every(allowedRight)) return false;
+    const citesMoved = movedTargets[0].some(r => touchesRow(notice.left, r))
+      && movedTargets[1].some(r => touchesRow(notice.right, r));
+    const citesWitness = (truth[0].orderWitnesses ?? []).some(r => touchesRow(notice.left, r))
+      && (truth[1].orderWitnesses ?? []).some(r => touchesRow(notice.right, r));
+    return citesMoved && citesWitness;
+  }
   check(checks, 'no unsupported movement or unmatched content', () => {
     for (const d of pairs) {
       if (d.kind === 'Moved') {
@@ -375,6 +425,7 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
     }
     for (const notice of result.unresolved) {
       if (expectsAmbiguous && notice.reason === 'ambiguous_match') continue;
+      if (isValidOrderNotice(notice)) continue;
       const sources = [...notice.left, ...notice.right];
       assert.ok(sources.length && sources.every(isMarkerSource), 'Unexpected unresolved content: ' + notice.message);
     }
@@ -425,16 +476,25 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
   if (expectsMove) {
     const moveCheckName = expectsTableMove
       ? 'moved table reported with both sources'
-      : 'moved closing sentence reported with both sources';
+      : allowsOrderNoticeForMove
+        ? 'cross-section order change reported with both sources'
+        : 'moved closing sentence reported with both sources';
     check(checks, moveCheckName, () => {
-      const touches = (locs: SourceLocation[], row: Source) =>
-        locs.some(l => l.pageIndex === row.page - 1 && l.charIds.includes(row.chars[0].id));
-      const movedPairs = pairs.filter(d => d.kind === 'Moved');
+      const movedPairs = pairs.filter(d => d.kind === 'Moved' && d.defaultVisible);
+      const hasMovedCard = movedPairs.some(d => touchesRow(d.left, movedTargets[0][0]) && touchesRow(d.right, movedTargets[1][0]))
+        && movedTargets[0].every(row => movedPairs.some(d => touchesRow(d.left, row)))
+        && movedTargets[1].every(row => movedPairs.some(d => touchesRow(d.right, row)));
+      const hasLinkedOrderNotice = allowsOrderNoticeForMove
+        && result.unresolved.some(isValidOrderNotice)
+        && pairs.some(d =>
+          d.defaultVisible
+          && d.reviewReasons.some(r => /order/i.test(r))
+          && movedTargets[0].every(row => touchesRow(d.left, row))
+          && movedTargets[1].every(row => touchesRow(d.right, row)),
+        );
       assert.ok(
-        movedPairs.some(d => touches(d.left, movedTargets[0][0]) && touches(d.right, movedTargets[1][0]))
-        && movedTargets[0].every(row => movedPairs.some(d => touches(d.left, row)))
-        && movedTargets[1].every(row => movedPairs.some(d => touches(d.right, row))),
-        'Relocated content must be reported as Moved with both sources',
+        hasMovedCard || hasLinkedOrderNotice,
+        'Relocated content must be reported as Moved or via a default-visible linked order notice with both sources',
       );
     });
   }

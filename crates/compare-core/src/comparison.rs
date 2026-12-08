@@ -781,6 +781,8 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
                 message.push_str(&format!(" Occurrences in these sources: baseline {}, revised {}.", aa.len(), bb.len()));
             }
             un.push(issue("ambiguous_match", &message, &aa, &bb, l, r));
+            paginated[0].extend(old.iter().flatten().copied());
+            paginated[1].extend(new.iter().flatten().copied());
             ul.extend(old.into_iter().flatten());
             ur.extend(new.into_iter().flatten());
         }
@@ -1155,6 +1157,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     let mut margin_order_notes = Map::<usize, String>::new();
     let mut reordered = Set::new();
     let mut body_inverted = Set::new();
+    let mut stationary_inverted = Set::new();
     if !crossings.is_empty() {
         let sources = [&left, &right];
         let docs = [l, r];
@@ -1171,9 +1174,6 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         );
         let mut remaining = candidate_limit - candidates;
         for (index, crossing) in &crossings {
-            if order.has_body_inversion(crossing, sources, docs) {
-                body_inverted.insert(*index);
-            }
             let mut conflicts = order.conflicts(crossing, sources, docs);
             if conflicts.is_empty() {
                 match order.reordered(crossing, sources, docs, &mut remaining) {
@@ -1197,6 +1197,13 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
                         };
                         conflicts = found;
                         if conflicts.is_empty() {
+                            let inv = order.body_inversion(crossing, sources, docs);
+                            if inv.any {
+                                body_inverted.insert(*index);
+                            }
+                            if inv.against_stationary {
+                                stationary_inverted.insert(*index);
+                            }
                             continue;
                         }
                     }
@@ -1300,7 +1307,13 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     }
     crate::notify(3);
     let stable: Set<_> = monotone(
-        &(0..pairs.len()).filter(|&i| pairs[i].method != PAGE_ROW && !order_conflicts.contains(&i)).collect::<Vec<_>>(),
+        &(0..pairs.len())
+            .filter(|&i| {
+                pairs[i].method != PAGE_ROW
+                    && !order_conflicts.contains(&i)
+                    && !stationary_inverted.contains(&i)
+            })
+            .collect::<Vec<_>>(),
         |i| pairs[*i].a.order as f64,
         |i| pairs[*i].b.order as f64,
         |i| pairs[*i].a.m.raw.len() as f64,

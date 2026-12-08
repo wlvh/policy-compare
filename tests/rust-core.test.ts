@@ -1569,6 +1569,109 @@ it('keeps North and South section occurrences in their own preserved bounds whil
   expect(tightBudgetRes.status).toBe('partial');
   expect(tightBudgetRes.stats.tokenProducts).toBeLessThanOrEqual(50);
   expect(tightBudgetRes.unresolved.some(u => u.reason === 'budget')).toBe(true);
+
+  // 8. Cross-section move across stationary section headings without a Central note still reports Moved.
+  const oldOnlyNorthTitle = textDoc([
+    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+    {text: first, x: 108, y: 635, size: 10, page: 0},
+    {text: 'Page 1', x: 288, y: 818, size: 8, page: 0},
+    {text: tail, x: 108, y: 95, size: 10, page: 1},
+    {text: 'End of north inspection.', x: 108, y: 160, size: 10, page: 1},
+    {text: 'South inspection.', x: 108, y: 235, size: 10, page: 1},
+    {text: 'End of south inspection.', x: 108, y: 390, size: 10, page: 1},
+    {text: 'Page 2', x: 288, y: 818, size: 8, page: 1},
+  ]);
+  const newOnlyNorthTitle = textDoc([
+    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+    {text: 'Page 1', x: 288, y: 818, size: 8, page: 0},
+    {text: 'End of north inspection.', x: 108, y: 160, size: 10, page: 1},
+    {text: 'South inspection.', x: 108, y: 235, size: 10, page: 1},
+    {text: full, x: 108, y: 305, size: 10, page: 1},
+    {text: 'End of south inspection.', x: 108, y: 390, size: 10, page: 1},
+    {text: 'Page 2', x: 288, y: 818, size: 8, page: 1},
+  ]);
+  for (const [left, right] of [[oldOnlyNorthTitle, newOnlyNorthTitle], [newOnlyNorthTitle, oldOnlyNorthTitle]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('complete_for_scope');
+    expect(res.unresolved).toEqual([]);
+    expect(res.alignment.filter(a => a.passage)).toHaveLength(1);
+    const moved = res.differences.filter(d => d.kind === 'Moved');
+    expect(moved).toHaveLength(1);
+    expect(moved[0].oldText).toBe(full);
+  }
+
+  // 9. Cross-section move coexisting with an edited distinct South clause pairs both clauses at their own coordinates.
+  for (const editDrivers of [false, true]) {
+    const oldCoexist = textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: first, x: 108, y: 635, size: 10, page: 0},
+      {text: 'Page 1', x: 288, y: 818, size: 8, page: 0},
+      {text: tail, x: 108, y: 95, size: 10, page: 1},
+      {text: 'End of north inspection.', x: 108, y: 160, size: 10, page: 1},
+      {text: 'Central inspection. All gates remained locked throughout the shift.', x: 108, y: 198, size: 10, page: 1},
+      {text: 'South inspection.', x: 108, y: 235, size: 10, page: 1},
+      {text: 'Drivers must report observed faults to their supervisor.', x: 108, y: 340, size: 10, page: 1},
+      {text: 'End of south inspection.', x: 108, y: 390, size: 10, page: 1},
+      {text: 'Page 2', x: 288, y: 818, size: 8, page: 1},
+    ]);
+    const newCoexist = textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: 'Page 1', x: 288, y: 818, size: 8, page: 0},
+      {text: 'End of north inspection.', x: 108, y: 160, size: 10, page: 1},
+      {text: 'Central inspection. All gates remained locked throughout the shift.', x: 108, y: 198, size: 10, page: 1},
+      {text: 'South inspection.', x: 108, y: 235, size: 10, page: 1},
+      {text: full, x: 108, y: 305, size: 10, page: 1},
+      {text: `Drivers must ${editDrivers ? 'log' : 'report'} observed faults to their supervisor.`, x: 108, y: 340, size: 10, page: 1},
+      {text: 'End of south inspection.', x: 108, y: 390, size: 10, page: 1},
+      {text: 'Page 2', x: 288, y: 818, size: 8, page: 1},
+    ]);
+    for (const [rev, [left, right]] of [[false, [oldCoexist, newCoexist]], [true, [newCoexist, oldCoexist]]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.alignment.filter(a => a.passage)).toHaveLength(1);
+      const moved = res.differences.filter(d => d.kind === 'Moved');
+      expect(moved).toHaveLength(1);
+      expect(moved[0].oldText).toBe(full);
+      const textChanges = res.differences.filter(d => d.hasTextChange);
+      if (!editDrivers) {
+        expect(textChanges).toEqual([]);
+      } else {
+        expect(textChanges).toHaveLength(1);
+        expect(textChanges[0].kind).toBe('Replaced');
+        for (const loc of [...textChanges[0].left, ...textChanges[0].textOps.flatMap(o => o.left)]) {
+          expect(loc.pageIndex).toBe(1);
+          expect(originY(left, loc)).toBe(340);
+        }
+        for (const loc of [...textChanges[0].right, ...textChanges[0].textOps.flatMap(o => o.right)]) {
+          expect(loc.pageIndex).toBe(1);
+          expect(originY(right, loc)).toBe(340);
+        }
+        const ops = textChanges[0].textOps.filter(o => o.kind !== 'equal').map(o => [o.kind, o.text]);
+        expect(ops).toEqual(rev ? [['delete', 'log'], ['insert', 'report']] : [['delete', 'report'], ['insert', 'log']]);
+      }
+    }
+  }
+
+  // 10. Moving North into South when South already holds an identical copy (1+1 -> 0+2) retains all 4 candidates as ambiguous_match.
+  const oldTwoIdentical = makeSections(false, {keepNorth: true, keepSouth: true});
+  const newTwoInSouth = textDoc([
+    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+    {text: 'Page 1', x: 288, y: 818, size: 8, page: 0},
+    {text: 'End of north inspection.', x: 108, y: 160, size: 10, page: 1},
+    {text: 'South inspection.', x: 108, y: 235, size: 10, page: 1},
+    {text: full, x: 108, y: 305, size: 10, page: 1},
+    {text: full, x: 108, y: 340, size: 10, page: 1},
+    {text: 'End of south inspection.', x: 108, y: 390, size: 10, page: 1},
+    {text: 'Page 2', x: 288, y: 818, size: 8, page: 1},
+  ]);
+  for (const [left, right] of [[oldTwoIdentical, newTwoInSouth], [newTwoInSouth, oldTwoIdentical]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.differences).toEqual([]);
+    expect(res.unresolved).toHaveLength(1);
+    expect(res.unresolved[0].reason).toBe('ambiguous_match');
+  }
 });
 
 it('scales linearly in core checkpoints, candidate pairs, and matching phase cost across 12, 22, and 42 pages', { timeout: 30_000 }, () => {

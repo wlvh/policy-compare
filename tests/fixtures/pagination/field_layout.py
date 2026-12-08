@@ -199,7 +199,7 @@ def section_pairs(root):
         put(pdf, 390, "End of south inspection.")
         put(pdf, 818, "Page 2", x=288, size=8)
 
-    def north_moved_to_south(pdf, new):
+    def section_move_variants(pdf, new, variant):
         put(pdf, 180, "North inspection.")
         if not new:
             put(pdf, 635, first)
@@ -207,13 +207,20 @@ def section_pairs(root):
         pdf.showPage()
         if not new:
             put(pdf, 95, last)
+        elif variant == "north-stays":
+            put(pdf, 95, full)
         put(pdf, 160, "End of north inspection.")
-        put(pdf, 198, "Central inspection. All gates remained locked throughout the shift.")
+        if variant not in ("moved-only-north-title", "north-stays"):
+            put(pdf, 198, "Central inspection. All gates remained locked throughout the shift.")
         put(pdf, 235, "South inspection.")
-        if new:
+        if new and variant != "north-stays":
             put(pdf, 305, full)
+        if variant in ("retained-distinct", "edited-distinct"):
+            verb = "log" if new and variant == "edited-distinct" else "report"
+            put(pdf, 340, f"Drivers must {verb} observed faults to their supervisor.")
         put(pdf, 390, "End of south inspection.")
         put(pdf, 818, "Page 2", x=288, size=8)
+        pdf.showPage()
 
     for name, keep_n, keep_s, edit in [
         ("field-section-both-retained", True, True, False),
@@ -222,7 +229,14 @@ def section_pairs(root):
         ("field-section-north-removed-south-edit", False, True, True),
     ]:
         make(name, lambda pdf, new, kn=keep_n, ks=keep_s, ed=edit: sections(pdf, new, kn, ks, ed))
-    make("field-section-north-moved-to-south", north_moved_to_south)
+    for suffix, variant in [
+        ("north-moved-to-south", "empty-move"),
+        ("moved-only-north-title", "moved-only-north-title"),
+        ("north-stays", "north-stays"),
+        ("retained-distinct", "retained-distinct"),
+        ("edited-distinct", "edited-distinct"),
+    ]:
+        make(f"field-section-{suffix}", lambda pdf, new, v=variant: section_move_variants(pdf, new, v))
 
 
 def inventory_ending_order(pdf, revised, folio_x, move, heading_x=213, added_note=False):
