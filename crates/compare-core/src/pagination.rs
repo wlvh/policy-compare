@@ -1,10 +1,10 @@
 //! Comparison candidates across a single physical page break.
 //! Source slots between fragments stay available to the normal matcher.
 use crate::{
-    match_index::{label, SourceIndex, MAX_REFLOW},
+    match_index::{label, token_score, SourceIndex, MAX_REFLOW, MIN_SCORE},
     model::{locations, Doc, Map, Set, V},
     structure::{joined, Unit},
-    text::{trim, words, ws},
+    text::{lcs_length, tokenize, trim, words, ws},
 };
 use std::ops::Range;
 
@@ -1156,6 +1156,27 @@ impl SourceOrder {
         Some(false)
     }
 
+    pub fn has_body_inversion(
+        &self,
+        crossing: &Crossing,
+        sources: [&SourceIndex; 2],
+        docs: [&Doc; 2],
+    ) -> bool {
+        let [old, new] = &crossing.spans;
+        let (old_start, old_end) = (old[0], *old.last().unwrap());
+        let (new_start, new_end) = (new[0], *new.last().unwrap());
+        self.by_side[0].iter().copied().any(|row| {
+            crate::checkpoint();
+            let inverted = (row[0][1] <= old_start && row[1][0] > new_end)
+                || (row[0][0] > old_end && row[1][1] <= new_start);
+            inverted
+                && !self.is_smaller_stamp(row, crossing, sources, docs)
+                && (0..2).all(|s| {
+                    in_body_lane(row[s][0]..row[s][1], crossing, s, sources[s].units, docs[s])
+                })
+        })
+    }
+
     pub fn ambiguous_passage_stamps(
         &self,
         crossing: &Crossing,
@@ -1262,6 +1283,81 @@ impl SourceOrder {
     }
 }
 
+fn preserved_inner_anchors(
+    scope: Scope,
+    sources: [&SourceIndex; 2],
+    boundaries: [&[bool]; 2],
+    docs: [&Doc; 2],
+    running: &[RunningMatter; 2],
+) -> Vec<[usize; 2]> {
+    let [[b0, a0], [b1, a1]] = scope;
+    let is_excluded = |side: usize, k: usize| {
+        let units = sources[side].units;
+        let b = boundaries[side];
+        let wrapped_fragment = (!completes_sentence(&units[k]) && k < b.len() && b[k])
+            || (k > 0 && b[k - 1] && !completes_sentence(&units[k - 1]));
+        wrapped_fragment
+            || running[side].units.contains(&k)
+            || running[side].stamp_units.contains(&k)
+    };
+    let mut raw = Vec::new();
+    for k0 in (b0 + 1)..a0 {
+        if is_excluded(0, k0) {
+            continue;
+        }
+        let u_b0 = &sources[0].units[b0];
+        let u_k0 = &sources[0].units[k0];
+        if !same_column(u_b0, u_k0, docs[0]) && !heads_body_table(sources[0], docs[0], k0, u_b0) {
+            continue;
+        }
+        let Some(k1) = peer_anchor(u_k0, sources[0], sources[1]) else {
+            continue;
+        };
+        if !(b1 + 1..a1).contains(&k1) || is_excluded(1, k1) {
+            continue;
+        }
+        let u_b1 = &sources[1].units[b1];
+        let u_k1 = &sources[1].units[k1];
+        if !same_column(u_b1, u_k1, docs[1]) && !heads_body_table(sources[1], docs[1], k1, u_b1) {
+            continue;
+        }
+        raw.push([k0, k1]);
+    }
+    if raw.len() <= 1 {
+        return raw;
+    }
+    // Keep the strongest order-preserving chain of intermediate bilateral
+    // anchors so a relocated single line cannot cancel stationary section bounds.
+    let n = raw.len();
+    let mut best = vec![(0usize, 0usize); n];
+    let mut prev = vec![None::<usize>; n];
+    let mut end = 0;
+    for i in 0..n {
+        let len = sources[0].units[raw[i][0]].m.raw.len().max(1);
+        best[i] = (1, len);
+        for j in 0..i {
+            if raw[j][0] < raw[i][0] && raw[j][1] < raw[i][1] {
+                let cand = (best[j].0 + 1, best[j].1 + len);
+                if cand > best[i] {
+                    best[i] = cand;
+                    prev[i] = Some(j);
+                }
+            }
+        }
+        if best[i] > best[end] {
+            end = i;
+        }
+    }
+    let mut chain = Vec::new();
+    let mut cur = Some(end);
+    while let Some(i) = cur {
+        chain.push(raw[i]);
+        cur = prev[i];
+    }
+    chain.reverse();
+    chain
+}
+
 pub fn plan(
     sources: [&SourceIndex; 2],
     boundaries: [&[bool]; 2],
@@ -1273,8 +1369,11 @@ pub fn plan(
     for side in 0..2 {
         collect_crossings(&mut seeds, sources, docs, side);
     }
+    let running = (!seeds.is_empty())
+        .then(|| [0, 1].map(|s| running_page_slots(sources[s], boundaries[s], docs[s])));
     let mut seed_done = vec![false; seeds.len()];
     let mut tested_pairs = Map::<[Span; 2], bool>::new();
+    let mut tested_local = Map::<[Span; 2], bool>::new();
     let mut tested_retained = Set::<[Span; 2]>::new();
     let mut pair_scopes = Map::<[Span; 2], Scope>::new();
     let mut step = 0;
@@ -1305,6 +1404,32 @@ pub fn plan(
                     &mut spans[side],
                 );
             }
+            let inner_anchors = if let Some(ref running) = running {
+                preserved_inner_anchors(scope, sources, boundaries, docs, running)
+            } else {
+                Vec::new()
+            };
+            let crosses_anchor = |a: &[usize], b: &[usize], [k0, k1]: [usize; 2]| {
+                (*a.last().unwrap() < k0 && b[0] > k1) || (a[0] > k0 && *b.last().unwrap() < k1)
+            };
+            let crosses_section = |a: &[usize], b: &[usize]| {
+                inner_anchors.iter().any(|&anc| crosses_anchor(a, b, anc))
+            };
+            let same_section = |a: &[usize], b: &[usize]| {
+                !crosses_section(a, b)
+                    && inner_anchors.iter().all(|&[k0, k1]| {
+                        a.contains(&k0)
+                            || b.contains(&k1)
+                            || ((*a.last().unwrap() < k0) == (*b.last().unwrap() < k1)
+                                && (a[0] > k0) == (b[0] > k1))
+                    })
+            };
+            let anchor_consistent = |a: &[usize], b: &[usize]| {
+                !inner_anchors
+                    .iter()
+                    .any(|&[k0, k1]| (a == [k0]) != (b == [k1]))
+            };
+            let disjoint = |a: &[usize], b: &[usize]| !a.iter().any(|u| b.contains(u));
             let texts = [0, 1].map(|side| {
                 let units = sources[side].units;
                 spans[side]
@@ -1322,9 +1447,46 @@ pub fn plan(
                     })
                     .collect::<Vec<_>>()
             });
+            let mut local_corresponds =
+                |i_loc: usize, j_loc: usize, candidates: &mut u64| -> Option<bool> {
+                    let old_loc = &spans[0][i_loc];
+                    let new_loc = &spans[1][j_loc];
+                    let (old_t, old_s, _) = &texts[0][i_loc];
+                    let (new_t, new_s, _) = &texts[1][j_loc];
+                    if old_t == new_t {
+                        return Some(true);
+                    }
+                    if (old_loc.len() > 1 && old_s.is_none())
+                        || (new_loc.len() > 1 && new_s.is_none())
+                    {
+                        return Some(false);
+                    }
+                    let key = [old_loc.clone(), new_loc.clone()];
+                    if let Some(&cached) = tested_local.get(&key) {
+                        return Some(cached);
+                    }
+                    if *candidates >= limit {
+                        return None;
+                    }
+                    *candidates += 1;
+                    let ok = if bounded_edit(old_t, new_t, [*old_s, *new_s]) {
+                        true
+                    } else if old_loc.len() == 1 && new_loc.len() == 1 {
+                        let ta = tokenize(&sources[0].units[old_loc[0]].m.text);
+                        let tb = tokenize(&sources[1].units[new_loc[0]].m.text);
+                        !ta.is_empty()
+                            && !tb.is_empty()
+                            && token_score(lcs_length(&ta, &tb), ta.len(), tb.len()) >= MIN_SCORE
+                    } else {
+                        false
+                    };
+                    tested_local.insert(key, ok);
+                    Some(ok)
+                };
             let mut matches = [Set::new(), Set::new()];
             let mut retained_splits = vec![];
             let mut matched_pairs = Vec::new();
+            let mut matched_indices = Vec::new();
             for (i, old) in spans[0].iter().enumerate() {
                 for (j, new) in spans[1].iter().enumerate() {
                     let (old_text, old_seam, old_len) = &texts[0][i];
@@ -1361,7 +1523,7 @@ pub fn plan(
                         }
                     }
                     let key = [old.clone(), new.clone()];
-                    let ok = if let Some(&cached) = tested_pairs.get(&key) {
+                    let mut ok = if let Some(&cached) = tested_pairs.get(&key) {
                         cached
                     } else {
                         if *candidates >= limit {
@@ -1373,22 +1535,112 @@ pub fn plan(
                         tested_pairs.insert(key.clone(), matched);
                         matched
                     };
+                    if ok && crosses_section(old, new) {
+                        let mut preempted = false;
+                        for i_loc in 0..spans[0].len() {
+                            crate::checkpoint();
+                            if disjoint(&spans[0][i_loc], old)
+                                && same_section(&spans[0][i_loc], new)
+                                && anchor_consistent(&spans[0][i_loc], new)
+                                && local_corresponds(i_loc, j, candidates)?
+                            {
+                                preempted = true;
+                                break;
+                            }
+                        }
+                        if !preempted {
+                            for j_loc in 0..spans[1].len() {
+                                crate::checkpoint();
+                                if disjoint(&spans[1][j_loc], new)
+                                    && same_section(old, &spans[1][j_loc])
+                                    && anchor_consistent(old, &spans[1][j_loc])
+                                    && local_corresponds(i, j_loc, candidates)?
+                                {
+                                    preempted = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if preempted {
+                            ok = false;
+                        }
+                    }
                     if ok {
                         matches[0].insert(i);
                         matches[1].insert(j);
                         matched_pairs.push(key);
+                        matched_indices.push((i, j));
                     }
                 }
             }
             if matched_pairs.is_empty() {
                 continue;
             }
-            // Ordinary matching handles a retained split in isolation. Include
-            // it here when one of its occurrences has another possible partner.
-            let competitors: Vec<_> = retained_splits
+            // Ordinary matching handles a retained split or same-page peer in
+            // isolation. Include it here when a cross-page candidate in the
+            // same local section competes for one of its occurrences.
+            let mut competitors: Vec<_> = retained_splits
                 .into_iter()
                 .filter(|(i, j)| matches[0].contains(i) || matches[1].contains(j))
                 .collect();
+            let mut same_page_seen = Set::new();
+            for &(i_m, j_m) in &matched_indices {
+                if !same_section(&spans[0][i_m], &spans[1][j_m]) {
+                    continue;
+                }
+                if texts[1][j_m].1.is_none() {
+                    for i_c in 0..spans[0].len() {
+                        crate::checkpoint();
+                        if texts[0][i_c].1.is_none()
+                            && disjoint(&spans[0][i_c], &spans[0][i_m])
+                            && same_section(&spans[0][i_c], &spans[1][j_m])
+                            && (texts[0][i_c].0 == texts[1][j_m].0
+                                || (spans[0][i_c].len() == 1
+                                    && spans[1][j_m].len() == 1
+                                    && texts[0][i_c].2 == texts[1][j_m].2
+                                    && texts[0][i_c]
+                                        .0
+                                        .split(' ')
+                                        .take(3)
+                                        .eq(texts[1][j_m].0.split(' ').take(3))
+                                    && bounded_edit(
+                                        &texts[0][i_c].0,
+                                        &texts[1][j_m].0,
+                                        [None, None],
+                                    )))
+                            && same_page_seen.insert((i_c, j_m))
+                        {
+                            competitors.push((i_c, j_m));
+                        }
+                    }
+                }
+                if texts[0][i_m].1.is_none() {
+                    for j_c in 0..spans[1].len() {
+                        crate::checkpoint();
+                        if texts[1][j_c].1.is_none()
+                            && disjoint(&spans[1][j_c], &spans[1][j_m])
+                            && same_section(&spans[0][i_m], &spans[1][j_c])
+                            && (texts[0][i_m].0 == texts[1][j_c].0
+                                || (spans[0][i_m].len() == 1
+                                    && spans[1][j_c].len() == 1
+                                    && texts[0][i_m].2 == texts[1][j_c].2
+                                    && texts[0][i_m]
+                                        .0
+                                        .split(' ')
+                                        .take(3)
+                                        .eq(texts[1][j_c].0.split(' ').take(3))
+                                    && bounded_edit(
+                                        &texts[0][i_m].0,
+                                        &texts[1][j_c].0,
+                                        [None, None],
+                                    )))
+                            && same_page_seen.insert((i_m, j_c))
+                        {
+                            competitors.push((i_m, j_c));
+                        }
+                    }
+                }
+            }
             for (i, j) in competitors {
                 let key = [spans[0][i].clone(), spans[1][j].clone()];
                 if tested_retained.insert(key.clone()) {
@@ -1458,35 +1710,60 @@ pub fn plan(
         }
         result.confirmed.push(Crossing { spans: pair, bounds: scope });
     }
-    let mut used_uncertain = vec![false; uncertain_entries.len()];
-    for start_idx in 0..uncertain_entries.len() {
-        if used_uncertain[start_idx] {
-            continue;
+    if !uncertain_entries.is_empty() {
+        let n = uncertain_entries.len();
+        let mut parent: Vec<usize> = (0..n).collect();
+        fn find(parent: &mut [usize], mut x: usize) -> usize {
+            while parent[x] != x {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
+            }
+            x
         }
-        used_uncertain[start_idx] = true;
-        let mut queue = vec![start_idx];
-        let mut group = [Vec::new(), Vec::new()];
-        while let Some(curr) = queue.pop() {
-            let (ref pair_a, scope_a) = uncertain_entries[curr];
-            group[0].push(pair_a[0].clone());
-            group[1].push(pair_a[1].clone());
-            for (next, (pair_b, scope_b)) in uncertain_entries.iter().enumerate() {
-                if used_uncertain[next] {
-                    continue;
-                }
-                let shares = scope_a == *scope_b
-                    || (0..2).any(|s| pair_a[s].iter().any(|u| pair_b[s].contains(u)));
-                if shares {
-                    used_uncertain[next] = true;
-                    queue.push(next);
+        fn unite(parent: &mut [usize], a: usize, b: usize) {
+            let ra = find(parent, a);
+            let rb = find(parent, b);
+            if ra < rb {
+                parent[rb] = ra;
+            } else if rb < ra {
+                parent[ra] = rb;
+            }
+        }
+        let mut scope_owner = Map::<Scope, usize>::new();
+        let mut unit_owner = [Map::<usize, usize>::new(), Map::new()];
+        for (idx, (pair, scope)) in uncertain_entries.iter().enumerate() {
+            crate::checkpoint();
+            if let Some(&prev) = scope_owner.get(scope) {
+                unite(&mut parent, idx, prev);
+            } else {
+                scope_owner.insert(*scope, idx);
+            }
+            for side in 0..2 {
+                for &u in &pair[side] {
+                    if let Some(&prev) = unit_owner[side].get(&u) {
+                        unite(&mut parent, idx, prev);
+                    } else {
+                        unit_owner[side].insert(u, idx);
+                    }
                 }
             }
         }
-        for spans in &mut group {
-            spans.sort_unstable();
-            spans.dedup();
+        let mut groups = vec![None::<[Vec<Span>; 2]>; n];
+        for (idx, ([p0, p1], _)) in uncertain_entries.into_iter().enumerate() {
+            crate::checkpoint();
+            let root = find(&mut parent, idx);
+            let group = groups[root].get_or_insert_with(Default::default);
+            group[0].push(p0);
+            group[1].push(p1);
         }
-        result.uncertain.push(group);
+        for mut group in groups.into_iter().flatten() {
+            crate::checkpoint();
+            for spans in &mut group {
+                spans.sort_unstable();
+                spans.dedup();
+            }
+            result.uncertain.push(group);
+        }
     }
 
     // Same-slot page text can have its own edit. Only use a one-to-one page

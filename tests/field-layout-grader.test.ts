@@ -201,4 +201,78 @@ describe('field-layout grader controls', () => {
       expect.objectContaining({name: 'no unsupported movement or unmatched content', status: 'FAIL'}),
     );
   });
+  it('rejects a cross-section misattribution that cites North page-2 y=95 instead of South page-2 y=305', () => {
+    const first = 'Workers must report observed faults';
+    const tail = 'to their supervisor.';
+    const full = `${first} ${tail}`;
+    const sectionDocs: Docs = [
+      textDoc([
+        {page: 0, x: 108, y: 180, text: 'North inspection.'},
+        {page: 0, x: 108, y: 635, text: first},
+        {page: 0, x: 288, y: 818, size: 8, text: 'Page 1'},
+        {page: 1, x: 108, y: 95, text: tail},
+        {page: 1, x: 108, y: 160, text: 'End of north inspection.'},
+        {page: 1, x: 108, y: 235, text: 'South inspection.'},
+        {page: 1, x: 108, y: 305, text: full},
+        {page: 1, x: 108, y: 390, text: 'End of south inspection.'},
+        {page: 1, x: 288, y: 818, size: 8, text: 'Page 2'},
+      ]),
+      textDoc([
+        {page: 0, x: 108, y: 180, text: 'North inspection.'},
+        {page: 0, x: 288, y: 818, size: 8, text: 'Page 1'},
+        {page: 1, x: 108, y: 160, text: 'End of north inspection.'},
+        {page: 1, x: 108, y: 235, text: 'South inspection.'},
+        {page: 1, x: 108, y: 305, text: full.replace('supervisor', 'manager')},
+        {page: 1, x: 108, y: 390, text: 'End of south inspection.'},
+        {page: 1, x: 288, y: 818, size: 8, text: 'Page 2'},
+      ]),
+    ];
+    const sectionTruth = sectionDocs.map((doc, idx) =>
+      fieldTruth('field-section-north-removed-south-edit', doc, idx === 1),
+    );
+    const actual = compare(...sectionDocs);
+    expect(gradeExport(actual, sectionDocs, sectionTruth).every(c => c.status === 'PASS')).toBe(true);
+
+    // Fault injection: pair North (P1 y=635 + P2 y=95) with Revised South (P2 y=305)
+    // and orphan Baseline South (P2 y=305) as Removed, mirroring the 6e9bc94 defect.
+    const misattributed = blank(sectionDocs);
+    for (const [lp, ly, rp, ry] of [[0, 180, 0, 180], [1, 160, 1, 160], [1, 235, 1, 235], [1, 390, 1, 390]] as const) {
+      misattributed.alignment.push({leftPage: lp, leftY: ly, rightPage: rp, rightY: ry});
+    }
+    const northHeadLoc = location(sectionTruth[0].oneSidedRows![0], 'left');
+    const northTailRow = sectionTruth[0].oneSidedRows![1];
+    const northTailLoc = location(northTailRow, 'left');
+    const northWordChars = northTailRow.chars.slice(tail.indexOf('supervisor'), tail.indexOf('supervisor') + 'supervisor'.length);
+    const northWordLoc = location({page: 2, text: 'supervisor', chars: northWordChars}, 'left');
+    const oldSouthLoc = location(sectionTruth[0].pairedRows![3], 'left');
+    const newSouthLoc = location(sectionTruth[1].pairedRows![3], 'right');
+    const newWordEdit = sectionTruth[1].edits![0];
+    const newWordLoc = location({page: 2, text: 'manager', chars: newWordEdit.changed}, 'right');
+
+    misattributed.differences.push({
+      ...difference([northHeadLoc, northTailLoc], [newSouthLoc]),
+      hasTextChange: true,
+      textOps: [
+        {kind: 'delete', text: 'supervisor', left: [northWordLoc], right: []},
+        {kind: 'insert', text: 'manager', left: [], right: [newWordLoc]},
+      ],
+    });
+    misattributed.differences.push({
+      ...difference([oldSouthLoc], []),
+      kind: 'Removed',
+      correspondence: 'unmatched',
+      hasTextChange: true,
+      textOps: [{kind: 'delete', text: full, left: [oldSouthLoc], right: []}],
+    });
+    const failed = gradeExport(misattributed, sectionDocs, sectionTruth);
+    expect(failed).toContainEqual(
+      expect.objectContaining({name: 'no unsupported movement or unmatched content', status: 'FAIL'}),
+    );
+    expect(failed).toContainEqual(
+      expect.objectContaining({name: 'preserved section rows paired within their own bounds', status: 'FAIL'}),
+    );
+    expect(failed).toContainEqual(
+      expect.objectContaining({name: 'left true edit found at its own coordinates (supervisor)', status: 'FAIL'}),
+    );
+  });
 });

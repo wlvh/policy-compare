@@ -1367,6 +1367,188 @@ it('closes a cross-page prose block at a bilaterally verified sidebar table head
   }
 });
 
+it('keeps North and South section occurrences in their own preserved bounds while supporting genuine cross-section moves and same-section ambiguity', () => {
+  const first = 'Workers must report observed faults';
+  const tail = 'to their supervisor.';
+  const full = `${first} ${tail}`;
+  const makeSections = (
+    revised: boolean,
+    opts: {
+      keepNorth: boolean;
+      keepSouth: boolean;
+      southEdit?: string;
+      oldSouthText?: string;
+      punctuatedHeadings?: boolean;
+    },
+  ) => {
+    const dot = opts.punctuatedHeadings === false ? '' : '.';
+    return textDoc([
+      {text: `North inspection${dot}`, x: 108, y: 180, size: 10, page: 0},
+      ...(!revised ? [{text: first, x: 108, y: 635, size: 10, page: 0}] : []),
+      {text: 'Page 1', x: 288, y: 818, size: 8, page: 0},
+      ...(!revised
+        ? [{text: tail, x: 108, y: 95, size: 10, page: 1}]
+        : opts.keepNorth
+          ? [{text: full, x: 108, y: 95, size: 10, page: 1}]
+          : []),
+      {text: `End of north inspection${dot}`, x: 108, y: 160, size: 10, page: 1},
+      {text: `South inspection${dot}`, x: 108, y: 235, size: 10, page: 1},
+      ...(!revised
+        ? [{text: opts.oldSouthText ?? full, x: 108, y: 305, size: 10, page: 1}]
+        : opts.keepSouth
+          ? [{text: opts.southEdit ?? full, x: 108, y: 305, size: 10, page: 1}]
+          : []),
+      {text: `End of south inspection${dot}`, x: 108, y: 390, size: 10, page: 1},
+      {text: 'Page 2', x: 288, y: 818, size: 8, page: 1},
+    ]);
+  };
+
+  const originY = (doc: ReturnType<typeof textDoc>, loc: {pageIndex: number; charIds: number[]}) =>
+    Math.round(doc.pages[loc.pageIndex].chars.find(c => c.id === loc.charIds[0])!.origin[1]);
+
+  for (const punctuatedHeadings of [true, false]) {
+    // 1. Both sections retained: North rejoins across pages, South pairs at y=305.
+    const oldBoth = makeSections(false, {keepNorth: true, keepSouth: true, punctuatedHeadings});
+    const newBoth = makeSections(true, {keepNorth: true, keepSouth: true, punctuatedHeadings});
+    for (const [left, right] of [[oldBoth, newBoth], [newBoth, oldBoth]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.differences.filter(d => d.hasTextChange || d.kind === 'Moved')).toEqual([]);
+      expect(res.alignment.filter(a => a.passage)).toHaveLength(1);
+    }
+
+    // 2. South removed, North retained: North rejoins across pages, South at y=305 is Removed/Added.
+    const oldSouthRem = makeSections(false, {keepNorth: true, keepSouth: false, punctuatedHeadings});
+    const newSouthRem = makeSections(true, {keepNorth: true, keepSouth: false, punctuatedHeadings});
+    for (const [rev, [left, right]] of [[false, [oldSouthRem, newSouthRem]], [true, [newSouthRem, oldSouthRem]]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.alignment.filter(a => a.passage)).toHaveLength(1);
+      const changes = res.differences.filter(d => d.hasTextChange);
+      expect(changes).toHaveLength(1);
+      expect(changes[0].kind).toBe(rev ? 'Added' : 'Removed');
+      const doc = rev ? right : left;
+      const locs = rev ? changes[0].right : changes[0].left;
+      expect(locs.map(l => [l.pageIndex, originY(doc, l)])).toEqual([[1, 305]]);
+    }
+
+    // 3. North removed, South retained unchanged: North fragments (P1 y=635, P2 y=95) missing, South y=305 paired.
+    const oldNorthRem = makeSections(false, {keepNorth: false, keepSouth: true, punctuatedHeadings});
+    const newNorthRem = makeSections(true, {keepNorth: false, keepSouth: true, punctuatedHeadings});
+    for (const [rev, [left, right]] of [[false, [oldNorthRem, newNorthRem]], [true, [newNorthRem, oldNorthRem]]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.alignment.filter(a => a.passage)).toHaveLength(0);
+      expect(res.alignment.some(a => a.leftPage === 1 && a.rightPage === 1 && Math.round(a.leftY) === 305 && Math.round(a.rightY) === 305)).toBe(true);
+      const changes = res.differences.filter(d => d.hasTextChange);
+      expect(changes).toHaveLength(2);
+      expect(changes.every(d => d.kind === (rev ? 'Added' : 'Removed'))).toBe(true);
+      const doc = rev ? right : left;
+      const coords = changes.flatMap(d => (rev ? d.right : d.left).map(l => [l.pageIndex, originY(doc, l)]));
+      expect(coords).toEqual([[0, 635], [1, 95]]);
+    }
+
+    // 4. North removed and South edited (both 1-word and multi-word South edits): edit cites y=305 on both sides.
+    for (const oldSouthText of [full, 'Workers must report observed faults to their senior shift supervisor.']) {
+      const oldNorthRemEdit = makeSections(false, {
+        keepNorth: false,
+        keepSouth: true,
+        oldSouthText,
+        punctuatedHeadings,
+      });
+      const newNorthRemEdit = makeSections(true, {
+        keepNorth: false,
+        keepSouth: true,
+        southEdit: full.replace('supervisor', 'manager'),
+        punctuatedHeadings,
+      });
+      for (const [rev, [left, right]] of [[false, [oldNorthRemEdit, newNorthRemEdit]], [true, [newNorthRemEdit, oldNorthRemEdit]]] as const) {
+        const res = compare(left, right);
+        expect(res.status).toBe('complete_for_scope');
+        expect(res.unresolved).toEqual([]);
+        const replaced = res.differences.filter(d => d.kind === 'Replaced' && d.hasTextChange);
+        expect(replaced).toHaveLength(1);
+        for (const loc of [...replaced[0].left, ...replaced[0].textOps.flatMap(o => o.left)]) {
+          expect(loc.pageIndex).toBe(1);
+          expect(originY(left, loc)).toBe(305);
+        }
+        for (const loc of [...replaced[0].right, ...replaced[0].textOps.flatMap(o => o.right)]) {
+          expect(loc.pageIndex).toBe(1);
+          expect(originY(right, loc)).toBe(305);
+        }
+        const oneSided = res.differences.filter(d => d.kind === (rev ? 'Added' : 'Removed'));
+        expect(oneSided).toHaveLength(2);
+        const doc = rev ? right : left;
+        const coords = oneSided.flatMap(d => (rev ? d.right : d.left).map(l => [l.pageIndex, originY(doc, l)]));
+        expect(coords).toEqual([[0, 635], [1, 95]]);
+      }
+    }
+  }
+
+  // 5. Genuine cross-section move into a previously empty South section stays paired and reports Moved.
+  const oldMove = textDoc([
+    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+    {text: first, x: 108, y: 635, size: 10, page: 0},
+    {text: 'Page 1', x: 288, y: 818, size: 8, page: 0},
+    {text: tail, x: 108, y: 95, size: 10, page: 1},
+    {text: 'End of north inspection.', x: 108, y: 160, size: 10, page: 1},
+    {text: 'Central inspection. All gates remained locked throughout the shift.', x: 108, y: 198, size: 10, page: 1},
+    {text: 'South inspection.', x: 108, y: 235, size: 10, page: 1},
+    {text: 'End of south inspection.', x: 108, y: 390, size: 10, page: 1},
+    {text: 'Page 2', x: 288, y: 818, size: 8, page: 1},
+  ]);
+  const newMove = textDoc([
+    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+    {text: 'Page 1', x: 288, y: 818, size: 8, page: 0},
+    {text: 'End of north inspection.', x: 108, y: 160, size: 10, page: 1},
+    {text: 'Central inspection. All gates remained locked throughout the shift.', x: 108, y: 198, size: 10, page: 1},
+    {text: 'South inspection.', x: 108, y: 235, size: 10, page: 1},
+    {text: full, x: 108, y: 305, size: 10, page: 1},
+    {text: 'End of south inspection.', x: 108, y: 390, size: 10, page: 1},
+    {text: 'Page 2', x: 288, y: 818, size: 8, page: 1},
+  ]);
+  for (const [left, right] of [[oldMove, newMove], [newMove, oldMove]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('complete_for_scope');
+    expect(res.unresolved).toEqual([]);
+    expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+    const moved = res.differences.filter(d => d.kind === 'Moved');
+    expect(moved).toHaveLength(1);
+    expect(moved[0].oldText).toBe(full);
+  }
+
+  // 6. Competing cross-page + same-page copies in the same section retain ambiguous_match without guessing.
+  const oldSameSecDup = textDoc([
+    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+    {text: first, x: 108, y: 635, size: 10, page: 0},
+    {text: 'Page 1', x: 288, y: 818, size: 8, page: 0},
+    {text: tail, x: 108, y: 95, size: 10, page: 1},
+    {text: full, x: 108, y: 175, size: 10, page: 1},
+    {text: 'End of north inspection.', x: 108, y: 260, size: 10, page: 1},
+    {text: 'Page 2', x: 288, y: 818, size: 8, page: 1},
+  ]);
+  const newSameSecSingle = textDoc([
+    {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+    {text: 'Page 1', x: 288, y: 818, size: 8, page: 0},
+    {text: full, x: 108, y: 95, size: 10, page: 1},
+    {text: 'End of north inspection.', x: 108, y: 260, size: 10, page: 1},
+    {text: 'Page 2', x: 288, y: 818, size: 8, page: 1},
+  ]);
+  for (const [rev, [left, right]] of [[false, [oldSameSecDup, newSameSecSingle]], [true, [newSameSecSingle, oldSameSecDup]]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.differences).toEqual([]);
+    expect(res.unresolved).toHaveLength(1);
+    expect(res.unresolved[0].reason).toBe('ambiguous_match');
+    expect(res.unresolved[0].message).toContain(
+      rev ? 'Occurrences in these sources: baseline 1, revised 2.' : 'Occurrences in these sources: baseline 2, revised 1.',
+    );
+  }
+});
+
 it('scales linearly in core checkpoints, candidate pairs, and matching phase cost across 12, 22, and 42 pages', { timeout: 30_000 }, () => {
   const report = assertPassageScaling(module, aviationProfile);
   expect(report.passes).toBe(true);

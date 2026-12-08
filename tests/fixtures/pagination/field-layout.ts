@@ -10,6 +10,8 @@ export const controlLayouts = [
   'field-ending-aligned-still', 'field-ending-aligned-moved',
   'field-ending-side-aligned-moved',
   'field-ending-note-still', 'field-ending-note-moved',
+  'field-section-both-retained', 'field-section-north-removed', 'field-section-south-removed',
+  'field-section-north-removed-south-edit', 'field-section-north-moved-to-south',
 ];
 export const diagnosticLayouts = [
   'field-transfer-side', 'field-transfer-body',
@@ -25,9 +27,11 @@ type Edit = { source: Source; changed: Character[] };
 export type FieldTruth = {
   body?: Source[];
   table?: Source[];
+  pairedRows?: Source[];
   tableMoved?: boolean;
   movedRows?: Source[];
   oneSidedRow?: Source;
+  oneSidedRows?: Source[];
   duplicateHeads?: Source[];
   query: Source[]; // Real user lookups with independently authored page and position.
   edit?: Edit;
@@ -37,6 +41,10 @@ export type FieldTruth = {
 
 export function editsOf(truth: FieldTruth): Edit[] {
   return [...(truth.edit ? [truth.edit] : []), ...(truth.edits ?? [])];
+}
+
+export function oneSidedOf(truth: FieldTruth): Source[] {
+  return [...(truth.oneSidedRow ? [truth.oneSidedRow] : []), ...(truth.oneSidedRows ?? [])];
 }
 export type Checks = { name: string; status: 'PASS' | 'FAIL' | 'NOT_EVALUATED'; detail?: string }[];
 
@@ -154,6 +162,67 @@ export function fieldTruth(id: string, doc: DocInput, revised: boolean): FieldTr
         stock,
         at(1, folioX, 801, 'Page 1'),
         at(2, folioX, 801, 'Page 2'),
+      ],
+    };
+  }
+  if (id.startsWith('field-section-')) {
+    const first = 'Workers must report observed faults';
+    const tail = 'to their supervisor.';
+    const full = `${first} ${tail}`;
+    const northHead = at(1, 108, 180, 'North inspection.');
+    const northEnd = at(2, 108, 160, 'End of north inspection.');
+    const southHead = at(2, 108, 235, 'South inspection.');
+    const southEnd = at(2, 108, 390, 'End of south inspection.');
+    const folio1 = at(1, 288, 818, 'Page 1');
+    const folio2 = at(2, 288, 818, 'Page 2');
+    if (id === 'field-section-north-moved-to-south') {
+      const central = at(2, 108, 198, 'Central inspection. All gates remained locked throughout the shift.');
+      const body = revised
+        ? [at(2, 108, 305, full)]
+        : [at(1, 108, 635, first), at(2, 108, 95, tail)];
+      return {
+        body,
+        movedRows: body,
+        pairedRows: [northHead, northEnd, central, southHead, southEnd],
+        query: [northHead, northEnd, central, southHead, southEnd, folio1, folio2],
+      };
+    }
+    const keptNorth = id === 'field-section-both-retained' || id === 'field-section-south-removed';
+    const keptSouth = id !== 'field-section-south-removed';
+    const editedSouth = id === 'field-section-north-removed-south-edit';
+    const northBody = !revised
+      ? [at(1, 108, 635, first), at(2, 108, 95, tail)]
+      : keptNorth
+        ? [at(2, 108, 95, full)]
+        : [];
+    const southRow = !revised
+      ? at(2, 108, 305, full)
+      : keptSouth
+        ? at(2, 108, 305, editedSouth ? full.replace('supervisor', 'manager') : full)
+        : undefined;
+    const oneSidedRows = !keptNorth && !revised
+      ? northBody
+      : !keptSouth && !revised && southRow
+        ? [southRow]
+        : [];
+    const edits: Edit[] = oneSidedRows.map(row => expectedEdit(row, 0, row.chars.length));
+    if (editedSouth) {
+      const word = revised ? 'manager' : 'supervisor';
+      edits.push(expectedEdit(at(2, 108, 305, word), 0, word.length - 1));
+    }
+    return {
+      body: keptNorth ? northBody : undefined,
+      pairedRows: [northHead, northEnd, southHead, ...(keptSouth && southRow ? [southRow] : []), southEnd],
+      oneSidedRows: oneSidedRows.length ? oneSidedRows : undefined,
+      edits: edits.length ? edits : undefined,
+      query: [
+        northHead,
+        northEnd,
+        southHead,
+        ...(editedSouth && revised ? [at(2, 108, 305, 'manager.')] : []),
+        southEnd,
+        folio1,
+        folio2,
       ],
     };
   }
@@ -315,8 +384,9 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
     return marker && loc.charIds.every(id => marker.chars.some(c => c.id === id));
   }
   function isOneSidedSource(loc: SourceLocation) {
-    const row = truth[loc.side === 'left' ? 0 : 1].oneSidedRow;
-    return !!row && loc.pageIndex === row.page - 1 && loc.charIds.every(id => row.chars.some(c => c.id === id));
+    return oneSidedOf(truth[loc.side === 'left' ? 0 : 1]).some(
+      row => loc.pageIndex === row.page - 1 && loc.charIds.every(id => row.chars.some(c => c.id === id)),
+    );
   }
   if (truth[0].body) {
     check(checks, 'whole paragraph paired across the page break', () => fullCorrespondence(result, truth));
@@ -329,16 +399,41 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
       }
     });
   }
+  if (truth[0].pairedRows) {
+    check(checks, 'preserved section rows paired within their own bounds', () => {
+      for (const [i, left] of truth[0].pairedRows!.entries()) {
+        const right = truth[1].pairedRows![i];
+        assert.ok(hasRowPair(left, right), 'Missing in-section pair for ' + left.text);
+      }
+      const oneSidedIds = truth.map(t => new Set(oneSidedOf(t).flatMap(r => r.chars.map(c => c.id))));
+      const pairedIds = truth.map(t => new Set(t.pairedRows!.flatMap(r => r.chars.map(c => c.id))));
+      const established = [
+        ...result.alignment.flatMap(a => a.passage ? [a.passage] : []),
+        ...pairs.filter(d => d.left.length && d.right.length && d.correspondence !== 'ambiguous' && d.correspondence !== 'unmatched'),
+      ];
+      for (const link of established) {
+        const leftIds = link.left.flatMap(l => l.charIds);
+        const rightIds = link.right.flatMap(l => l.charIds);
+        assert.ok(
+          !(leftIds.some(id => oneSidedIds[0].has(id)) && rightIds.some(id => pairedIds[1].has(id)))
+          && !(rightIds.some(id => oneSidedIds[1].has(id)) && leftIds.some(id => pairedIds[0].has(id))),
+          'Established correspondence crosses preserved section boundaries',
+        );
+      }
+    });
+  }
   if (expectsMove) {
     const moveCheckName = expectsTableMove
       ? 'moved table reported with both sources'
       : 'moved closing sentence reported with both sources';
     check(checks, moveCheckName, () => {
-      const [leftMoved, rightMoved] = [movedTargets[0][0], movedTargets[1][0]];
       const touches = (locs: SourceLocation[], row: Source) =>
         locs.some(l => l.pageIndex === row.page - 1 && l.charIds.includes(row.chars[0].id));
+      const movedPairs = pairs.filter(d => d.kind === 'Moved');
       assert.ok(
-        pairs.some(d => d.kind === 'Moved' && touches(d.left, leftMoved) && touches(d.right, rightMoved)),
+        movedPairs.some(d => touches(d.left, movedTargets[0][0]) && touches(d.right, movedTargets[1][0]))
+        && movedTargets[0].every(row => movedPairs.some(d => touches(d.left, row)))
+        && movedTargets[1].every(row => movedPairs.some(d => touches(d.right, row))),
         'Relocated content must be reported as Moved with both sources',
       );
     });
@@ -358,7 +453,7 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
       }
     });
   }
-  if (!truth[0].body && !truth[0].table && !expectsAmbiguous) {
+  if (!truth[0].body && !truth[0].table && !truth[0].pairedRows && !expectsAmbiguous) {
     check(checks, 'export contains the corresponding field row or explicit paired sources', () => {
       const rows = truth.map(t => t.query[0]);
       // For the currency wrap the numbered field starts on the upper line in both PDFs.
@@ -386,12 +481,20 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
       }
       assert.ok(changes.every(id => !nonspace.has(id) || allowed.has(id)), 'Unchanged glyphs reported as an edit');
     });
+    const oneSidedCharIds = new Set(oneSidedOf(truth[i]).flatMap(r => r.chars.map(c => c.id)));
+    const pairedChanges = pairs
+      .filter(d => d.left.length && d.right.length && d.correspondence !== 'unmatched' && d.correspondence !== 'ambiguous')
+      .flatMap(d => d.textOps.filter(o => o.kind === (i ? 'insert' : 'delete')))
+      .flatMap(o => o[side])
+      .flatMap(l => l.charIds);
     for (const edit of edits) {
       const label = edits.length > 1
         ? `${side} true edit found at its own coordinates (${edit.source.text})`
         : `${side} true edit found at its own coordinates`;
+      const isOneSidedEdit = edit.changed.every(c => oneSidedCharIds.has(c.id));
+      const pool = isOneSidedEdit ? changes : pairedChanges;
       check(checks, label, () => {
-        assert.ok(edit.changed.every(c => changes.includes(c.id)), 'Lost the actual edit in ' + edit.source.text);
+        assert.ok(edit.changed.every(c => pool.includes(c.id)), 'Lost the actual edit in ' + edit.source.text);
       });
     }
     if (marker) check(checks, side + ' raw list marker retained in the export', () => {

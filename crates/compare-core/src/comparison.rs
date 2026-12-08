@@ -1152,6 +1152,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     let mut order_conflicts = Set::new();
     let mut margin_order_notes = Map::<usize, String>::new();
     let mut reordered = Set::new();
+    let mut body_inverted = Set::new();
     if !crossings.is_empty() {
         let sources = [&left, &right];
         let docs = [l, r];
@@ -1168,6 +1169,9 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         );
         let mut remaining = candidate_limit - candidates;
         for (index, crossing) in &crossings {
+            if order.has_body_inversion(crossing, sources, docs) {
+                body_inverted.insert(*index);
+            }
             let mut conflicts = order.conflicts(crossing, sources, docs);
             if conflicts.is_empty() {
                 match order.reordered(crossing, sources, docs, &mut remaining) {
@@ -1393,8 +1397,15 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             pair.method,
             pair.score,
             // A bounded passage already has its own before/after source
-            // evidence. Its placement in the scroll chain is independent.
-            reordered.contains(&i) || (!scroll_anchor && pair.method != PAGE_ROW && pair.method != PAGINATION),
+            // evidence. Its placement in the scroll chain is independent unless
+            // it crossed non-running body-lane anchors inside a wider scope.
+            reordered.contains(&i)
+                || (!scroll_anchor
+                    && pair.method != PAGE_ROW
+                    && (pair.method != PAGINATION
+                        || (!conflict
+                            && !margin_order_notes.contains_key(&i)
+                            && body_inverted.contains(&i)))),
             l,
             r,
             budget,

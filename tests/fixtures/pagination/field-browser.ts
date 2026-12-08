@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { PdfSession } from '../../../engines/mupdf/adapter';
 import type { CompareResultV2 } from '../../../packages/contracts/index';
-import { editsOf, fieldTruth, gradeExport, type Docs, type Source, type Checks } from './field-layout';
+import { editsOf, fieldTruth, gradeExport, oneSidedOf, type Docs, type Source, type Checks } from './field-layout';
 
 export function checkMarkerRendering(id: string, paths: string[]) {
   if (!id.startsWith('field-marker-')) return;
@@ -39,8 +39,9 @@ export async function inspectFieldLayout(page: Page, result: CompareResultV2, do
   const edits = allEdits.flatMap(e => e.changed);
   const movedTargets = truth.map(t => t.movedRows ?? (t.tableMoved ? t.table ?? [] : []));
   const expectsMove = movedTargets.some(rows => rows.length > 0);
-  const expectsOneSidedOnly = truth.some(t => t.oneSidedRow)
-    && truth.every(t => editsOf(t).length === (t.oneSidedRow ? 1 : 0));
+  const expectsOneSidedOnly = truth.some(t => oneSidedOf(t).length > 0)
+    && truth.every(t => editsOf(t).length === oneSidedOf(t).length);
+  const expectedOneSidedCount = truth.reduce((sum, t) => sum + oneSidedOf(t).length, 0);
   const expectsAmbiguous = truth.some(t => (t.duplicateHeads?.length ?? 0) > 1);
   const bodyAnchor = truth.map(t => t.body?.[0] ?? t.query[0]);
   const relevant = result.differences.find(d => visible.some(c => c.id === d.id) && (
@@ -65,7 +66,7 @@ export async function inspectFieldLayout(page: Page, result: CompareResultV2, do
       await expect(cards.locator('.badge').filter({hasText: /^(Text changed|No correspondence established)$/})).toHaveCount(0, {timeout: 1000});
     } else if (expectsOneSidedOnly) {
       await expect(cards.locator('.badge').filter({hasText: /^Text changed$/})).toHaveCount(0, {timeout: 1000});
-      await expect(cards.locator('.badge').filter({hasText: /^No correspondence established$/})).toHaveCount(1);
+      await expect(cards.locator('.badge').filter({hasText: /^No correspondence established$/})).toHaveCount(expectedOneSidedCount);
     }
     if (expectsAmbiguous) {
       const manyIndex = truth.findIndex(t => (t.duplicateHeads?.length ?? 0) > 1);
