@@ -1547,6 +1547,28 @@ it('keeps North and South section occurrences in their own preserved bounds whil
       rev ? 'Occurrences in these sources: baseline 1, revised 2.' : 'Occurrences in these sources: baseline 2, revised 1.',
     );
   }
+
+  // 7. Multi-word local in-section LCS checks and charges budget.tokenProducts before starting quadratic scoring.
+  const oldMultiSouth = makeSections(false, {
+    keepNorth: false,
+    keepSouth: true,
+    oldSouthText: 'Workers must report observed faults to their senior shift supervisor.',
+  });
+  const newMultiSouth = makeSections(true, {
+    keepNorth: false,
+    keepSouth: true,
+    southEdit: full.replace('supervisor', 'manager'),
+  });
+  const fullBudgetRes = compare(oldMultiSouth, newMultiSouth);
+  expect(fullBudgetRes.status).toBe('complete_for_scope');
+  expect(fullBudgetRes.stats.tokenProducts).toBeGreaterThanOrEqual(99);
+  const tightBudgetRes = compare(oldMultiSouth, newMultiSouth, aviationProfile, {
+    ...aviationProfile.budget,
+    tokenProducts: 50,
+  });
+  expect(tightBudgetRes.status).toBe('partial');
+  expect(tightBudgetRes.stats.tokenProducts).toBeLessThanOrEqual(50);
+  expect(tightBudgetRes.unresolved.some(u => u.reason === 'budget')).toBe(true);
 });
 
 it('scales linearly in core checkpoints, candidate pairs, and matching phase cost across 12, 22, and 42 pages', { timeout: 30_000 }, () => {

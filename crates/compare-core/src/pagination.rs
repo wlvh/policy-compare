@@ -4,7 +4,7 @@ use crate::{
     match_index::{label, token_score, SourceIndex, MAX_REFLOW, MIN_SCORE},
     model::{locations, Doc, Map, Set, V},
     structure::{joined, Unit},
-    text::{lcs_length, tokenize, trim, words, ws},
+    text::{lcs_length, tokenize, trim, words, work_product, ws},
 };
 use std::ops::Range;
 
@@ -1364,6 +1364,8 @@ pub fn plan(
     docs: [&Doc; 2],
     candidates: &mut u64,
     limit: u64,
+    products: &mut u64,
+    token_limit: u64,
 ) -> Option<PaginationPlan> {
     let mut seeds = Vec::new();
     for side in 0..2 {
@@ -1447,42 +1449,53 @@ pub fn plan(
                     })
                     .collect::<Vec<_>>()
             });
-            let mut local_corresponds =
-                |i_loc: usize, j_loc: usize, candidates: &mut u64| -> Option<bool> {
-                    let old_loc = &spans[0][i_loc];
-                    let new_loc = &spans[1][j_loc];
-                    let (old_t, old_s, _) = &texts[0][i_loc];
-                    let (new_t, new_s, _) = &texts[1][j_loc];
-                    if old_t == new_t {
-                        return Some(true);
-                    }
-                    if (old_loc.len() > 1 && old_s.is_none())
-                        || (new_loc.len() > 1 && new_s.is_none())
-                    {
-                        return Some(false);
-                    }
-                    let key = [old_loc.clone(), new_loc.clone()];
-                    if let Some(&cached) = tested_local.get(&key) {
-                        return Some(cached);
-                    }
-                    if *candidates >= limit {
+            let mut local_corresponds = |i_loc: usize,
+                                         j_loc: usize,
+                                         candidates: &mut u64,
+                                         products: &mut u64|
+             -> Option<bool> {
+                let old_loc = &spans[0][i_loc];
+                let new_loc = &spans[1][j_loc];
+                let (old_t, old_s, _) = &texts[0][i_loc];
+                let (new_t, new_s, _) = &texts[1][j_loc];
+                if old_t == new_t {
+                    return Some(true);
+                }
+                if (old_loc.len() > 1 && old_s.is_none()) || (new_loc.len() > 1 && new_s.is_none())
+                {
+                    return Some(false);
+                }
+                let key = [old_loc.clone(), new_loc.clone()];
+                if let Some(&cached) = tested_local.get(&key) {
+                    return Some(cached);
+                }
+                if *candidates >= limit {
+                    return None;
+                }
+                if bounded_edit(old_t, new_t, [*old_s, *new_s]) {
+                    *candidates += 1;
+                    tested_local.insert(key, true);
+                    return Some(true);
+                }
+                if old_loc.len() == 1 && new_loc.len() == 1 {
+                    let ta = tokenize(&sources[0].units[old_loc[0]].m.text);
+                    let tb = tokenize(&sources[1].units[new_loc[0]].m.text);
+                    let work = work_product(ta.len(), tb.len());
+                    if work > token_limit.saturating_sub(*products) {
                         return None;
                     }
                     *candidates += 1;
-                    let ok = if bounded_edit(old_t, new_t, [*old_s, *new_s]) {
-                        true
-                    } else if old_loc.len() == 1 && new_loc.len() == 1 {
-                        let ta = tokenize(&sources[0].units[old_loc[0]].m.text);
-                        let tb = tokenize(&sources[1].units[new_loc[0]].m.text);
-                        !ta.is_empty()
-                            && !tb.is_empty()
-                            && token_score(lcs_length(&ta, &tb), ta.len(), tb.len()) >= MIN_SCORE
-                    } else {
-                        false
-                    };
+                    *products += work;
+                    let ok = !ta.is_empty()
+                        && !tb.is_empty()
+                        && token_score(lcs_length(&ta, &tb), ta.len(), tb.len()) >= MIN_SCORE;
                     tested_local.insert(key, ok);
-                    Some(ok)
-                };
+                    return Some(ok);
+                }
+                *candidates += 1;
+                tested_local.insert(key, false);
+                Some(false)
+            };
             let mut matches = [Set::new(), Set::new()];
             let mut retained_splits = vec![];
             let mut matched_pairs = Vec::new();
@@ -1542,7 +1555,7 @@ pub fn plan(
                             if disjoint(&spans[0][i_loc], old)
                                 && same_section(&spans[0][i_loc], new)
                                 && anchor_consistent(&spans[0][i_loc], new)
-                                && local_corresponds(i_loc, j, candidates)?
+                                && local_corresponds(i_loc, j, candidates, products)?
                             {
                                 preempted = true;
                                 break;
@@ -1554,7 +1567,7 @@ pub fn plan(
                                 if disjoint(&spans[1][j_loc], new)
                                     && same_section(old, &spans[1][j_loc])
                                     && anchor_consistent(old, &spans[1][j_loc])
-                                    && local_corresponds(i, j_loc, candidates)?
+                                    && local_corresponds(i, j_loc, candidates, products)?
                                 {
                                     preempted = true;
                                     break;

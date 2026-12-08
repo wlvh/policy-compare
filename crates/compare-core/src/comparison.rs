@@ -763,6 +763,8 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         [l, r],
         &mut candidates,
         candidate_limit,
+        &mut products,
+        token_limit,
     ) {
         for [old, new] in plan.uncertain {
             let aa: Vec<_> = old.iter().map(|span| pagination::passage(&a, span)).collect();
