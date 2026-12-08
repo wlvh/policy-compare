@@ -217,12 +217,43 @@ fn bind(
         score,
     });
 }
+fn same_positions(a: &Unit, l: &Doc, b: &Unit, r: &Doc) -> bool {
+    a.m.refs
+        .iter()
+        .flatten()
+        .map(|rf| (rf.p, rf.ch(l).quad, rf.line(l).direction))
+        .eq(b
+            .m
+            .refs
+            .iter()
+            .flatten()
+            .map(|rf| (rf.p, rf.ch(r).quad, rf.line(r).direction)))
+}
+
+#[allow(clippy::too_many_arguments)]
 fn emit(
     a: Option<&Unit>,
     b: Option<&Unit>,
     method: &str,
     score: Option<f64>,
     moved: bool,
+    l: &Doc,
+    r: &Doc,
+    budget: &V,
+    diffs: &mut Vec<V>,
+    un: &mut Vec<V>,
+) {
+    emit_with_position_policy(a, b, method, score, moved, false, l, r, budget, diffs, un);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_with_position_policy(
+    a: Option<&Unit>,
+    b: Option<&Unit>,
+    method: &str,
+    score: Option<f64>,
+    moved: bool,
+    allow_same_position_move: bool,
     l: &Doc,
     r: &Doc,
     budget: &V,
@@ -260,14 +291,9 @@ fn emit(
     if old == now && !moved && !rewrapped {
         return;
     }
-    let positions = |u: &Unit, d: &Doc| {
-        u.m.refs
-            .iter()
-            .flatten()
-            .map(|r| (r.p, r.ch(d).quad, r.line(d).direction))
-            .collect::<Vec<_>>()
-    };
-    let moved = moved && !matches!((a,b),(Some(a),Some(b)) if positions(a,l)==positions(b,r));
+    let moved = moved
+        && (allow_same_position_move
+            || !matches!((a, b), (Some(a), Some(b)) if same_positions(a, l, b, r)));
     if old == now && !moved && !rewrapped {
         return;
     }
@@ -763,6 +789,8 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         [l, r],
         &mut candidates,
         candidate_limit,
+        &mut products,
+        token_limit,
     ) {
         for [old, new] in plan.uncertain {
             let aa: Vec<_> = old.iter().map(|span| pagination::passage(&a, span)).collect();
@@ -779,6 +807,8 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
                 message.push_str(&format!(" Occurrences in these sources: baseline {}, revised {}.", aa.len(), bb.len()));
             }
             un.push(issue("ambiguous_match", &message, &aa, &bb, l, r));
+            paginated[0].extend(old.iter().flatten().copied());
+            paginated[1].extend(new.iter().flatten().copied());
             ul.extend(old.into_iter().flatten());
             ur.extend(new.into_iter().flatten());
         }
@@ -1150,8 +1180,11 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         ambiguous_right.extend(bb);
     }
     let mut order_conflicts = Set::new();
+    let mut conflict_witness_units = [Set::<usize>::new(), Set::new()];
     let mut margin_order_notes = Map::<usize, String>::new();
     let mut reordered = Set::new();
+    let mut body_inverted = Set::new();
+    let mut stationary_inverted = Set::new();
     if !crossings.is_empty() {
         let sources = [&left, &right];
         let docs = [l, r];
@@ -1191,6 +1224,13 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
                         };
                         conflicts = found;
                         if conflicts.is_empty() {
+                            let inv = order.body_inversion(crossing, sources, docs);
+                            if inv.any {
+                                body_inverted.insert(*index);
+                            }
+                            if inv.against_stationary {
+                                stationary_inverted.insert(*index);
+                            }
                             continue;
                         }
                     }
@@ -1218,6 +1258,8 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             };
             for conflict in &conflicts {
                 let [old_span, new_span] = conflict.rows;
+                conflict_witness_units[0].extend(old_span[0]..old_span[1]);
+                conflict_witness_units[1].extend(new_span[0]..new_span[1]);
                 let left_witness = span_unit(&a, old_span);
                 let right_witness = span_unit(&b, new_span);
                 left_quotes.push(format!("“{}”", left_witness.m.raw));
@@ -1294,13 +1336,33 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     }
     crate::notify(3);
     let stable: Set<_> = monotone(
-        &(0..pairs.len()).filter(|&i| pairs[i].method != PAGE_ROW && !order_conflicts.contains(&i)).collect::<Vec<_>>(),
+        &(0..pairs.len())
+            .filter(|&i| {
+                pairs[i].method != PAGE_ROW
+                    && !order_conflicts.contains(&i)
+                    && !stationary_inverted.contains(&i)
+            })
+            .collect::<Vec<_>>(),
         |i| pairs[*i].a.order as f64,
         |i| pairs[*i].b.order as f64,
         |i| pairs[*i].a.m.raw.len() as f64,
     )
     .into_iter()
     .collect();
+    let mut pair_bounds: Vec<[[usize; 2]; 2]> = pairs
+        .iter()
+        .map(|p| match p.spans {
+            Some([[s0, e0], [s1, e1]]) => [[s0, e0.saturating_sub(1)], [s1, e1.saturating_sub(1)]],
+            None => [[p.a.order, p.a.order], [p.b.order, p.b.order]],
+        })
+        .collect();
+    for (idx, crossing) in &crossings {
+        pair_bounds[*idx] = [
+            [crossing.spans[0][0], *crossing.spans[0].last().unwrap()],
+            [crossing.spans[1][0], *crossing.spans[1].last().unwrap()],
+        ];
+    }
+    let mut running_sets: Option<[Set<usize>; 2]> = None;
     let mut alignment = vec![];
     for (i, pair) in pairs.iter().enumerate() {
         let scroll_anchor = stable.contains(&i);
@@ -1387,14 +1449,57 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             continue;
         }
         let first_diff = diffs.len();
-        emit(
+        let is_moved = reordered.contains(&i)
+            || (!scroll_anchor
+                && pair.method != PAGE_ROW
+                && (pair.method != PAGINATION
+                    || (!conflict
+                        && !margin_order_notes.contains_key(&i)
+                        && body_inverted.contains(&i))));
+        let allow_same_position_move = is_moved
+            && !scroll_anchor
+            && pair.method != PAGE_ROW
+            && pair.method != PAGINATION
+            && same_positions(&pair.a, l, &pair.b, r)
+            && {
+                let [[ia0, ia1], [ib0, ib1]] = pair_bounds[i];
+                let run = running_sets.get_or_insert_with(|| {
+                    pagination::running_unit_sets(
+                        [&left, &right],
+                        [&left_boundaries, &right_boundaries],
+                        [l, r],
+                    )
+                });
+                !(ia0..=ia1).any(|u| run[0].contains(&u) || conflict_witness_units[0].contains(&u))
+                    && !(ib0..=ib1).any(|u| run[1].contains(&u) || conflict_witness_units[1].contains(&u))
+                    && stable
+                        .iter()
+                        .filter(|&&j| {
+                            let [[ja0, ja1], [jb0, jb1]] = pair_bounds[j];
+                            pairs[j].method != PAGE_ROW
+                                && !order_conflicts.contains(&j)
+                                && !(ja0..=ja1).any(|u| conflict_witness_units[0].contains(&u))
+                                && !(jb0..=jb1).any(|u| conflict_witness_units[1].contains(&u))
+                                && !(ja0..=ja1).all(|u| run[0].contains(&u))
+                                && !(jb0..=jb1).all(|u| run[1].contains(&u))
+                                && pagination::same_body_column(&a[ia0], &a[ja0], l)
+                                && pagination::same_body_column(&b[ib0], &b[jb0], r)
+                                && ((ia1 < ja0 && ib0 > jb1) || (ia0 > ja1 && ib1 < jb0))
+                        })
+                        .take(2)
+                        .count()
+                        >= 2
+            };
+        emit_with_position_policy(
             Some(&pair.a),
             Some(&pair.b),
             pair.method,
             pair.score,
             // A bounded passage already has its own before/after source
-            // evidence. Its placement in the scroll chain is independent.
-            reordered.contains(&i) || (!scroll_anchor && pair.method != PAGE_ROW && pair.method != PAGINATION),
+            // evidence. Its placement in the scroll chain is independent unless
+            // it crossed non-running body-lane anchors inside a wider scope.
+            is_moved,
+            allow_same_position_move,
             l,
             r,
             budget,

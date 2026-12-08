@@ -201,4 +201,328 @@ describe('field-layout grader controls', () => {
       expect.objectContaining({name: 'no unsupported movement or unmatched content', status: 'FAIL'}),
     );
   });
+  it('rejects a cross-section misattribution that cites North page-2 y=95 instead of South page-2 y=305', () => {
+    const first = 'Workers must report observed faults';
+    const tail = 'to their supervisor.';
+    const full = `${first} ${tail}`;
+    const sectionDocs: Docs = [
+      textDoc([
+        {page: 0, x: 108, y: 180, text: 'North inspection.'},
+        {page: 0, x: 108, y: 635, text: first},
+        {page: 0, x: 288, y: 818, size: 8, text: 'Page 1'},
+        {page: 1, x: 108, y: 95, text: tail},
+        {page: 1, x: 108, y: 160, text: 'End of north inspection.'},
+        {page: 1, x: 108, y: 235, text: 'South inspection.'},
+        {page: 1, x: 108, y: 305, text: full},
+        {page: 1, x: 108, y: 390, text: 'End of south inspection.'},
+        {page: 1, x: 288, y: 818, size: 8, text: 'Page 2'},
+      ]),
+      textDoc([
+        {page: 0, x: 108, y: 180, text: 'North inspection.'},
+        {page: 0, x: 288, y: 818, size: 8, text: 'Page 1'},
+        {page: 1, x: 108, y: 160, text: 'End of north inspection.'},
+        {page: 1, x: 108, y: 235, text: 'South inspection.'},
+        {page: 1, x: 108, y: 305, text: full.replace('supervisor', 'manager')},
+        {page: 1, x: 108, y: 390, text: 'End of south inspection.'},
+        {page: 1, x: 288, y: 818, size: 8, text: 'Page 2'},
+      ]),
+    ];
+    const sectionTruth = sectionDocs.map((doc, idx) =>
+      fieldTruth('field-section-north-removed-south-edit', doc, idx === 1),
+    );
+    const actual = compare(...sectionDocs);
+    expect(gradeExport(actual, sectionDocs, sectionTruth).every(c => c.status === 'PASS')).toBe(true);
+
+    // Fault injection: pair North (P1 y=635 + P2 y=95) with Revised South (P2 y=305)
+    // and orphan Baseline South (P2 y=305) as Removed, mirroring the 6e9bc94 defect.
+    const misattributed = blank(sectionDocs);
+    for (const [lp, ly, rp, ry] of [[0, 180, 0, 180], [1, 160, 1, 160], [1, 235, 1, 235], [1, 390, 1, 390]] as const) {
+      misattributed.alignment.push({leftPage: lp, leftY: ly, rightPage: rp, rightY: ry});
+    }
+    const northHeadLoc = location(sectionTruth[0].oneSidedRows![0], 'left');
+    const northTailRow = sectionTruth[0].oneSidedRows![1];
+    const northTailLoc = location(northTailRow, 'left');
+    const northWordChars = northTailRow.chars.slice(tail.indexOf('supervisor'), tail.indexOf('supervisor') + 'supervisor'.length);
+    const northWordLoc = location({page: 2, text: 'supervisor', chars: northWordChars}, 'left');
+    const oldSouthLoc = location(sectionTruth[0].pairedRows![3], 'left');
+    const newSouthLoc = location(sectionTruth[1].pairedRows![3], 'right');
+    const newWordEdit = sectionTruth[1].edits![0];
+    const newWordLoc = location({page: 2, text: 'manager', chars: newWordEdit.changed}, 'right');
+
+    misattributed.differences.push({
+      ...difference([northHeadLoc, northTailLoc], [newSouthLoc]),
+      hasTextChange: true,
+      textOps: [
+        {kind: 'delete', text: 'supervisor', left: [northWordLoc], right: []},
+        {kind: 'insert', text: 'manager', left: [], right: [newWordLoc]},
+      ],
+    });
+    misattributed.differences.push({
+      ...difference([oldSouthLoc], []),
+      kind: 'Removed',
+      correspondence: 'unmatched',
+      hasTextChange: true,
+      textOps: [{kind: 'delete', text: full, left: [oldSouthLoc], right: []}],
+    });
+    const failed = gradeExport(misattributed, sectionDocs, sectionTruth);
+    expect(failed).toContainEqual(
+      expect.objectContaining({name: 'no unsupported movement or unmatched content', status: 'FAIL'}),
+    );
+    expect(failed).toContainEqual(
+      expect.objectContaining({name: 'preserved section rows paired within their own bounds', status: 'FAIL'}),
+    );
+    expect(failed).toContainEqual(
+      expect.objectContaining({name: 'left true edit found at its own coordinates (supervisor)', status: 'FAIL'}),
+    );
+  });
+  it('rejects 773ba19 counterexamples: silent cross-section order loss and cross-section move breaking an in-section verb edit', () => {
+    const first = 'Workers must report observed faults';
+    const tail = 'to their supervisor.';
+    const full = `${first} ${tail}`;
+
+    // Counterexample 1: moved-only-north-title silent order loss (only Page break changed, no Moved or order notice).
+    const moveDocs: Docs = [
+      textDoc([
+        {page: 0, x: 108, y: 180, text: 'North inspection.'},
+        {page: 0, x: 108, y: 635, text: first},
+        {page: 0, x: 288, y: 818, size: 8, text: 'Page 1'},
+        {page: 1, x: 108, y: 95, text: tail},
+        {page: 1, x: 108, y: 160, text: 'End of north inspection.'},
+        {page: 1, x: 108, y: 235, text: 'South inspection.'},
+        {page: 1, x: 108, y: 390, text: 'End of south inspection.'},
+        {page: 1, x: 288, y: 818, size: 8, text: 'Page 2'},
+      ]),
+      textDoc([
+        {page: 0, x: 108, y: 180, text: 'North inspection.'},
+        {page: 0, x: 288, y: 818, size: 8, text: 'Page 1'},
+        {page: 1, x: 108, y: 160, text: 'End of north inspection.'},
+        {page: 1, x: 108, y: 235, text: 'South inspection.'},
+        {page: 1, x: 108, y: 305, text: full},
+        {page: 1, x: 108, y: 390, text: 'End of south inspection.'},
+        {page: 1, x: 288, y: 818, size: 8, text: 'Page 2'},
+      ]),
+    ];
+    const moveTruth = moveDocs.map((doc, idx) =>
+      fieldTruth('field-section-moved-only-north-title', doc, idx === 1),
+    );
+    const oldWorkersLocs = moveTruth[0].body!.map(r => location(r, 'left'));
+    const newWorkersLocs = moveTruth[1].body!.map(r => location(r, 'right'));
+    const silentOrder = blank(moveDocs);
+    for (const [lp, ly, rp, ry] of [[0, 180, 0, 180], [1, 160, 1, 160], [1, 235, 1, 235], [1, 390, 1, 390]] as const) {
+      silentOrder.alignment.push({leftPage: lp, leftY: ly, rightPage: rp, rightY: ry});
+    }
+    silentOrder.alignment.push({leftPage: 0, leftY: 635, rightPage: 1, rightY: 305, passage: {left: oldWorkersLocs, right: newWorkersLocs}});
+    silentOrder.differences.push({
+      ...difference(oldWorkersLocs, newWorkersLocs),
+      reviewReasons: ['Same text, different page breaks.'],
+    });
+    expect(gradeExport(silentOrder, moveDocs, moveTruth)).toContainEqual(
+      expect.objectContaining({name: 'cross-section order change reported with both sources', status: 'FAIL'}),
+    );
+
+    // Accepting either presentation: standalone Moved OR page-break card with linked order notice.
+    const asMoved = structuredClone(silentOrder);
+    asMoved.differences[0].kind = 'Moved';
+    expect(gradeExport(asMoved, moveDocs, moveTruth).every(c => c.status === 'PASS')).toBe(true);
+
+    const asOrderNotice = structuredClone(silentOrder);
+    asOrderNotice.differences[0].reviewReasons.push('The passage also has a source-order conflict. See Correspondence to review.');
+    asOrderNotice.unresolved.push({
+      reason: 'ambiguous_match',
+      message: 'Source order differs: Baseline places “Workers must report observed faults to their supervisor.” before “End of north inspection.”; Revised places “Workers must report observed faults to their supervisor.” after “South inspection.”.',
+      left: [...oldWorkersLocs, location(moveTruth[0].orderWitnesses![0], 'left')],
+      right: [...newWorkersLocs, location(moveTruth[1].orderWitnesses![1], 'right')],
+      defaultVisible: true,
+    });
+    expect(gradeExport(asOrderNotice, moveDocs, moveTruth).every(c => c.status === 'PASS')).toBe(true);
+
+    // Counterexample 2: edited-distinct pairing North tail to Revised Drivers and orphaning Baseline Drivers.
+    const distinctDocs: Docs = [
+      textDoc([
+        {page: 0, x: 108, y: 180, text: 'North inspection.'},
+        {page: 0, x: 108, y: 635, text: first},
+        {page: 0, x: 288, y: 818, size: 8, text: 'Page 1'},
+        {page: 1, x: 108, y: 95, text: tail},
+        {page: 1, x: 108, y: 160, text: 'End of north inspection.'},
+        {page: 1, x: 108, y: 198, text: 'Central inspection. All gates remained locked throughout the shift.'},
+        {page: 1, x: 108, y: 235, text: 'South inspection.'},
+        {page: 1, x: 108, y: 340, text: 'Drivers must report observed faults to their supervisor.'},
+        {page: 1, x: 108, y: 390, text: 'End of south inspection.'},
+        {page: 1, x: 288, y: 818, size: 8, text: 'Page 2'},
+      ]),
+      textDoc([
+        {page: 0, x: 108, y: 180, text: 'North inspection.'},
+        {page: 0, x: 288, y: 818, size: 8, text: 'Page 1'},
+        {page: 1, x: 108, y: 160, text: 'End of north inspection.'},
+        {page: 1, x: 108, y: 198, text: 'Central inspection. All gates remained locked throughout the shift.'},
+        {page: 1, x: 108, y: 235, text: 'South inspection.'},
+        {page: 1, x: 108, y: 305, text: full},
+        {page: 1, x: 108, y: 340, text: 'Drivers must log observed faults to their supervisor.'},
+        {page: 1, x: 108, y: 390, text: 'End of south inspection.'},
+        {page: 1, x: 288, y: 818, size: 8, text: 'Page 2'},
+      ]),
+    ];
+    const distinctTruth = distinctDocs.map((doc, idx) =>
+      fieldTruth('field-section-edited-distinct', doc, idx === 1),
+    );
+    const brokenDistinct = blank(distinctDocs);
+    for (const [lp, ly, rp, ry] of [[0, 180, 0, 180], [1, 160, 1, 160], [1, 198, 1, 198], [1, 235, 1, 235], [1, 390, 1, 390]] as const) {
+      brokenDistinct.alignment.push({leftPage: lp, leftY: ly, rightPage: rp, rightY: ry});
+    }
+    const dOldHead = location(distinctTruth[0].body![0], 'left');
+    const dOldTail = location(distinctTruth[0].body![1], 'left');
+    const dNewWorkers = location(distinctTruth[1].body![0], 'right');
+    const dOldDrivers = location(distinctTruth[0].pairedRows![4], 'left');
+    const dNewDrivers = location(distinctTruth[1].pairedRows![4], 'right');
+    brokenDistinct.differences.push(
+      {
+        ...difference([dOldHead], [dNewWorkers]),
+        kind: 'Moved',
+        hasTextChange: true,
+        textOps: [{kind: 'insert', text: ` ${tail}`, left: [], right: [dNewWorkers]}],
+      },
+      {
+        ...difference([dOldTail], [dNewDrivers]),
+        kind: 'Moved',
+        hasTextChange: true,
+        textOps: [{kind: 'insert', text: 'Drivers must log observed faults ', left: [], right: [dNewDrivers]}],
+      },
+      {
+        ...difference([dOldDrivers], []),
+        kind: 'Removed',
+        correspondence: 'unmatched',
+        hasTextChange: true,
+        textOps: [{kind: 'delete', text: dOldDrivers.text, left: [dOldDrivers], right: []}],
+      },
+    );
+    const brokenChecks = gradeExport(brokenDistinct, distinctDocs, distinctTruth);
+    expect(brokenChecks).toContainEqual(
+      expect.objectContaining({name: 'no unsupported movement or unmatched content', status: 'FAIL'}),
+    );
+    expect(brokenChecks).toContainEqual(
+      expect.objectContaining({name: 'whole paragraph paired across the page break', status: 'FAIL'}),
+    );
+    expect(brokenChecks).toContainEqual(
+      expect.objectContaining({name: 'preserved section rows paired within their own bounds', status: 'FAIL'}),
+    );
+    expect(brokenChecks).toContainEqual(
+      expect.objectContaining({name: 'left true edit found at its own coordinates', status: 'FAIL'}),
+    );
+  });
+  it('verifies actual order direction on order-review notices (rejecting backwards and directionless wording, accepting first-then) and rejects y=245 Workers misattribution', () => {
+    const first = 'Workers must report observed faults';
+    const tail = 'to their supervisor.';
+    const full = `${first} ${tail}`;
+    const keep = 'Keep signed logs.';
+
+    // 1. Order-notice calibration in both forward and reverse directions on moved-only-north-title.
+    const oldMove = textDoc([
+      {page: 0, x: 108, y: 180, text: 'North inspection.'},
+      {page: 0, x: 108, y: 635, text: first},
+      {page: 0, x: 288, y: 818, size: 8, text: 'Page 1'},
+      {page: 1, x: 108, y: 95, text: tail},
+      {page: 1, x: 108, y: 160, text: 'End of north inspection.'},
+      {page: 1, x: 108, y: 235, text: 'South inspection.'},
+      {page: 1, x: 108, y: 390, text: 'End of south inspection.'},
+      {page: 1, x: 288, y: 818, size: 8, text: 'Page 2'},
+    ]);
+    const newMove = textDoc([
+      {page: 0, x: 108, y: 180, text: 'North inspection.'},
+      {page: 0, x: 288, y: 818, size: 8, text: 'Page 1'},
+      {page: 1, x: 108, y: 160, text: 'End of north inspection.'},
+      {page: 1, x: 108, y: 235, text: 'South inspection.'},
+      {page: 1, x: 108, y: 305, text: full},
+      {page: 1, x: 108, y: 390, text: 'End of south inspection.'},
+      {page: 1, x: 288, y: 818, size: 8, text: 'Page 2'},
+    ]);
+    for (const reverse of [false, true]) {
+      const inputs: Docs = reverse ? [newMove, oldMove] : [oldMove, newMove];
+      const t = inputs.map((doc, i) => fieldTruth('field-section-moved-only-north-title', doc, reverse ? i === 0 : i === 1));
+      const leftWorkers = t[0].body!.map(r => location(r, 'left'));
+      const rightWorkers = t[1].body!.map(r => location(r, 'right'));
+      const leftWitness = location(t[0].orderWitnesses![0], 'left');
+      const rightWitness = location(t[1].orderWitnesses![0], 'right');
+      const q = `“${full}”`;
+      const h = '“End of north inspection.”';
+      const [lDir, rDir] = reverse ? ['after', 'before'] : ['before', 'after'];
+      const listFirst = (side: string, dir: string) =>
+        `${side} lists ${dir === 'before' ? q : h} first, then ${dir === 'before' ? h : q}.`;
+      const colonFirst = (side: string, dir: string) =>
+        `${side}: first ${dir === 'before' ? q : h}, then ${dir === 'before' ? h : q}.`;
+
+      const cases: [string, string, boolean][] = [
+        ['correct', `Source order differs: Baseline places ${q} ${lDir} ${h}. Revised places ${q} ${rDir} ${h}.`, true],
+        ['backwards', `Source order differs: Baseline places ${q} ${rDir} ${h}. Revised places ${q} ${lDir} ${h}.`, false],
+        ['no-direction', `Source order differs: Open the locations for ${q} and ${h} in both documents.`, false],
+        ['lists-first-then', `${listFirst('Baseline', lDir)} ${listFirst('Revised', rDir)}`, true],
+        ['colon-first-then', `${colonFirst('Baseline', lDir)} ${colonFirst('Revised', rDir)}`, true],
+        ['backwards-first-then', `${listFirst('Baseline', rDir)} ${listFirst('Revised', lDir)}`, false],
+      ];
+      for (const [label, message, expectedPass] of cases) {
+        const res = blank(inputs);
+        for (const [lp, ly, rp, ry] of [[0, 180, 0, 180], [1, 160, 1, 160], [1, 235, 1, 235], [1, 390, 1, 390]] as const) {
+          res.alignment.push({leftPage: lp, leftY: ly, rightPage: rp, rightY: ry});
+        }
+        res.alignment.push({
+          leftPage: leftWorkers[0].pageIndex,
+          leftY: reverse ? 305 : 635,
+          rightPage: rightWorkers[0].pageIndex,
+          rightY: reverse ? 635 : 305,
+          passage: {left: leftWorkers, right: rightWorkers},
+        });
+        res.differences.push({
+          ...difference(leftWorkers, rightWorkers),
+          reviewReasons: ['Same text, different page breaks.', 'Review the passage order with both sources.', message],
+        });
+        res.unresolved.push({
+          reason: 'ambiguous_match',
+          defaultVisible: true,
+          message,
+          left: [...leftWorkers, leftWitness],
+          right: [...rightWorkers, rightWitness],
+        });
+        res.status = 'partial';
+        const checks = gradeExport(res, inputs, t);
+        expect(checks.every(c => c.status === 'PASS'), `${reverse ? 'rev' : 'fwd'}:${label}`).toBe(expectedPass);
+      }
+    }
+
+    // 2. Rejects f4f7b7a's Workers-Moved misattribution and 773ba19's silent omission on field-section-note-crosses (y=245).
+    const noteDocs: Docs = [
+      textDoc([
+        {page: 0, x: 108, y: 180, text: 'North inspection.'},
+        {page: 0, x: 108, y: 635, text: first},
+        {page: 0, x: 288, y: 818, size: 8, text: 'Page 1'},
+        {page: 1, x: 108, y: 95, text: tail},
+        {page: 1, x: 108, y: 160, text: 'End of north inspection.'},
+        {page: 1, x: 108, y: 205, text: 'South inspection.'},
+        {page: 1, x: 108, y: 245, text: keep},
+        {page: 1, x: 108, y: 550, text: 'End of south inspection.'},
+        {page: 1, x: 288, y: 818, size: 8, text: 'Page 2'},
+      ]),
+      textDoc([
+        {page: 0, x: 108, y: 180, text: 'North inspection.'},
+        {page: 0, x: 288, y: 818, size: 8, text: 'Page 1'},
+        {page: 1, x: 108, y: 245, text: keep},
+        {page: 1, x: 108, y: 305, text: full},
+        {page: 1, x: 108, y: 350, text: 'End of north inspection.'},
+        {page: 1, x: 108, y: 390, text: 'South inspection.'},
+        {page: 1, x: 108, y: 550, text: 'End of south inspection.'},
+        {page: 1, x: 288, y: 818, size: 8, text: 'Page 2'},
+      ]),
+    ];
+    const noteTruth = noteDocs.map((doc, idx) => fieldTruth('field-section-note-crosses', doc, idx === 1));
+    const actualNote = compare(...noteDocs);
+    expect(gradeExport(actualNote, noteDocs, noteTruth).every(c => c.status === 'PASS')).toBe(true);
+
+    const wrongWorkersMoved = structuredClone(actualNote);
+    wrongWorkersMoved.differences = wrongWorkersMoved.differences.filter(d => d.oldText !== keep);
+    wrongWorkersMoved.differences[0].kind = 'Moved';
+    expect(gradeExport(wrongWorkersMoved, noteDocs, noteTruth)).toContainEqual(
+      expect.objectContaining({name: 'no unsupported movement or unmatched content', status: 'FAIL'}),
+    );
+    expect(gradeExport(wrongWorkersMoved, noteDocs, noteTruth)).toContainEqual(
+      expect.objectContaining({name: 'cross-section order change reported with both sources', status: 'FAIL'}),
+    );
+  });
 });

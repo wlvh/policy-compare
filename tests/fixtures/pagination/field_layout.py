@@ -161,6 +161,108 @@ def control_pairs(root):
             f"field-ending-note-{state}",
             lambda pdf, new, m=moved: inventory_ending_order(pdf, new, 293, m, added_note=True),
         )
+    section_pairs(root)
+
+
+def section_pairs(root):
+    first = "Workers must report observed faults"
+    last = "to their supervisor."
+    full = first + " " + last
+
+    def put(pdf, y, value, x=108, size=10):
+        pdf.setFont("Helvetica", size)
+        pdf.drawString(x, 850 - y, value)
+
+    def make(name, draw):
+        folder = root / name
+        folder.mkdir(parents=True)
+        for revised, filename in [(False, "old.pdf"), (True, "new.pdf")]:
+            pdf = Canvas(str(folder / filename), pagesize=(612, 850), invariant=1)
+            draw(pdf, revised)
+            pdf.save()
+
+    def sections(pdf, new, keep_north, keep_south, edit_south):
+        put(pdf, 180, "North inspection.")
+        if not new:
+            put(pdf, 635, first)
+        put(pdf, 818, "Page 1", x=288, size=8)
+        pdf.showPage()
+        if not new:
+            put(pdf, 95, last)
+        elif keep_north:
+            put(pdf, 95, full)
+        put(pdf, 160, "End of north inspection.")
+        put(pdf, 235, "South inspection.")
+        if not new or keep_south:
+            wording = full.replace("supervisor", "manager") if new and edit_south else full
+            put(pdf, 305, wording)
+        put(pdf, 390, "End of south inspection.")
+        put(pdf, 818, "Page 2", x=288, size=8)
+
+    def section_move_variants(pdf, new, variant):
+        put(pdf, 180, "North inspection.")
+        if not new:
+            put(pdf, 635, first)
+        put(pdf, 818, "Page 1", x=288, size=8)
+        pdf.showPage()
+        if not new:
+            put(pdf, 95, last)
+        elif variant == "north-stays":
+            put(pdf, 95, full)
+        put(pdf, 160, "End of north inspection.")
+        if variant not in ("moved-only-north-title", "north-stays"):
+            put(pdf, 198, "Central inspection. All gates remained locked throughout the shift.")
+        put(pdf, 235, "South inspection.")
+        if new and variant != "north-stays":
+            put(pdf, 305, full)
+        if variant in ("retained-distinct", "edited-distinct"):
+            verb = "log" if new and variant == "edited-distinct" else "report"
+            put(pdf, 340, f"Drivers must {verb} observed faults to their supervisor.")
+        put(pdf, 390, "End of south inspection.")
+        put(pdf, 818, "Page 2", x=288, size=8)
+        pdf.showPage()
+
+    def section_note_variants(pdf, new, variant):
+        note = "Keep signed logs."
+        put(pdf, 180, "North inspection.")
+        if not new:
+            put(pdf, 635, first)
+        put(pdf, 818, "Page 1", x=288, size=8)
+        pdf.showPage()
+        if not new:
+            put(pdf, 95, last)
+            put(pdf, 160, "End of north inspection.")
+            put(pdf, 205, "South inspection.")
+            put(pdf, 245, note)
+        else:
+            if variant != "note-stays":
+                put(pdf, 246 if variant == "note-crosses-near" else 245, note)
+            put(pdf, 305, full)
+            put(pdf, 350, "End of north inspection.")
+            put(pdf, 390, "South inspection.")
+            if variant == "note-stays":
+                put(pdf, 435, note)
+        put(pdf, 550, "End of south inspection.")
+        put(pdf, 818, "Page 2", x=288, size=8)
+        pdf.showPage()
+
+    for name, keep_n, keep_s, edit in [
+        ("field-section-both-retained", True, True, False),
+        ("field-section-north-removed", False, True, False),
+        ("field-section-south-removed", True, False, False),
+        ("field-section-north-removed-south-edit", False, True, True),
+    ]:
+        make(name, lambda pdf, new, kn=keep_n, ks=keep_s, ed=edit: sections(pdf, new, kn, ks, ed))
+    for suffix, variant in [
+        ("north-moved-to-south", "empty-move"),
+        ("moved-only-north-title", "moved-only-north-title"),
+        ("north-stays", "north-stays"),
+        ("retained-distinct", "retained-distinct"),
+        ("edited-distinct", "edited-distinct"),
+    ]:
+        make(f"field-section-{suffix}", lambda pdf, new, v=variant: section_move_variants(pdf, new, v))
+    for variant in ("note-crosses", "note-crosses-near", "note-stays"):
+        make(f"field-section-{variant}", lambda pdf, new, v=variant: section_note_variants(pdf, new, v))
 
 
 def inventory_ending_order(pdf, revised, folio_x, move, heading_x=213, added_note=False):

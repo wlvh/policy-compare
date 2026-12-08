@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { PdfSession } from '../../../engines/mupdf/adapter';
 import type { CompareResultV2 } from '../../../packages/contracts/index';
-import { editsOf, fieldTruth, gradeExport, type Docs, type Source, type Checks } from './field-layout';
+import { editsOf, fieldTruth, gradeExport, oneSidedOf, type Docs, type Source, type Checks } from './field-layout';
 
 export function checkMarkerRendering(id: string, paths: string[]) {
   if (!id.startsWith('field-marker-')) return;
@@ -39,25 +39,46 @@ export async function inspectFieldLayout(page: Page, result: CompareResultV2, do
   const edits = allEdits.flatMap(e => e.changed);
   const movedTargets = truth.map(t => t.movedRows ?? (t.tableMoved ? t.table ?? [] : []));
   const expectsMove = movedTargets.some(rows => rows.length > 0);
-  const expectsOneSidedOnly = truth.some(t => t.oneSidedRow)
-    && truth.every(t => editsOf(t).length === (t.oneSidedRow ? 1 : 0));
+  const expectsOneSidedOnly = truth.some(t => oneSidedOf(t).length > 0)
+    && truth.every(t => editsOf(t).length === oneSidedOf(t).length);
+  const expectedOneSidedCount = truth.reduce((sum, t) => sum + oneSidedOf(t).length, 0);
   const expectsAmbiguous = truth.some(t => (t.duplicateHeads?.length ?? 0) > 1);
   const bodyAnchor = truth.map(t => t.body?.[0] ?? t.query[0]);
-  const relevant = result.differences.find(d => visible.some(c => c.id === d.id) && (
+  const nonMovedRelevant = result.differences.find(d => visible.some(c => c.id === d.id) && (
     edits.length ? d.textOps.some(o => o.kind !== 'equal' && [...o.left, ...o.right].some(l => edits.some(c => l.charIds.includes(c.id)))) :
       d.kind !== 'Moved' && (
         d.left.some(l => l.charIds.includes(bodyAnchor[0].chars[0].id)) ||
         d.right.some(l => l.charIds.includes(bodyAnchor[1].chars[0].id)))));
+  const movedRelevant = expectsMove
+    ? result.differences.find(d => visible.some(c => c.id === d.id) && d.kind === 'Moved' && (
+      d.left.some(l => l.charIds.includes(movedTargets[0][0].chars[0].id)) ||
+      d.right.some(l => l.charIds.includes(movedTargets[1][0].chars[0].id))))
+    : undefined;
+  const relevant = nonMovedRelevant ?? movedRelevant;
   const card = relevant && page.locator(`.cards [data-change-id="${relevant.id}"]`);
   try {
     if (expectsMove) {
       await page.getByRole('checkbox', {name: 'Synchronized scrolling'}).uncheck();
-      const movedCard = cards.filter({has: page.locator('.badge', {hasText: /^Moved\b/})}).filter({hasText: movedTargets[0][0].text}).first();
-      await expect(movedCard).toBeVisible();
-      await movedCard.click();
-      const viewMoved = movedCard.getByRole('button', {name: /View (both sources|source)/}).first();
-      if (await viewMoved.count()) await viewMoved.click();
-      for (const [i, rows] of movedTargets.entries()) await glyphInView(page, i, rows[0]);
+      const movedBadges = cards.filter({has: page.locator('.badge', {hasText: /^Moved\b/})}).filter({hasText: movedTargets[0][0].text});
+      if (await movedBadges.count()) {
+        const movedCard = movedBadges.first();
+        await expect(movedCard).toBeVisible();
+        await movedCard.click();
+        const viewMoved = movedCard.getByRole('button', {name: /View (both sources|source)/}).first();
+        if (await viewMoved.count()) await viewMoved.click();
+        for (const [i, rows] of movedTargets.entries()) await glyphInView(page, i, rows[0]);
+      } else {
+        const orderCard = cards.filter({hasText: movedTargets[0][0].text}).first();
+        await expect(orderCard).toBeVisible();
+        const details = orderCard.locator('details.order-review-sources');
+        await expect(details).toBeVisible();
+        await details.locator('summary').click();
+        for (const [i, side] of (['left', 'right'] as const).entries()) {
+          const witness = truth[i].orderWitnesses![0];
+          await details.locator(`button[data-side="${side}"]`).filter({hasText: witness.text}).first().click();
+          await glyphInView(page, i, witness);
+        }
+      }
     } else {
       await expect(cards.locator('.badge').filter({hasText: /^Moved\b/})).toHaveCount(0);
     }
@@ -65,7 +86,7 @@ export async function inspectFieldLayout(page: Page, result: CompareResultV2, do
       await expect(cards.locator('.badge').filter({hasText: /^(Text changed|No correspondence established)$/})).toHaveCount(0, {timeout: 1000});
     } else if (expectsOneSidedOnly) {
       await expect(cards.locator('.badge').filter({hasText: /^Text changed$/})).toHaveCount(0, {timeout: 1000});
-      await expect(cards.locator('.badge').filter({hasText: /^No correspondence established$/})).toHaveCount(1);
+      await expect(cards.locator('.badge').filter({hasText: /^No correspondence established$/})).toHaveCount(expectedOneSidedCount);
     }
     if (expectsAmbiguous) {
       const manyIndex = truth.findIndex(t => (t.duplicateHeads?.length ?? 0) > 1);
