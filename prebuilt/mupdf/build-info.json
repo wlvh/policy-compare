@@ -1,17 +1,17 @@
 {
-  "releaseId": "r-axa-25e00a8ae9-20261207143412",
-  "revision": "25e00a8ae90c1a951e35238fa0cc4c332ff2dd3c",
+  "releaseId": "r-axa-660c2d5c9c-20261208123221",
+  "revision": "660c2d5c9c9674de2a50a99f2e6939157f2b1e74",
   "engine": "mupdf",
   "engineVersion": "1.28.1",
   "coreArtifact": {
     "abi": "policy-core-session/1",
     "coreVersion": "policy-compare-rust/0.2.1+english-generic.1",
-    "sha256": "5bd0f75c4dc6e0832f5a88e01d8a67cd618fb850bcaa902b1e8e7d27222e436d",
-    "bytes": 2492656,
+    "sha256": "872fbb6f62817e2dbd1266d695d14fce79a2b14476ce5c2f01ceaed66b3fe107",
+    "bytes": 2547736,
     "rust": "1.93.0",
     "target": "wasm32-unknown-unknown"
   },
-  "base": "/releases/r-axa-25e00a8ae9-20261207143412/",
+  "base": "/releases/r-axa-660c2d5c9c-20261208123221/",
   "resources": [
     {
       "path": "assets/__vite-browser-external-UfK9GVxM.js",
@@ -19,19 +19,14 @@
       "sha256": "182b2b054bed5137d2bfd5c76af35d84196dc250e806d60c76233d28b5873598"
     },
     {
-      "path": "assets/core-Cz2iISr7.wasm",
-      "bytes": 2492656,
-      "sha256": "5bd0f75c4dc6e0832f5a88e01d8a67cd618fb850bcaa902b1e8e7d27222e436d"
+      "path": "assets/core-D9C0ZBby.wasm",
+      "bytes": 2547736,
+      "sha256": "872fbb6f62817e2dbd1266d695d14fce79a2b14476ce5c2f01ceaed66b3fe107"
     },
     {
-      "path": "assets/core.worker-BWxw1Ibr.js",
+      "path": "assets/core.worker-ESyEkWpr.js",
       "bytes": 111675,
-      "sha256": "2b3f8c2d8367d5c9c606f90efb863eb52080ef256cfad4bcc5bec803a48273ed"
-    },
-    {
-      "path": "assets/index-C_dA0NM8.js",
-      "bytes": 2631,
-      "sha256": "14ce5e7d9d8107a5dd148f52c58f2f7ddbe50d672ca062d445999148aee2f5cc"
+      "sha256": "ef6a6e98d5cc36136f50cdbaa4f4075da94db45027fdb7727d3ef11093293294"
     },
     {
       "path": "assets/index-CfSGz2UA.css",
@@ -39,9 +34,14 @@
       "sha256": "20165e1c3db2017c2df02f94d118efd6029d57782514995758f4d999393f732e"
     },
     {
-      "path": "assets/main-DoTHoZTq.js",
+      "path": "assets/index-DYOTzNWS.js",
+      "bytes": 2631,
+      "sha256": "889bc13646c3eb83a131935bc8c3fa729a774b283d41385502f7c2ce6a7574f9"
+    },
+    {
+      "path": "assets/main-BLnM8CXI.js",
       "bytes": 274137,
-      "sha256": "d75be039aafbe01793c3f43be030a4ca3623602bb3e51e58899ae613dc82bcd2"
+      "sha256": "634cbe4def46a985c0d28dec313d50135f1be18cf3254972344da7468cce5f6a"
     },
     {
       "path": "assets/mupdf-wasm-Bvf0xebB.wasm",
@@ -49,9 +49,9 @@
       "sha256": "5a30ef7b027f541ea8fc54e7c73f16414b0b59940741a12efe5e55f1fd0a99d7"
     },
     {
-      "path": "assets/pdf.worker-CBIMlYVm.js",
+      "path": "assets/pdf.worker-DKMK7k-k.js",
       "bytes": 203686,
-      "sha256": "935bc1145ea4ca93e0d7fea5f460d44bb69509fe49f0a02dfd537a2ac30ef77b"
+      "sha256": "4f4a0d706534f81f44cb3ec43b5b330a9aca52d982986425465ab423ebc3cdd6"
     },
     {
       "path": "assets/rolldown-runtime-WkwZ5CU-.js",
@@ -61,7 +61,7 @@
     {
       "path": "index.html",
       "bytes": 755,
-      "sha256": "9aa40d8133fd1fe71470e3e3100f726db66dd2f052a564c35e9576293713392c"
+      "sha256": "7b08dac9ff2849680cba36380b2820ffbd454973465f3c9b11acb201b0693136"
     },
     {
       "path": "licenses/common/@noble-hashes/LICENSE",
