@@ -222,6 +222,30 @@ def section_pairs(root):
         put(pdf, 818, "Page 2", x=288, size=8)
         pdf.showPage()
 
+    def section_note_variants(pdf, new, variant):
+        note = "Keep signed logs."
+        put(pdf, 180, "North inspection.")
+        if not new:
+            put(pdf, 635, first)
+        put(pdf, 818, "Page 1", x=288, size=8)
+        pdf.showPage()
+        if not new:
+            put(pdf, 95, last)
+            put(pdf, 160, "End of north inspection.")
+            put(pdf, 205, "South inspection.")
+            put(pdf, 245, note)
+        else:
+            if variant != "note-stays":
+                put(pdf, 246 if variant == "note-crosses-near" else 245, note)
+            put(pdf, 305, full)
+            put(pdf, 350, "End of north inspection.")
+            put(pdf, 390, "South inspection.")
+            if variant == "note-stays":
+                put(pdf, 435, note)
+        put(pdf, 550, "End of south inspection.")
+        put(pdf, 818, "Page 2", x=288, size=8)
+        pdf.showPage()
+
     for name, keep_n, keep_s, edit in [
         ("field-section-both-retained", True, True, False),
         ("field-section-north-removed", False, True, False),
@@ -237,6 +261,8 @@ def section_pairs(root):
         ("edited-distinct", "edited-distinct"),
     ]:
         make(f"field-section-{suffix}", lambda pdf, new, v=variant: section_move_variants(pdf, new, v))
+    for variant in ("note-crosses", "note-crosses-near", "note-stays"):
+        make(f"field-section-{variant}", lambda pdf, new, v=variant: section_note_variants(pdf, new, v))
 
 
 def inventory_ending_order(pdf, revised, folio_x, move, heading_x=213, added_note=False):

@@ -142,6 +142,23 @@ fn same_column(a: &Unit, b: &Unit, doc: &Doc) -> bool {
         && (a.spans[0][0] - b.spans[0][0]).abs() <= size(a, doc).max(size(b, doc))
 }
 
+pub fn same_body_column(a: &Unit, b: &Unit, doc: &Doc) -> bool {
+    same_column(a, b, doc)
+}
+
+pub fn running_unit_sets(
+    sources: [&SourceIndex; 2],
+    boundaries: [&[bool]; 2],
+    docs: [&Doc; 2],
+) -> [Set<usize>; 2] {
+    [0, 1].map(|s| {
+        let rm = running_page_slots(sources[s], boundaries[s], docs[s]);
+        let mut out = rm.units;
+        out.extend(rm.stamp_units);
+        out
+    })
+}
+
 fn completes_sentence(unit: &Unit) -> bool {
     unit.m.raw.trim_end().ends_with(['.', '!', '?', ':', ';'])
 }
@@ -1255,6 +1272,48 @@ impl SourceOrder {
         let [[b0, a0], [b1, a1]] = crossing.bounds;
         let (old_start, old_end) = (old[0], *old.last().unwrap());
         let (new_start, new_end) = (new[0], *new.last().unwrap());
+        let rows0 = &self.by_side[0];
+        let is_stationary_within_bounds = |row: [[usize; 2]; 2]| -> bool {
+            if !(row[0][0] > b0
+                && row[0][1] <= a0
+                && row[1][0] > b1
+                && row[1][1] <= a1
+                && same_glyph_positions(row, sources, docs))
+            {
+                return false;
+            }
+            for &other in &rows0[rows0.partition_point(|r| r[0][0] <= b0)..] {
+                if other[0][0] >= a0 {
+                    break;
+                }
+                crate::checkpoint();
+                if !(other[1][0] > b1 && other[1][1] <= a1) {
+                    continue;
+                }
+                let monotone_with_crossing = (other[0][1] <= old_start && other[1][1] <= new_start)
+                    || (other[0][0] > old_end && other[1][0] > new_end);
+                if !monotone_with_crossing {
+                    continue;
+                }
+                let inverts_other = (row[0][1] <= other[0][0] && row[1][0] >= other[1][1])
+                    || (row[0][0] >= other[0][1] && row[1][1] <= other[1][0]);
+                if inverts_other
+                    && !self.is_smaller_stamp(other, crossing, sources, docs)
+                    && (0..2).all(|s| {
+                        in_body_lane(
+                            other[s][0]..other[s][1],
+                            crossing,
+                            s,
+                            sources[s].units,
+                            docs[s],
+                        )
+                    })
+                {
+                    return false;
+                }
+            }
+            true
+        };
         let mut inv = BodyInversion::default();
         let mut record = |row: [[usize; 2]; 2]| -> bool {
             if !self.is_smaller_stamp(row, crossing, sources, docs)
@@ -1263,14 +1322,13 @@ impl SourceOrder {
                 })
             {
                 inv.any = true;
-                if same_glyph_positions(row, sources, docs) {
+                if is_stationary_within_bounds(row) {
                     inv.against_stationary = true;
                     return true;
                 }
             }
             false
         };
-        let rows0 = &self.by_side[0];
         for &row in &rows0[rows0.partition_point(|r| r[0][0] <= b0)..] {
             if row[0][0] >= old_start {
                 break;

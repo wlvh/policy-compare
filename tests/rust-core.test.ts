@@ -1672,6 +1672,47 @@ it('keeps North and South section occurrences in their own preserved bounds whil
     expect(res.unresolved).toHaveLength(1);
     expect(res.unresolved[0].reason).toBe('ambiguous_match');
   }
+
+  // 11. Short South sentence crossing into North reports Moved on the short sentence at both y=245 (identical glyph coordinates) and y=246, while Workers stays Page break changed in North.
+  const keepNote = 'Keep signed logs.';
+  for (const [variant, yRevKeep, expectsNoteMove] of [
+    ['note-crosses', 245, true],
+    ['note-crosses-near', 246, true],
+    ['note-stays', 435, false],
+  ] as const) {
+    const oldNoteDoc = textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: first, x: 108, y: 635, size: 10, page: 0},
+      {text: 'Page 1', x: 288, y: 818, size: 8, page: 0},
+      {text: tail, x: 108, y: 95, size: 10, page: 1},
+      {text: 'End of north inspection.', x: 108, y: 160, size: 10, page: 1},
+      {text: 'South inspection.', x: 108, y: 205, size: 10, page: 1},
+      {text: keepNote, x: 108, y: 245, size: 10, page: 1},
+      {text: 'End of south inspection.', x: 108, y: 550, size: 10, page: 1},
+      {text: 'Page 2', x: 288, y: 818, size: 8, page: 1},
+    ]);
+    const newNoteDoc = textDoc([
+      {text: 'North inspection.', x: 108, y: 180, size: 10, page: 0},
+      {text: 'Page 1', x: 288, y: 818, size: 8, page: 0},
+      ...(expectsNoteMove ? [{text: keepNote, x: 108, y: yRevKeep, size: 10, page: 1}] : []),
+      {text: full, x: 108, y: 305, size: 10, page: 1},
+      {text: 'End of north inspection.', x: 108, y: 350, size: 10, page: 1},
+      {text: 'South inspection.', x: 108, y: 390, size: 10, page: 1},
+      ...(!expectsNoteMove ? [{text: keepNote, x: 108, y: yRevKeep, size: 10, page: 1}] : []),
+      {text: 'End of south inspection.', x: 108, y: 550, size: 10, page: 1},
+      {text: 'Page 2', x: 288, y: 818, size: 8, page: 1},
+    ]);
+    for (const [left, right] of [[oldNoteDoc, newNoteDoc], [newNoteDoc, oldNoteDoc]] as const) {
+      const res = compare(left, right);
+      expect(res.status, variant).toBe('complete_for_scope');
+      expect(res.unresolved, variant).toEqual([]);
+      expect(res.alignment.filter(a => a.passage), variant).toHaveLength(1);
+      const moved = res.differences.filter(d => d.kind === 'Moved');
+      const replaced = res.differences.filter(d => d.kind === 'Replaced');
+      expect(replaced.map(d => d.oldText), variant).toEqual([full]);
+      expect(moved.map(d => d.oldText), variant).toEqual(expectsNoteMove ? [keepNote] : []);
+    }
+  }
 });
 
 it('scales linearly in core checkpoints, candidate pairs, and matching phase cost across 12, 22, and 42 pages', { timeout: 30_000 }, () => {

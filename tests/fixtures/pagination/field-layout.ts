@@ -14,6 +14,7 @@ export const controlLayouts = [
   'field-section-north-removed-south-edit', 'field-section-north-moved-to-south',
   'field-section-moved-only-north-title', 'field-section-north-stays',
   'field-section-retained-distinct', 'field-section-edited-distinct',
+  'field-section-note-crosses', 'field-section-note-crosses-near', 'field-section-note-stays',
 ];
 export const diagnosticLayouts = [
   'field-transfer-side', 'field-transfer-body',
@@ -172,6 +173,41 @@ export function fieldTruth(id: string, doc: DocInput, revised: boolean): FieldTr
     const first = 'Workers must report observed faults';
     const tail = 'to their supervisor.';
     const full = `${first} ${tail}`;
+    const noteVariants = new Set([
+      'field-section-note-crosses',
+      'field-section-note-crosses-near',
+      'field-section-note-stays',
+    ]);
+    if (noteVariants.has(id)) {
+      const northHead = at(1, 108, 180, 'North inspection.');
+      const northEnd = at(2, 108, revised ? 350 : 160, 'End of north inspection.');
+      const southHead = at(2, 108, revised ? 390 : 205, 'South inspection.');
+      const southEnd = at(2, 108, 550, 'End of south inspection.');
+      const folio1 = at(1, 288, 818, 'Page 1');
+      const folio2 = at(2, 288, 818, 'Page 2');
+      const body = !revised
+        ? [at(1, 108, 635, first), at(2, 108, 95, tail)]
+        : [at(2, 108, 305, full)];
+      const keepY = !revised
+        ? 245
+        : id === 'field-section-note-stays'
+          ? 435
+          : id === 'field-section-note-crosses-near'
+            ? 246
+            : 245;
+      const keep = at(2, 108, keepY, 'Keep signed logs.');
+      const noteMoved = id !== 'field-section-note-stays';
+      const pairedRows = noteMoved
+        ? [northHead, northEnd, southHead, southEnd]
+        : [northHead, northEnd, southHead, keep, southEnd];
+      return {
+        body,
+        movedRows: noteMoved ? [keep] : undefined,
+        orderWitnesses: noteMoved ? [northEnd, southHead] : undefined,
+        pairedRows,
+        query: [northHead, northEnd, southHead, keep, southEnd, folio1, folio2],
+      };
+    }
     const northHead = at(1, 108, 180, 'North inspection.');
     const northEnd = at(2, 108, 160, 'End of north inspection.');
     const southHead = at(2, 108, 235, 'South inspection.');
@@ -386,18 +422,120 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
   const witnessCharIds = truth.map(t => new Set((t.orderWitnesses ?? []).flatMap(row => row.chars.map(c => c.id))));
   const touchesRow = (locs: SourceLocation[], row: Source) =>
     locs.some(l => l.pageIndex === row.page - 1 && l.charIds.includes(row.chars[0].id));
+  const normWs = (s: string) => s.trim().replace(/\s+/g, ' ');
+  const rowBefore = (a: Source, b: Source) =>
+    a.page < b.page || (a.page === b.page && a.chars[0].origin[1] < b.chars[0].origin[1]);
+  const expectedMovedBefore = (side: 0 | 1, witness: Source): boolean | null => {
+    if (movedTargets[side].every(m => rowBefore(m, witness))) return true;
+    if (movedTargets[side].every(m => rowBefore(witness, m))) return false;
+    return null;
+  };
+  function evaluateOrderDirection(message: string, citedBySide: [number[], number[]]): 'valid' | 'invalid' | 'none' {
+    const quotes: string[] = [];
+    const masked = message.replace(/“([^”]*)”|"([^"]*)"/g, (_, curly?: string, straight?: string) => {
+      const idx = quotes.push(normWs(curly ?? straight ?? '')) - 1;
+      return `\uE000${idx}\uE001`;
+    });
+    const unmask = (seg: string) => seg.replace(/\uE000(\d+)\uE001/g, (_, idx) => `“${quotes[Number(idx)]}”`);
+    const quoteIndices = (seg: string) => Array.from(seg.matchAll(/\uE000(\d+)\uE001/g), m => Number(m[1]));
+    const clauses = masked.split(
+      /(?:[.;]|\b(?:and|while|whereas)\b(?=\s+(?:in\s+)?(?:the\s+)?(?:baseline|revised|revision)\b)|,\s*(?=(?:while|whereas)\s+(?:in\s+)?(?:the\s+)?(?:baseline|revised|revision)\b))/i,
+    );
+    const baselineRe = /\bbaseline\b/i;
+    const revisedRe = /\b(?:revised|revision)\b/i;
+    const verified = [0, 0];
+    for (const clause of clauses) {
+      const hasBase = baselineRe.test(clause);
+      const hasRev = revisedRe.test(clause);
+      if (!hasBase && !hasRev) continue;
+      if (hasBase && hasRev) return 'invalid';
+      const side: 0 | 1 = hasBase ? 0 : 1;
+      const movedFull = normWs(movedTargets[side].map(r => r.text).join(' '));
+      const witnesses = citedBySide[side].map(k => {
+        const row = truth[side].orderWitnesses![k];
+        return { text: normWs(row.text), expectedBefore: expectedMovedBefore(side, row) };
+      });
+      if (!witnesses.length || witnesses.some(w => w.expectedBefore === null)) return 'invalid';
+      const witnessesIn = (seg: string) => {
+        const qs = quoteIndices(seg).map(i => quotes[i]);
+        const plain = normWs(unmask(seg));
+        return witnesses.filter(w => qs.includes(w.text) || plain.includes(w.text));
+      };
+      for (const idx of quoteIndices(clause)) {
+        const q = quotes[idx];
+        if (!q) return 'invalid';
+        if (!witnesses.some(w => w.text === q) && !movedFull.includes(q)) return 'invalid';
+      }
+      const refersToMoved = (seg: string) => {
+        const nonWitnessQuotes = quoteIndices(seg)
+          .map(i => quotes[i])
+          .filter(q => !witnesses.some(w => w.text === q));
+        if (nonWitnessQuotes.length > 0) return nonWitnessQuotes.every(q => movedFull.includes(q));
+        if (witnessesIn(seg).length > 0) return false;
+        return normWs(unmask(seg)).includes(movedFull)
+          || /\b(?:sentence|ending|tail|passage|clause|fragment|text|words?|it|same)\b/i.test(seg);
+      };
+      const checkPair = (firstSeg: string, secondSeg: string, firstIsBefore: boolean) => {
+        const w1 = witnessesIn(firstSeg);
+        const w2 = witnessesIn(secondSeg);
+        if (w1.length === 0 && w2.length > 0 && refersToMoved(firstSeg) && !refersToMoved(secondSeg)) {
+          return w2.every(w => w.expectedBefore === firstIsBefore);
+        }
+        if (w1.length > 0 && w2.length === 0 && !refersToMoved(firstSeg) && refersToMoved(secondSeg)) {
+          return w1.every(w => w.expectedBefore === !firstIsBefore);
+        }
+        return false;
+      };
+      const postFirst = /^(.*?\uE000\d+\uE001[^\uE000]*?)\bfirst\b(?:,\s*|\s+)(?:and\s+)?\b(?:then|next|followed by)\b(.*)$/i.exec(clause);
+      const preFirst = !postFirst
+        ? /\bfirst\b(.*?)(?:,\s*|\s+)(?:and\s+)?\b(?:then|next|followed by)\b(.*)$/i.exec(clause)
+        : null;
+      if (postFirst || preFirst) {
+        const [, seg1, seg2] = (postFirst ?? preFirst)!;
+        if (/\b(?:not|never)\b/i.test(clause)) return 'invalid';
+        if (!checkPair(seg1, seg2, true)) return 'invalid';
+        verified[side]++;
+        continue;
+      }
+      const rel = /^(.*?)\b(before|after|precedes?|follows?|earlier than|later than)\b(.*)$/i.exec(clause);
+      if (rel) {
+        const [, leftSeg, verb, rightSeg] = rel;
+        if (/\b(?:not|never)\s*$/i.test(leftSeg)) return 'invalid';
+        const verbBefore = /^(?:before|precedes?|earlier than)$/i.test(verb);
+        if (!checkPair(leftSeg, rightSeg, verbBefore)) return 'invalid';
+        verified[side]++;
+      }
+    }
+    if (verified[0] > 0 && verified[1] > 0) return 'valid';
+    if (verified[0] > 0 || verified[1] > 0) return 'invalid';
+    return 'none';
+  }
+  function citedWitnessIndicesFor(notice: CompareResultV2['unresolved'][number]): [number[], number[]] {
+    const witnesses0 = truth[0].orderWitnesses ?? [];
+    const witnesses1 = truth[1].orderWitnesses ?? [];
+    const leftIndices: number[] = [];
+    const rightIndices: number[] = [];
+    for (let k = 0; k < Math.min(witnesses0.length, witnesses1.length); k++) {
+      const b0 = expectedMovedBefore(0, witnesses0[k]);
+      const b1 = expectedMovedBefore(1, witnesses1[k]);
+      if (b0 === null || b1 === null || b0 === b1) continue;
+      if (touchesRow(notice.left, witnesses0[k])) leftIndices.push(k);
+      if (touchesRow(notice.right, witnesses1[k])) rightIndices.push(k);
+    }
+    return [leftIndices, rightIndices];
+  }
   function isValidOrderNotice(notice: CompareResultV2['unresolved'][number]) {
     if (!allowsOrderNoticeForMove || notice.reason !== 'ambiguous_match' || !notice.defaultVisible) return false;
-    if (!notice.message.startsWith('Source order differs:')) return false;
     const allowedLeft = (loc: SourceLocation) => loc.charIds.every(id => movedCharIds[0].has(id) || witnessCharIds[0].has(id));
     const allowedRight = (loc: SourceLocation) => loc.charIds.every(id => movedCharIds[1].has(id) || witnessCharIds[1].has(id));
     if (!notice.left.length || !notice.right.length) return false;
     if (!notice.left.every(allowedLeft) || !notice.right.every(allowedRight)) return false;
     const citesMoved = movedTargets[0].some(r => touchesRow(notice.left, r))
       && movedTargets[1].some(r => touchesRow(notice.right, r));
-    const citesWitness = (truth[0].orderWitnesses ?? []).some(r => touchesRow(notice.left, r))
-      && (truth[1].orderWitnesses ?? []).some(r => touchesRow(notice.right, r));
-    return citesMoved && citesWitness;
+    if (!citesMoved) return false;
+    const citedBySide = citedWitnessIndicesFor(notice);
+    if (!citedBySide[0].length || !citedBySide[1].length) return false;
+    return evaluateOrderDirection(notice.message, citedBySide) === 'valid';
   }
   check(checks, 'no unsupported movement or unmatched content', () => {
     for (const d of pairs) {
@@ -484,14 +622,19 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
       const hasMovedCard = movedPairs.some(d => touchesRow(d.left, movedTargets[0][0]) && touchesRow(d.right, movedTargets[1][0]))
         && movedTargets[0].every(row => movedPairs.some(d => touchesRow(d.left, row)))
         && movedTargets[1].every(row => movedPairs.some(d => touchesRow(d.right, row)));
+      const validNotices = result.unresolved.filter(isValidOrderNotice);
       const hasLinkedOrderNotice = allowsOrderNoticeForMove
-        && result.unresolved.some(isValidOrderNotice)
-        && pairs.some(d =>
-          d.defaultVisible
-          && d.reviewReasons.some(r => /order/i.test(r))
-          && movedTargets[0].every(row => touchesRow(d.left, row))
-          && movedTargets[1].every(row => touchesRow(d.right, row)),
-        );
+        && validNotices.length > 0
+        && pairs.some(d => {
+          if (!d.defaultVisible) return false;
+          if (!movedTargets[0].every(row => touchesRow(d.left, row))) return false;
+          if (!movedTargets[1].every(row => touchesRow(d.right, row))) return false;
+          return validNotices.some(notice => {
+            const cited = citedWitnessIndicesFor(notice);
+            return d.reviewReasons.every(r => evaluateOrderDirection(r, cited) !== 'invalid')
+              && d.reviewReasons.some(r => evaluateOrderDirection(r, cited) === 'valid' || /order|correspondence/i.test(r));
+          });
+        });
       assert.ok(
         hasMovedCard || hasLinkedOrderNotice,
         'Relocated content must be reported as Moved or via a default-visible linked order notice with both sources',
