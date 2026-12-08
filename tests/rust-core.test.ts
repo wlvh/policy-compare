@@ -1713,6 +1713,31 @@ it('keeps North and South section occurrences in their own preserved bounds whil
       expect(moved.map(d => d.oldText), variant).toEqual(expectsNoteMove ? [keepNote] : []);
     }
   }
+
+  // 12. When a single longer section heading jumps across a split sentence and a stationary post-sentence line (R9-2 shape),
+  // the stationary line must not gain a spurious Moved card alongside the order-conflict notice.
+  const sec2Heading = 'Section 2: Southern facility inspection requirements.';
+  const retainLine = 'Retain inspection records.';
+  const oldR92 = textDoc([
+    {text: 'North inspection.', x: 108, y: 152, size: 11, page: 0},
+    {text: first, x: 108, y: 677, size: 11, page: 0},
+    {text: sec2Heading, x: 108, y: 737, size: 11, page: 0},
+    {text: tail, x: 108, y: 77, size: 11, page: 1},
+    {text: retainLine, x: 108, y: 187, size: 11, page: 1},
+  ]);
+  const newR92 = textDoc([
+    {text: 'North inspection.', x: 108, y: 152, size: 11, page: 0},
+    {text: full, x: 108, y: 77, size: 11, page: 1},
+    {text: retainLine, x: 108, y: 187, size: 11, page: 1},
+    {text: sec2Heading, x: 108, y: 282, size: 11, page: 1},
+  ]);
+  for (const [left, right] of [[oldR92, newR92], [newR92, oldR92]] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('partial');
+    expect(res.differences).toEqual([]);
+    expect(res.unresolved).toHaveLength(1);
+    expect(res.unresolved[0].reason).toBe('ambiguous_match');
+  }
 });
 
 it('scales linearly in core checkpoints, candidate pairs, and matching phase cost across 12, 22, and 42 pages', { timeout: 30_000 }, () => {

@@ -1180,6 +1180,7 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         ambiguous_right.extend(bb);
     }
     let mut order_conflicts = Set::new();
+    let mut conflict_witness_units = [Set::<usize>::new(), Set::new()];
     let mut margin_order_notes = Map::<usize, String>::new();
     let mut reordered = Set::new();
     let mut body_inverted = Set::new();
@@ -1257,6 +1258,8 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
             };
             for conflict in &conflicts {
                 let [old_span, new_span] = conflict.rows;
+                conflict_witness_units[0].extend(old_span[0]..old_span[1]);
+                conflict_witness_units[1].extend(new_span[0]..new_span[1]);
                 let left_witness = span_unit(&a, old_span);
                 let right_witness = span_unit(&b, new_span);
                 left_quotes.push(format!("“{}”", left_witness.m.raw));
@@ -1467,17 +1470,25 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
                         [l, r],
                     )
                 });
-                !(ia0..=ia1).any(|u| run[0].contains(&u))
-                    && !(ib0..=ib1).any(|u| run[1].contains(&u))
-                    && stable.iter().any(|&j| {
-                        let [[ja0, ja1], [jb0, jb1]] = pair_bounds[j];
-                        pairs[j].method != PAGE_ROW
-                            && !(ja0..=ja1).all(|u| run[0].contains(&u))
-                            && !(jb0..=jb1).all(|u| run[1].contains(&u))
-                            && pagination::same_body_column(&a[ia0], &a[ja0], l)
-                            && pagination::same_body_column(&b[ib0], &b[jb0], r)
-                            && ((ia1 < ja0 && ib0 > jb1) || (ia0 > ja1 && ib1 < jb0))
-                    })
+                !(ia0..=ia1).any(|u| run[0].contains(&u) || conflict_witness_units[0].contains(&u))
+                    && !(ib0..=ib1).any(|u| run[1].contains(&u) || conflict_witness_units[1].contains(&u))
+                    && stable
+                        .iter()
+                        .filter(|&&j| {
+                            let [[ja0, ja1], [jb0, jb1]] = pair_bounds[j];
+                            pairs[j].method != PAGE_ROW
+                                && !order_conflicts.contains(&j)
+                                && !(ja0..=ja1).any(|u| conflict_witness_units[0].contains(&u))
+                                && !(jb0..=jb1).any(|u| conflict_witness_units[1].contains(&u))
+                                && !(ja0..=ja1).all(|u| run[0].contains(&u))
+                                && !(jb0..=jb1).all(|u| run[1].contains(&u))
+                                && pagination::same_body_column(&a[ia0], &a[ja0], l)
+                                && pagination::same_body_column(&b[ib0], &b[jb0], r)
+                                && ((ia1 < ja0 && ib0 > jb1) || (ia0 > ja1 && ib1 < jb0))
+                        })
+                        .take(2)
+                        .count()
+                        >= 2
             };
         emit_with_position_policy(
             Some(&pair.a),
