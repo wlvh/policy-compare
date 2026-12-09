@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { PdfSession } from '../../../engines/mupdf/adapter';
 import type { CompareResultV2 } from '../../../packages/contracts/index';
 import { editsOf, fieldTruth, gradeExport, oneSidedOf, type Docs, type Source, type Checks } from './field-layout';
+import { observedTokenEdits } from './premium-usd';
 
 export function checkMarkerRendering(id: string, paths: string[]) {
   if (!id.startsWith('field-marker-')) return;
@@ -29,6 +30,23 @@ async function glyphInView(page: Page, index: number, source: Source, char = sou
   await expect(poly).toBeInViewport();
 }
 
+// In the repeated-amount fixture, identical search buttons can lead to (a) and
+// (e). Accept either display order, but verify the selected physical occurrence.
+async function openPrintedHit(page: Page, index: number, source: Source, hits: Locator) {
+  await expect(hits.first()).toBeVisible();
+  const buttons = await hits.all();
+  for (const [j, hit] of buttons.entries()) {
+    await hit.click();
+    try {
+      await glyphInView(page, index, source);
+      return;
+    } catch (error) {
+      if (j === buttons.length - 1) throw error;
+    }
+  }
+  assert.fail('No source search hit for ' + source.text);
+}
+
 export async function inspectFieldLayout(page: Page, result: CompareResultV2, docs: Docs,
   id: string, reverse: boolean, key: string, output: string, build: unknown, exportBytes: Buffer) {
   const truth = docs.map((doc, i) => fieldTruth(id, doc, reverse ? i === 0 : i === 1));
@@ -39,7 +57,8 @@ export async function inspectFieldLayout(page: Page, result: CompareResultV2, do
   const edits = allEdits.flatMap(e => e.changed);
   const movedTargets = truth.map(t => t.movedRows ?? (t.tableMoved ? t.table ?? [] : []));
   const expectsMove = movedTargets.some(rows => rows.length > 0);
-  const expectsOneSidedOnly = truth.some(t => oneSidedOf(t).length > 0)
+  // A genuinely added field label may be displayed on its own or as an insertion beside its value.
+  const expectsOneSidedOnly = !truth[0].printed && truth.some(t => oneSidedOf(t).length > 0)
     && truth.every(t => editsOf(t).length === oneSidedOf(t).length);
   const expectedOneSidedCount = truth.reduce((sum, t) => sum + oneSidedOf(t).length, 0);
   const expectsAmbiguous = truth.some(t => (t.duplicateHeads?.length ?? 0) > 1);
@@ -56,6 +75,26 @@ export async function inspectFieldLayout(page: Page, result: CompareResultV2, do
     : undefined;
   const relevant = nonMovedRelevant ?? movedRelevant;
   const card = relevant && page.locator(`.cards [data-change-id="${relevant.id}"]`);
+  const tokenEvidence = truth[0].printed ? observedTokenEdits(result, truth).map(edit => ({
+    ...edit, visible: visible.some(c => c.id === edit.id), highlighted: false,
+  })) : undefined;
+  if (tokenEvidence?.some(e => e.visible)) {
+    try {
+      for (const mark of tokenEvidence.filter(e => e.visible)) {
+        const index = mark.side === 'left' ? 0 : 1;
+        const token = truth[index].printed!.token!;
+        const selected = page.locator(`.cards [data-change-id="${mark.id}"]`);
+        await selected.click();
+        const view = selected.getByRole('button', {name: /View (both sources|source)/}).first();
+        if (await view.count()) await view.click();
+        await glyphInView(page, index, token, token.chars.find(c => c.id === mark.charId)!);
+        mark.highlighted = true;
+      }
+      checks.push({name: 'visible token edits open their cited glyphs', status: 'PASS'});
+    } catch (error) {
+      checks.push({name: 'visible token edits open their cited glyphs', status: 'FAIL', detail: String(error)});
+    }
+  }
   try {
     if (expectsMove) {
       await page.getByRole('checkbox', {name: 'Synchronized scrolling'}).uncheck();
@@ -147,8 +186,13 @@ export async function inspectFieldLayout(page: Page, result: CompareResultV2, do
         await search.fill(src.text);
         await page.getByRole('button', {name: 'Search', exact: true}).click();
         const label = i ? 'Revised' : 'Baseline';
-        await page.getByRole('button', {name: `${label} P${src.page} · ${src.text}`, exact: true}).click();
-        await glyphInView(page, i, src);
+        const hits = page.getByRole('button', {name: `${label} P${src.page} · ${src.text}`, exact: true});
+        if (t.printed) {
+          await openPrintedHit(page, i, src, hits);
+        } else {
+          await hits.click();
+          await glyphInView(page, i, src);
+        }
       }
     }
     if (card) {
@@ -179,7 +223,7 @@ export async function inspectFieldLayout(page: Page, result: CompareResultV2, do
     }
   }
   await page.screenshot({path: join(output, key + '.png')});
-  writeFileSync(join(output, key + '-checks.json'), JSON.stringify({id, reverse, checks, defaultCards: visible, reviewKey}, null, 2) + '\n');
+  writeFileSync(join(output, key + '-checks.json'), JSON.stringify({id, reverse, checks, defaultCards: visible, tokenEvidence, reviewKey}, null, 2) + '\n');
   const failures = checks.filter(c => c.status === 'FAIL');
   if (failures.length) throw new Error(failures.map(c => c.name + ': ' + c.detail).join('\n'));
   return checks.some(c => c.status === 'NOT_EVALUATED') ? 'NOT_EVALUATED' as const : 'PASS' as const;

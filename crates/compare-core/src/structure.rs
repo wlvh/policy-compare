@@ -10,6 +10,7 @@ pub struct Unit {
     pub cells: Vec<String>,
     pub spans: Vec<[f64; 2]>,
     pub split_row_text: Option<String>,
+    pub separated_columns: bool,
 }
 impl Unit {
     pub fn loc(&self, d: &Doc, side: &str) -> Vec<V> {
@@ -129,9 +130,53 @@ pub fn structure(d: &Doc) -> Vec<Unit> {
                 continue;
             }
             let i = units.len() + page_units.len();
-            page_units.push(Unit{m:normalize(&raw,refs),id:format!("u{i}"),order:i,path:json!({"section":"document","entity":null,"field":null,"table":null,"rowKey":null,"confidence":"candidate"}),cells,spans,split_row_text:None});
+            page_units.push(Unit{m:normalize(&raw,refs),id:format!("u{i}"),order:i,path:json!({"section":"document","entity":null,"field":null,"table":null,"rowKey":null,"confidence":"candidate"}),cells,spans,split_row_text:None,separated_columns:false});
+        }
+        let two_col_same_grid = |a: &Unit, b: &Unit| {
+            if a.cells.len() != 2 || b.cells.len() != 2 {
+                return false;
+            }
+            let fa = a.m.refs.iter().flatten().next().unwrap().ch(d);
+            let fb = b.m.refs.iter().flatten().next().unwrap().ch(d);
+            let tol = fa.size.max(fb.size);
+            (fb.origin[1] - fa.origin[1]).abs() <= 6. * tol
+                && (a.spans[0][0] - b.spans[0][0]).abs() <= tol
+                && (a.spans[1][0] - b.spans[1][0]).abs() <= tol
+        };
+        let mut collapse_gutter_markers = vec![false; page_units.len()];
+        let mut run_start = 0;
+        while run_start < page_units.len() {
+            if page_units[run_start].cells.len() != 2 {
+                run_start += 1;
+                continue;
+            }
+            let mut run_end = run_start + 1;
+            while run_end < page_units.len()
+                && two_col_same_grid(&page_units[run_end - 1], &page_units[run_end])
+            {
+                run_end += 1;
+            }
+            let run_all_markers = page_units[run_start..run_end].iter().all(|u| {
+                let size = u.m.refs.iter().flatten().next().unwrap().ch(d).size;
+                is_standalone_clause_marker(&u.cells[0])
+                    && !u.cells[1].is_empty()
+                    && u.spans[1][0] - u.spans[0][0] <= 6. * size
+            });
+            if run_all_markers {
+                for flag in &mut collapse_gutter_markers[run_start..run_end] {
+                    *flag = true;
+                }
+            }
+            run_start = run_end;
+        }
+        for (unit, collapse) in page_units.iter_mut().zip(collapse_gutter_markers) {
+            if collapse {
+                unit.cells = vec![words(&unit.m.raw)];
+                unit.spans = vec![[unit.spans[0][0], unit.spans[1][1]]];
+            }
         }
         let mut split = vec![];
+        let mut separated_flags = vec![];
         for (i, unit) in page_units.iter().enumerate() {
             let first = unit.m.refs.iter().flatten().next().unwrap();
             let size = first.ch(d).size;
@@ -149,17 +194,20 @@ pub fn structure(d: &Doc) -> Vec<Unit> {
             };
             // A wide gap across distinct text lines needs nearby aligned columns.
             // Keep the separate source spans when the baseline is the only witness.
+            separated_flags.push(separated);
             split.push(separated && !i.checked_sub(1).is_some_and(|j| same_columns(&page_units[j]))
                 && !page_units.get(i + 1).is_some_and(same_columns));
         }
-        for (unit, split) in page_units.into_iter().zip(split) {
+        for ((mut unit, split), separated) in page_units.into_iter().zip(split).zip(separated_flags) {
             if split {
                 units.extend((0..unit.cells.len()).map(|k| {
                     let mut cell = cell_unit(&unit, k, d);
                     cell.split_row_text = Some(words(&unit.m.raw));
+                    cell.separated_columns = false;
                     cell
                 }).filter(|u| !trim(&u.m.raw).is_empty()));
             } else {
+                unit.separated_columns = separated;
                 units.push(unit);
             }
         }
@@ -170,6 +218,26 @@ pub fn structure(d: &Doc) -> Vec<Unit> {
             let a = prev.m.refs.iter().flatten().last().unwrap();
             let b = u.m.refs.iter().flatten().next().unwrap();
             let dy = b.ch(d).origin[1] - a.ch(d).origin[1];
+            let size = a.ch(d).size;
+            let same_left = (prev.spans[0][0] - u.spans[0][0]).abs() <= size;
+            let prev_last_first = prev
+                .m
+                .refs
+                .iter()
+                .flatten()
+                .find(|r| (r.p, r.l) == (a.p, a.l))
+                .unwrap();
+            let prev_last_start = bounds(&[*prev_last_first], d)[0];
+            let hanging_continuation = (size - b.ch(d).size).abs() <= 0.5
+                && prev.split_row_text.is_none()
+                && u.split_row_text.is_none()
+                && starts_clause_marker(&prev.m.raw)
+                && !starts_clause_marker(&u.m.raw)
+                && ((u.spans[0][0] > prev.spans[0][0] + size
+                    && u.spans[0][0] <= prev.spans[0][0] + 6. * size
+                    && u.spans[0][0] < prev.spans[0][1])
+                    || (prev_last_start > prev.spans[0][0] + size
+                        && (prev_last_start - u.spans[0][0]).abs() <= size));
             prev.cells.len() == 1
                 && u.cells.len() == 1
                 && a.p == b.p
@@ -177,8 +245,8 @@ pub fn structure(d: &Doc) -> Vec<Unit> {
                 && b.line(d).direction[0] > 0.98
                 && !prev.m.raw.trim_end().ends_with(['.', ':', '!', '?', ';'])
                 && dy > 2.
-                && dy <= a.ch(d).size * 1.75
-                && (prev.spans[0][0] - u.spans[0][0]).abs() <= a.ch(d).size
+                && dy <= size * 1.75
+                && (same_left || hanging_continuation)
         });
         if can_join {
             let prev = merged.pop().unwrap();
@@ -193,6 +261,50 @@ pub fn structure(d: &Doc) -> Vec<Unit> {
     }
     merged
 }
+pub fn starts_clause_marker(raw: &str) -> bool {
+    let s = raw.trim_start_matches(ws);
+    let Some(first) = s.chars().next() else {
+        return false;
+    };
+    let after_marker = if ['•', '◦', '▪', '‣', '–', '—', '-', '\u{f0b7}'].contains(&first) {
+        Some(&s[first.len_utf8()..])
+    } else if first == '(' {
+        s[1..].find(')').and_then(|end| {
+            let inner = &s[1..1 + end];
+            ((1..=6).contains(&inner.len()) && inner.chars().all(|c| c.is_ascii_alphanumeric()))
+                .then_some(&s[2 + end..])
+        })
+    } else {
+        s.find(ws).and_then(|end| {
+            let token = &s[..end];
+            let (body, delim) = token
+                .strip_suffix(')')
+                .map(|b| (b, ')'))
+                .or_else(|| token.strip_suffix('.').map(|b| (b, '.')))?;
+            let valid = if delim == ')' {
+                (1..=4).contains(&body.len()) && body.chars().all(|c| c.is_ascii_alphanumeric())
+            } else {
+                (!body.is_empty()
+                    && body.len() <= 8
+                    && body
+                        .split('.')
+                        .all(|seg| !seg.is_empty() && seg.chars().all(|c| c.is_ascii_digit())))
+                    || body.len() == 1 && body.chars().all(|c| c.is_ascii_alphabetic())
+                    || (1..=4).contains(&body.len())
+                        && body
+                            .chars()
+                            .all(|c| matches!(c.to_ascii_uppercase(), 'I' | 'V' | 'X'))
+            };
+            valid.then_some(&s[end..])
+        })
+    };
+    after_marker.is_some_and(|rest| rest.starts_with(ws) && !rest.trim_start_matches(ws).is_empty())
+}
+
+fn is_standalone_clause_marker(cell: &str) -> bool {
+    !cell.is_empty() && !cell.contains(ws) && starts_clause_marker(&format!("{cell} x"))
+}
+
 pub fn cell_unit(u: &Unit, k: usize, d: &Doc) -> Unit {
     let mut cell = u.clone();
     let span = u.spans[k];

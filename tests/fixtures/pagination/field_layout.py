@@ -1,4 +1,5 @@
 """Public, deterministic field-layout PDFs. All text is fictional."""
+from functools import partial
 from pathlib import Path
 import sys
 
@@ -354,21 +355,165 @@ def amount(pdf, revised, indent, change):
     write(pdf, 108, 280, "(b) Storage charges are recorded separately.")
 
 
-def rate(pdf, revised, gap, change):
+def rate(pdf, revised, gap, change, label="RATE:", middle=False, omit_old_label=False):
+    # Translate each entire page so its internal spacing and reading order stay fixed.
+    page1_shift, page2_shift = (-240, 310) if middle else (0, 0)
+
     def field(y):
-        write(pdf, 65, y, "RATE:", "Helvetica-Bold")
+        if revised or not omit_old_label:
+            write(pdf, 65, y, label, "Helvetica-Bold")
         write(pdf, 245, y, "As filed in the register.")
 
-    write(pdf, 245, 300, "The register is available for inspection.")
+    write(pdf, 245, 300 + page1_shift, "The register is available for inspection.")
     if not revised:
-        field(640)
+        field(640 + page1_shift)
     pdf.showPage()
     if revised:
-        field(90)
-    y = 90 + gap if revised else 74
+        field(90 + page2_shift)
+    y = (90 + gap if revised else 74) + page2_shift
     write(pdf, 65, y, "NEXT REVIEW:", "Helvetica-Bold")
     write(pdf, 245, y, "Review year " + ("2024" if revised and change else "2023"))
-    write(pdf, 245, 310, "The clerk retains the register.")
+    write(pdf, 245, 310 + page2_shift, "The clerk retains the register.")
+
+
+def repeated_limit(pdf, revised, indent, edit):
+    write(pdf, 108, 160, "Equipment limits.")
+    write(pdf, 108, 210, "(a) The limit for the first batch is" + ("" if revised else " USD"))
+    currency = "EUR" if revised and edit == "currency" else "USD"
+    amount = "55,000,000" if revised and edit == "amount" else "50,000,000"
+    write(pdf, indent, 222, (currency + " " if revised else "") + amount + " for any one shipment.")
+    write(pdf, 108, 280, "(e) The limit for spares is USD 50,000,000 for any one shipment.")
+
+
+def premium_archive(pdf, revised, archive_label, archive_text):
+    write(pdf, 245, 60, "The register is available for inspection.")
+    if not revised:
+        write(pdf, 65, 400, "PREMIUM:", "Helvetica-Bold")
+        write(pdf, 245, 400, "As filed in the register.")
+    pdf.showPage()
+    if revised:
+        write(pdf, 65, 400, "PREMIUM:", "Helvetica-Bold")
+        write(pdf, 245, 400, "As filed in the register.")
+    y = 444 if revised else 384
+    write(pdf, 65, y, "NEXT REVIEW:", "Helvetica-Bold")
+    write(pdf, 245, y, "Review year 2023")
+    write(pdf, 245, 620, "The clerk retains the register.")
+    pdf.showPage()
+    write(pdf, 245, 65, "Historical figures for the closed warehouse.")
+    write(pdf, 65, 300, archive_label, "Helvetica-Bold")
+    write(pdf, 245, 300, archive_text)
+    write(pdf, 65, 328, "ARCHIVE CODE:", "Helvetica-Bold")
+    write(pdf, 245, 328, "Closed lot seven.")
+    pdf.showPage()
+
+
+def premium_archive_edits(pdf, revised, fee_change, archive_change, archive_label="PREMIUM:"):
+    def active():
+        write(pdf, 65, 400, "PREMIUM:", "Helvetica-Bold")
+        write(pdf, 245, 400, "Annual fee USD " + ("45,000." if revised and fee_change else "40,000."))
+
+    write(pdf, 245, 60, "The register is available for inspection.")
+    if not revised:
+        active()
+    pdf.showPage()
+    if revised:
+        active()
+    y = 444 if revised else 384
+    write(pdf, 65, y, "NEXT REVIEW:", "Helvetica-Bold")
+    write(pdf, 245, y, "Review year 2023")
+    write(pdf, 245, 620, "The clerk retains the register.")
+    pdf.showPage()
+    write(pdf, 245, 65, "Historical figures for the closed warehouse.")
+    write(pdf, 65, 300, archive_label, "Helvetica-Bold")
+    write(pdf, 245, 300, "Archived charge for " + ("2023." if revised and archive_change else "2022."))
+    write(pdf, 65, 328, "ARCHIVE CODE:", "Helvetica-Bold")
+    write(pdf, 245, 328, "Closed lot seven.")
+    pdf.showPage()
+
+
+def premium_archive_removal_or_fees(pdf, revised, active, archived, arch_label="PREMIUM:"):
+    def current():
+        write(pdf, 65, 400, "PREMIUM:", "Helvetica-Bold")
+        write(pdf, 245, 400, active[int(revised)])
+
+    write(pdf, 245, 60, "The register is available for inspection.")
+    if not revised:
+        current()
+    pdf.showPage()
+    if revised:
+        current()
+    y = 444 if revised else 384
+    write(pdf, 65, y, "NEXT REVIEW:", "Helvetica-Bold")
+    write(pdf, 245, y, "Review year 2023")
+    write(pdf, 245, 620, "The clerk retains the register.")
+    pdf.showPage()
+    write(pdf, 245, 65, "Historical figures for the closed warehouse.")
+    value = archived[int(revised)]
+    if value is not None:
+        write(pdf, 65, 300, arch_label, "Helvetica-Bold")
+        write(pdf, 245, 300, value)
+    write(pdf, 65, 328, "ARCHIVE CODE:", "Helvetica-Bold")
+    write(pdf, 245, 328, "Closed lot seven.")
+    pdf.showPage()
+
+
+def gutter_limit(pdf, revised, gutter, edit):
+    write(pdf, 108, 160, "Equipment limits.")
+
+    def marked(y, tag, content):
+        write(pdf, 108, y, tag)
+        write(pdf, gutter, y, content)
+
+    marked(210, "(a)", "The limit for the first batch is" + ("" if revised else " USD"))
+    currency = "EUR" if revised and edit == "currency" else "USD"
+    amount = "55,000,000" if revised and edit == "amount" else "50,000,000"
+    write(pdf, 138, 222, (currency + " " if revised else "") + amount + " for any one shipment.")
+    marked(280, "(e)", "The limit for spares is USD 50,000,000 for any one shipment.")
+    pdf.showPage()
+
+
+def premium_usd_pairs(root):
+    for position in ("edge", "middle"):
+        for spacing, gap in (("near", 44), ("far", 106)):
+            for change in ((False, True) if position == "middle" else (False,)):
+                name = f"field-premium-{position}-{spacing}" + ("-year" if change else "")
+                pair(root, name, partial(rate, gap=gap, change=change, label="PREMIUM:", middle=position == "middle"))
+    for spacing, gap in (("near", 44), ("far", 106)):
+        pair(root, f"field-premium-middle-{spacing}-label-added",
+             partial(rate, gap=gap, change=False, label="PREMIUM:", middle=True, omit_old_label=True))
+    for suffix, archive_label, archive_text in (
+        ("distinct", "ARCHIVE FEE:", "Annual charge for the sealed shed."),
+        ("repeat-label", "PREMIUM:", "Annual charge for the sealed shed."),
+        ("repeat-value", "ARCHIVE FEE:", "As filed in the register."),
+    ):
+        pair(root, f"field-premium-archive-{suffix}",
+             partial(premium_archive, archive_label=archive_label, archive_text=archive_text))
+    for ac in (False, True):
+        for ar in (False, True):
+            pair(root, f"field-premium-current-{int(ac)}-archive-{int(ar)}",
+                 partial(premium_archive_edits, fee_change=ac, archive_change=ar))
+    pair(root, "field-premium-distinct-both-edits",
+         partial(premium_archive_edits, fee_change=True, archive_change=True, archive_label="ARCHIVE FEE:"))
+    old_fee = "Annual fee USD 40,000."
+    new_fee = "Annual fee USD 45,000."
+    for suffix, active, archived, arch_label in (
+        ("archive-removed-eur", (old_fee, old_fee), ("Closed charge EUR 900.", None), "PREMIUM:"),
+        ("archive-removed-usd", (old_fee, old_fee), ("Closed charge USD 900.", None), "PREMIUM:"),
+        ("archive-not-removed", (old_fee, old_fee), ("Closed charge USD 900.", "Closed charge USD 900."), "PREMIUM:"),
+        ("archive-removed-different-label", (old_fee, old_fee), ("Closed charge USD 900.", None), "ARCHIVE FEE:"),
+        ("fees-distinct", (old_fee, new_fee), ("Annual fee USD 46,000.", "Annual fee USD 50,000."), "PREMIUM:"),
+        ("fees-equal-other-old", (old_fee, new_fee), (new_fee, "Annual fee USD 50,000."), "PREMIUM:"),
+        ("fees-stable-archive", (old_fee, new_fee), (new_fee, new_fee), "PREMIUM:"),
+    ):
+        pair(root, f"field-premium-{suffix}",
+             partial(premium_archive_removal_or_fees, active=active, archived=archived, arch_label=arch_label))
+    for layout, indent in (("aligned", 108), ("hanging", 138)):
+        for edit in ("unchanged", "amount", "currency"):
+            name = f"field-usd-repeated-{layout}-{edit}"
+            pair(root, name, partial(repeated_limit, indent=indent, edit=edit))
+    pair(root, "field-usd-compact-unchanged", partial(gutter_limit, gutter=124, edit="unchanged"))
+    for edit in ("unchanged", "amount", "currency"):
+        pair(root, f"field-usd-gutter-{edit}", partial(gutter_limit, gutter=138, edit=edit))
 
 
 def marker_pairs(root):
@@ -422,11 +567,13 @@ def diagnostics(root):
 if __name__ == "__main__":
     output = Path(sys.argv[1])
     group = sys.argv[2] if len(sys.argv) > 2 else "all"
-    if group not in ("formal", "controls", "diagnostics", "all"):
-        sys.exit("Expected formal, controls, diagnostics or all")
+    if group not in ("formal", "controls", "diagnostics", "premium-usd", "all"):
+        sys.exit("Expected formal, controls, diagnostics, premium-usd or all")
     if group in ("formal", "all"):
         inventory_pairs(output)
     if group in ("controls", "all"):
         control_pairs(output)
     if group in ("diagnostics", "all"):
         diagnostics(output)
+    if group in ("premium-usd", "all"):
+        premium_usd_pairs(output)

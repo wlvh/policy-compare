@@ -28,6 +28,44 @@ The diagnostic command reports its own failures separately from group 1. For the
 
 The grader controls in `tests/field-layout-grader.test.ts` exercise missing heads and tails, incomplete or reversed pairings, a spurious move beside valid evidence, and an edit attributed to the wrong row. All field PDFs are fictional.
 
+## Reproduce the PREMIUM label and same-page USD wrap
+
+This group generates **33 PDF pairs and 66 comparisons** (the original 13 pairs / 26 comparisons, the 44-point genuinely added `PREMIUM:` pair, fifteen 3-page archive pairs testing `PREMIUM:` / right-column value reuse, simultaneous current-fee + archive-year/fee edits, and `USD` / `EUR` archive-row deletions on a distant page, and four separately typeset `(a)` marker pairs at `x=124` and `x=138` across unchanged, amount, and currency edits, each in both directions). It uses the real MuPDF upload, comparison, review and JSON download in Chrome. All wording and source coordinates in the fixtures are public synthetic data. Run from the repository root with the prerequisites above.
+
+```sh
+# Confirm the symptoms on the offline bundle shipped in repository snapshot 8bcb53b.
+pnpm test:field-layout premium-usd-baseline
+
+# Check a candidate against the intended product behavior.
+pnpm build:mupdf
+pnpm test:field-layout premium-usd
+
+# Run strict acceptance on the shipped bundle itself. Its expected exit code is 1.
+POLICY_FIELD_BUILD_DIR=prebuilt/mupdf pnpm test:field-layout premium-usd
+```
+
+Both commands print a fresh evidence directory. An optional final argument specifies a new output directory. `premium-usd-baseline` defaults to `prebuilt/mupdf` and verifies the release ID, source revision and browser-received core SHA-256. The packaging commit is `8bcb53b30a8928ac0cfc1a1be8333374c50c9f46`, the manifest source is `660c2d5c9c9674de2a50a99f2e6939157f2b1e74`, and the core SHA-256 is `872fbb6f62817e2dbd1266d695d14fce79a2b14476ce5c2f01ceaed66b3fe107`. From a later checkout, the same release can be selected independently of the current build.
+
+```sh
+baseline_tree=$(mktemp -d)
+git archive 8bcb53b prebuilt/mupdf | tar -x -C "$baseline_tree"
+POLICY_FIELD_BUILD_DIR="$baseline_tree/prebuilt/mupdf" pnpm test:field-layout premium-usd-baseline
+```
+
+| Synthetic PDF pair | What a correct comparison shows | Shipped bundle, both directions |
+| --- | --- | --- |
+| `PREMIUM:` and its value cross a page break. Cross page-tail/page-top vs middle/middle placement with next-field gaps of 44 and 106 points. Four pairs. | The label and value remain traceable in both PDFs. Their text is unchanged. | Both 44-point pairs produce a stand-alone old label and a second card inserting the new label into the value. Both 106-point pairs pass. The defect also occurs with the field at y=400 on both pages. |
+| The same middle layouts, with a real change of the neighboring review year from 2023 to 2024. Two pairs. | Only the year changes, in the neighboring field. | The 44-point pair still produces false label edits. The 106-point pair passes. |
+| Remove the label from the old PDF in the middle/44-point and middle/106-point controls, keeping the value and unchanged `NEXT REVIEW:` / `Review year 2023` rows on both sides. Two pairs. | The label really appears in the forward comparison and disappears in reverse. Its printed source opens, and the unchanged `NEXT REVIEW:` and `Review year 2023` rows remain paired to their own sources. | The 106-point pair passes in both directions (counted in the historical 14/26 baseline). The supplemental 44-point pair fails in both directions on `8bcb53b` (fusing the new label into the value and splitting `NEXT REVIEW:` / `Review year 2023` into false one-sided edits), recorded separately in `baseline.json`. |
+| Append an identical Page 3 archive table whose first row uses distinct cells (`ARCHIVE FEE:`), repeats `PREMIUM:`, or repeats `As filed in the register.` beside `ARCHIVE CODE:`, independently edit the current fee (`40,000 → 45,000`), the Page 3 archive year/fee (`2022 → 2023`, `46,000 → 50,000`, `45,000 → 50,000`, or stable `45,000`), or remove the archive `PREMIUM:` (`EUR 900` or `USD 900`) / `ARCHIVE FEE:` row while keeping current `USD 40,000` intact. Fifteen pairs. | Pages 1–2's `PREMIUM:` label and value reconcile cleanly across the page break while Page 3's archive rows remain paired or deleted solely at their Page 3 sources; shared `USD` currency or coincidental cross-section fee equality never steals current-field attribution. | All fifteen 44-point pairs fail on `8bcb53b` (orphaning/fusing `PREMIUM:` or cross-linking the removed archive row to the current fee), recorded separately in `baseline.json`. |
+| In clause (a), USD moves from the end of the first line to the start of the second. Keep the lower line aligned, indent it by 30 points, or draw `(a)` separately at `x=108` with body prose at `x=124` (compact) or `x=138` (gutter). Independently keep the text, change 50,000,000 to 55,000,000, or change USD to EUR. Ten pairs total (six inline-marker + four separate-marker). Clause (e) always has the original currency and amount on the same page. | A pure wrap has zero content edits. A real change links both versions of the digit/amount or currency in (a). A hit in (e) cannot supply evidence for (a). | The three aligned pairs pass. In the hanging, compact, and gutter pairs, the old and new currency occupy two separate change cards, inventing USD edits in the wrap and amount cases and splitting the real substitution in the currency case. |
+
+The pinned reproduction succeeds only when the browser confirms the specific defects in all 12 historical failing directions and the 14 historical passing directions (`14/26`), plus the 40 supplemental failure signatures (`0/40`, recorded separately in `baseline.json`). The strict command requires all 66 directions to pass and runs in the MuPDF CI workflow against the candidate build. These modes can be run independently of the formal pagination suite.
+
+`inputs/` contains the printable old and new PDFs. In `browser/`, each case has its downloaded comparison JSON, a screenshot, and a `*-checks.json` file with the default cards, authored-source lookups, and checked highlights for the reported label/currency edits. `summary.json` records the browser and core used on each comparison. The grader looks up words at independently authored page and column coordinates. For unchanged text, some exports contain only a row position. In that case the checker records a row match and opens the printed text on each side. A row position supplies no character-level pairing proof. For true edits the checker requires actual edited glyphs at their own sources.
+
+Run the grader's fault-injection tests with `pnpm exec vitest run tests/field-layout-grader.test.ts`. They include a silent label/value mispair, actual label insertions at 106 and 44 points, the two spurious USD edits, an amount borrowed from (e), a currency edit split between two unrelated records, and duplicate currency cards added back alongside a valid `(a)` currency change while permitting an independent edit in another clause.
+
 ## Earlier pagination controls
 
 | Control | Authored text and location |

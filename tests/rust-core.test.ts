@@ -1403,7 +1403,7 @@ it('keeps North and South section occurrences in their own preserved bounds whil
     ]);
   };
 
-  const originY = (doc: ReturnType<typeof textDoc>, loc: {pageIndex: number; charIds: number[]}) =>
+  const originY = (doc: ReturnType<typeof textDoc>, loc: {pageIndex: number; charIds: string[]}) =>
     Math.round(doc.pages[loc.pageIndex].chars.find(c => c.id === loc.charIds[0])!.origin[1]);
 
   for (const punctuatedHeadings of [true, false]) {
@@ -1743,4 +1743,235 @@ it('keeps North and South section occurrences in their own preserved bounds whil
 it('scales linearly in core checkpoints, candidate pairs, and matching phase cost across 12, 22, and 42 pages', { timeout: 30_000 }, () => {
   const report = assertPassageScaling(module, aviationProfile);
   expect(report.passes).toBe(true);
+});
+
+it('pairs wide-gap PREMIUM schedule rows across page breaks at 44 pt and 20 pt gaps and joins hanging-indent numbered clauses', () => {
+  for (const gap of [20, 44, 106] as const) {
+    for (const labelAdded of [false, true] as const) {
+      const makePremium = (revised: boolean) => textDoc([
+        {page: 0, x: 245, y: 60, size: 9, text: 'The register is available for inspection.'},
+        ...(!labelAdded || revised ? [{page: revised ? 1 : 0, x: 65, y: 400, size: 9, text: 'PREMIUM:'}] : []),
+        {page: revised ? 1 : 0, x: 245, y: 400, size: 9, text: 'As filed in the register.'},
+        {page: 1, x: 65, y: revised ? 400 + gap : 384, size: 9, text: 'NEXT REVIEW:'},
+        {page: 1, x: 245, y: revised ? 400 + gap : 384, size: 9, text: 'Review year 2023'},
+        {page: 1, x: 245, y: 620, size: 9, text: 'The clerk retains the register.'},
+      ]);
+      const forward = compare(makePremium(false), makePremium(true));
+      const reverse = compare(makePremium(true), makePremium(false));
+      expect(forward.unresolved).toEqual([]);
+      expect(reverse.unresolved).toEqual([]);
+      if (labelAdded) {
+        expect(forward.differences.map(d => [d.kind, d.oldText, d.newText])).toEqual([['Added', '', 'PREMIUM:']]);
+        expect(reverse.differences.map(d => [d.kind, d.oldText, d.newText])).toEqual([['Removed', 'PREMIUM:', '']]);
+      } else {
+        expect(forward.differences).toEqual([]);
+        expect(reverse.differences).toEqual([]);
+      }
+    }
+  }
+
+  // Hanging-indent numbered/lettered clauses (including 3-line continuations) join cleanly,
+  // while an unpunctuated heading followed by an indented value remains two distinct rows.
+  for (const edit of ['unchanged', 'amount', 'currency'] as const) {
+    const makeUsd = (revised: boolean) => textDoc([
+      {x: 108, y: 160, size: 9, text: 'Equipment limits.'},
+      {x: 108, y: 210, size: 9, text: '(a) The limit for the first batch is' + (revised ? '' : ' USD')},
+      {x: 138, y: 222, size: 9, text: (revised ? (edit === 'currency' ? 'EUR ' : 'USD ') : '')
+        + (revised && edit === 'amount' ? '55,000,000' : '50,000,000') + ' for any one'},
+      {x: 138, y: 234, size: 9, text: 'shipment during the policy term.'},
+      {x: 108, y: 280, size: 9, text: '(e) The limit for spares is USD 50,000,000 for any one shipment.'},
+    ]);
+    for (const [rev, [l, r]] of [[false, [makeUsd(false), makeUsd(true)]], [true, [makeUsd(true), makeUsd(false)]]] as const) {
+      const res = compare(l, r);
+      expect(res.unresolved).toEqual([]);
+      if (edit === 'unchanged') {
+        expect(res.differences).toEqual([]);
+      } else {
+        expect(res.differences).toHaveLength(1);
+        expect(res.differences[0].kind).toBe('Replaced');
+        const changedOps = res.differences[0].textOps.filter(o => o.kind !== 'equal');
+        if (edit === 'amount') {
+          expect(changedOps.some(o => o.text.includes('USD'))).toBe(false);
+        } else {
+          expect(changedOps.some(o => o.kind === (rev ? 'insert' : 'delete') && o.left.concat(o.right).some(loc => loc.pageIndex === 0))).toBe(true);
+        }
+      }
+    }
+  }
+
+  const headingAndIndentedValue = [false, true].map(revised => textDoc([
+    {x: 108, y: 200, size: 10, text: 'North office'},
+    {x: 132, y: 214, size: 10, text: revised ? 'USD 200' : 'USD 100'},
+  ]));
+  const headingRes = compare(headingAndIndentedValue[0], headingAndIndentedValue[1]);
+  expect(headingRes.differences).toHaveLength(1);
+  expect(headingRes.differences[0].oldText).toBe('USD 100');
+  expect(headingRes.differences[0].newText).toBe('USD 200');
+
+  // Reconciling wide-gap separated-column tables scales nearly linearly in checkpoints across row counts.
+  const measureReconcileCheckpoints = (rowCount: number) => {
+    const makeWideTable = (revised: boolean) =>
+      textDoc(
+        Array.from({length: rowCount}, (_, idx) => {
+          const page = Math.floor(idx / 12);
+          const y = 80 + (idx % 12) * 32;
+          return [
+            {x: 65, y, size: 9, page, text: `FIELD ${idx}:`},
+            {x: 245, y, size: 9, page, text: revised && idx === rowCount - 1 ? `Updated value ${idx}` : `Recorded value ${idx}`},
+          ];
+        }).flat(),
+      );
+    let checks = 0;
+    const mod = new CoreSession(module, aviationProfile, aviationProfile.budget, undefined, () => { checks++; });
+    try {
+      mod.document(0, makeWideTable(false));
+      mod.document(1, makeWideTable(true));
+      const res = mod.compare();
+      expect(res.differences).toHaveLength(1);
+    } finally {
+      mod.dispose();
+    }
+    return checks;
+  };
+  const c100 = measureReconcileCheckpoints(100);
+  const c300 = measureReconcileCheckpoints(300);
+  expect(c300).toBeLessThan(c100 * 4.5);
+
+  // Distant archive pages sharing a field label, value, or both (including when the archive
+  // row itself edits its value) do not veto cross-page column reconciliation on earlier pages.
+  for (const [archiveLabel, oldArchiveVal, newArchiveVal] of [
+    ['ARCHIVE FEE:', 'Annual charge for the sealed shed.', 'Annual charge for the sealed shed.'],
+    ['PREMIUM:', 'Annual charge for the sealed shed.', 'Annual charge for the sealed shed.'],
+    ['ARCHIVE FEE:', 'As filed in the register.', 'As filed in the register.'],
+    ['PREMIUM:', 'As filed in the register.', 'As filed in the register.'],
+    ['PREMIUM:', 'Annual charge for 2022.', 'Annual charge for 2023.'],
+  ] as const) {
+    for (const currentFeeEdit of [false, true] as const) {
+      const makeArchiveDoc = (revised: boolean) => textDoc([
+        {page: 0, x: 245, y: 60, size: 9, text: 'The register is available for inspection.'},
+        {page: revised ? 1 : 0, x: 65, y: 400, size: 9, text: 'PREMIUM:'},
+        {
+          page: revised ? 1 : 0,
+          x: 245,
+          y: 400,
+          size: 9,
+          text: currentFeeEdit
+            ? 'Annual fee USD ' + (revised ? '45,000.' : '40,000.')
+            : 'As filed in the register.',
+        },
+        {page: 1, x: 65, y: revised ? 444 : 384, size: 9, text: 'NEXT REVIEW:'},
+        {page: 1, x: 245, y: revised ? 444 : 384, size: 9, text: 'Review year 2023'},
+        {page: 1, x: 245, y: 620, size: 9, text: 'The clerk retains the register.'},
+        {page: 2, x: 245, y: 65, size: 9, text: 'Historical figures for the closed warehouse.'},
+        {page: 2, x: 65, y: 300, size: 9, text: archiveLabel},
+        {page: 2, x: 245, y: 300, size: 9, text: revised ? newArchiveVal : oldArchiveVal},
+        {page: 2, x: 65, y: 328, size: 9, text: 'ARCHIVE CODE:'},
+        {page: 2, x: 245, y: 328, size: 9, text: 'Closed lot seven.'},
+      ]);
+      for (const [rev, [l, r]] of [[false, [makeArchiveDoc(false), makeArchiveDoc(true)]], [true, [makeArchiveDoc(true), makeArchiveDoc(false)]]] as const) {
+        const res = compare(l, r);
+        expect(res.unresolved).toEqual([]);
+        const archiveChanged = oldArchiveVal !== newArchiveVal;
+        const expectedCount = Number(currentFeeEdit) + Number(archiveChanged);
+        expect(res.differences).toHaveLength(expectedCount);
+        expect(res.differences.every(d => d.kind === 'Replaced')).toBe(true);
+        if (currentFeeEdit) {
+          const feeDiff = res.differences.find(d => d.oldText.includes('Annual fee'));
+          expect(feeDiff).toBeDefined();
+          expect(feeDiff!.oldText).toBe('Annual fee USD ' + (rev ? '45,000.' : '40,000.'));
+          expect(feeDiff!.newText).toBe('Annual fee USD ' + (rev ? '40,000.' : '45,000.'));
+        }
+        if (archiveChanged) {
+          const archDiff = res.differences.find(d => d.oldText.includes('202'));
+          expect(archDiff).toBeDefined();
+          expect(archDiff!.left.every(loc => loc.pageIndex === 2)).toBe(true);
+          expect(archDiff!.right.every(loc => loc.pageIndex === 2)).toBe(true);
+        }
+      }
+    }
+  }
+
+  // Gutter-typeset standalone clause markers ((a), 1., •) collapse into their clause line
+  // and join hanging continuation lines, while aligned 2-column tables headed by non-marker
+  // column titles stay intact as table rows.
+  for (const edit of ['unchanged', 'amount', 'currency'] as const) {
+    const makeGutterUsd = (revised: boolean) => textDoc([
+      {x: 108, y: 160, size: 9, text: 'Equipment limits.'},
+      {x: 108, y: 210, size: 9, text: '(a)'},
+      {x: 138, y: 210, size: 9, text: 'The limit for the first batch is' + (revised ? '' : ' USD')},
+      {x: 138, y: 222, size: 9, text: (revised ? (edit === 'currency' ? 'EUR ' : 'USD ') : '')
+        + (revised && edit === 'amount' ? '55,000,000' : '50,000,000') + ' for any one shipment.'},
+      {x: 108, y: 280, size: 9, text: '(e)'},
+      {x: 138, y: 280, size: 9, text: 'The limit for spares is USD 50,000,000 for any one shipment.'},
+    ]);
+    for (const [, [l, r]] of [[false, [makeGutterUsd(false), makeGutterUsd(true)]], [true, [makeGutterUsd(true), makeGutterUsd(false)]]] as const) {
+      const res = compare(l, r);
+      expect(res.unresolved).toEqual([]);
+      if (edit === 'unchanged') {
+        expect(res.differences).toEqual([]);
+      } else {
+        expect(res.differences).toHaveLength(1);
+        expect(res.differences[0].kind).toBe('Replaced');
+        if (edit === 'amount') {
+          expect(res.differences[0].textOps.filter(o => o.kind !== 'equal').some(o => o.text.includes('USD'))).toBe(false);
+        }
+      }
+    }
+  }
+
+  const makeNumberedTwoColTable = (revised: boolean) => textDoc([
+    {x: 108, y: 200, size: 9, text: 'No.'},
+    {x: 145, y: 200, size: 9, text: 'Description'},
+    {x: 108, y: 214, size: 9, text: '1.'},
+    {x: 145, y: 214, size: 9, text: 'First sealed crate'},
+    {x: 108, y: 228, size: 9, text: '2.'},
+    {x: 145, y: 228, size: 9, text: revised ? 'Second updated crate' : 'Second sealed crate'},
+  ]);
+  const tableRes = compare(makeNumberedTwoColTable(false), makeNumberedTwoColTable(true));
+  expect(tableRes.unresolved).toEqual([]);
+  expect(tableRes.differences).toHaveLength(1);
+  expect(tableRes.differences[0].oldText).toBe('Second sealed crate');
+  expect(tableRes.differences[0].newText).toBe('Second updated crate');
+
+  // Removing a Page 3 archive PREMIUM row (whether EUR or sharing USD with the
+  // cross-page current PREMIUM field) keeps current PREMIUM paired across pp. 1-2
+  // and confines the one-sided deletion/addition to the Page 3 archive source.
+  for (const currency of ['EUR', 'USD'] as const) {
+    const makeArchiveRemovalDoc = (revised: boolean) => textDoc([
+      {page: 0, x: 245, y: 60, size: 9, text: 'The register is available for inspection.'},
+      ...(!revised ? [
+        {page: 0, x: 65, y: 400, size: 9, text: 'PREMIUM:'},
+        {page: 0, x: 245, y: 400, size: 9, text: 'Annual fee USD 40,000.'},
+      ] : []),
+      ...(revised ? [
+        {page: 1, x: 65, y: 400, size: 9, text: 'PREMIUM:'},
+        {page: 1, x: 245, y: 400, size: 9, text: 'Annual fee USD 40,000.'},
+      ] : []),
+      {page: 1, x: 65, y: revised ? 444 : 384, size: 9, text: 'NEXT REVIEW:'},
+      {page: 1, x: 245, y: revised ? 444 : 384, size: 9, text: 'Review year 2023'},
+      {page: 1, x: 245, y: 620, size: 9, text: 'The clerk retains the register.'},
+      {page: 2, x: 245, y: 65, size: 9, text: 'Historical figures for the closed warehouse.'},
+      ...(!revised ? [
+        {page: 2, x: 65, y: 300, size: 9, text: 'PREMIUM:'},
+        {page: 2, x: 245, y: 300, size: 9, text: `Closed charge ${currency} 900.`},
+      ] : []),
+      {page: 2, x: 65, y: 328, size: 9, text: 'ARCHIVE CODE:'},
+      {page: 2, x: 245, y: 328, size: 9, text: 'Closed lot seven.'},
+    ]);
+    for (const [rev, [l, r]] of [
+      [false, [makeArchiveRemovalDoc(false), makeArchiveRemovalDoc(true)]],
+      [true, [makeArchiveRemovalDoc(true), makeArchiveRemovalDoc(false)]],
+    ] as const) {
+      const res = compare(l, r);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.differences).toHaveLength(1);
+      const only = res.differences[0];
+      expect(only.kind).toBe(rev ? 'Added' : 'Removed');
+      expect(rev ? only.newText : only.oldText).toBe(`PREMIUM: Closed charge ${currency} 900.`);
+      expect((rev ? only.right : only.left).every(loc => loc.pageIndex === 2)).toBe(true);
+      expect(res.alignment.some(a => a.leftPage === 0 && a.rightPage === 1 && a.leftY === 400 && a.rightY === 400)
+        || res.alignment.some(a => a.leftPage === 1 && a.rightPage === 0 && a.leftY === 400 && a.rightY === 400)).toBe(true);
+    }
+  }
 });

@@ -3,12 +3,21 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { preview } from 'vite';
+import { fieldGroups } from './field-layout';
+import { premiumUsdBaseline, verifyPremiumUsdBaseline } from './premium-usd-baseline';
 
-const [group = 'formal', destination] = process.argv.slice(2);
-assert.ok(['formal', 'controls', 'diagnostics'].includes(group), 'Usage: pnpm test:field-layout [formal|controls|diagnostics] [new output directory]');
-const build = resolve(process.env.POLICY_FIELD_BUILD_DIR || 'dist/mupdf');
+const [command = 'formal', destination] = process.argv.slice(2);
+const reproduce = command === 'premium-usd-baseline';
+const group = reproduce ? 'premium-usd' : command;
+assert.ok(fieldGroups.has(group), 'Usage: pnpm test:field-layout [formal|controls|diagnostics|premium-usd|premium-usd-baseline] [new output directory]');
+const build = resolve(process.env.POLICY_FIELD_BUILD_DIR || (reproduce ? 'prebuilt/mupdf' : 'dist/mupdf'));
 const manifest = JSON.parse(readFileSync(join(build, 'build-info.json'), 'utf8'));
 assert.equal(manifest.engine, 'mupdf');
+if (reproduce) {
+  assert.equal(manifest.releaseId, premiumUsdBaseline.releaseId, 'Select the prebuilt/mupdf tree shipped at 8bcb53b');
+  assert.equal(manifest.revision, premiumUsdBaseline.revision);
+  assert.equal(manifest.coreArtifact.sha256, premiumUsdBaseline.wasm);
+}
 mkdirSync('tmp', {recursive: true});
 const output = destination ? resolve(destination) : mkdtempSync(resolve('tmp/field-layout-'));
 if (destination) {
@@ -34,9 +43,15 @@ try {
   const address = server.httpServer.address();
   assert.ok(address && typeof address !== 'string');
   const url = `http://127.0.0.1:${address.port}${manifest.base}`;
-  process.exitCode = await run(process.execPath, ['--import', 'tsx', 'tests/fixtures/pagination/replay.ts', url, input, join(output, 'browser')],
+  const status = await run(process.execPath, ['--import', 'tsx', 'tests/fixtures/pagination/replay.ts', url, input, join(output, 'browser')],
     {...process.env, POLICY_REPLAY_FIELD: group, POLICY_REPLAY_FILTER: '',
       POLICY_EXPECT_REVISION: process.env.POLICY_EXPECT_REVISION || manifest.revision});
+  if (reproduce) {
+    assert.equal(status, 1, 'The pinned product should fail strict acceptance');
+    verifyPremiumUsdBaseline(output);
+  } else {
+    process.exitCode = status;
+  }
 } finally {
   await server.close();
 }

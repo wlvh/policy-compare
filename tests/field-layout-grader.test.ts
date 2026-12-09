@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { compare } from '../packages/compare-core/index';
 import type { DifferenceV2, SourceLocation } from '../packages/contracts/index';
 import { fieldTruth, gradeExport, type Docs, type FieldTruth, type Source } from './fixtures/pagination/field-layout';
+import { observedTokenEdits } from './fixtures/pagination/premium-usd';
 import { textDoc } from './helpers';
 
 function location(row: Source, side: 'left' | 'right'): SourceLocation {
@@ -524,5 +525,223 @@ describe('field-layout grader controls', () => {
     expect(gradeExport(wrongWorkersMoved, noteDocs, noteTruth)).toContainEqual(
       expect.objectContaining({name: 'cross-section order change reported with both sources', status: 'FAIL'}),
     );
+  });
+});
+
+describe('printed PREMIUM and USD field controls', () => {
+  function printedCase(id: string, inputs: Docs) {
+    const t = inputs.map((doc, i) => fieldTruth(id, doc, i === 1));
+    const result = blank(inputs);
+    for (const name of Object.keys(t[0].printed!.records)) {
+      const [a, b] = t.map(s => s.printed!.records[name][0]);
+      result.alignment.push({leftPage: a.page - 1, leftY: a.chars[0].origin[1],
+        rightPage: b.page - 1, rightY: b.chars[0].origin[1]});
+    }
+    const failures = () => gradeExport(result, inputs, t).filter(c => c.status !== 'PASS').map(c => c.name);
+    return {t, result, failures};
+  }
+  function premium(labelAdded = false) {
+    const next = labelAdded ? 506 : 444;
+    const inputs = [false, true].map(revised => textDoc([
+      {page: 0, x: 245, y: 60, text: 'The register is available for inspection.'},
+      ...(!labelAdded || revised ? [{page: revised ? 1 : 0, x: 65, y: 400, text: 'PREMIUM:'}] : []),
+      {page: revised ? 1 : 0, x: 245, y: 400, text: 'As filed in the register.'},
+      {page: 1, x: 65, y: revised ? next : 384, text: 'NEXT REVIEW:'},
+      {page: 1, x: 245, y: revised ? next : 384, text: 'Review year 2023'},
+    ])) as Docs;
+    return printedCase(labelAdded ? 'field-premium-middle-far-label-added' : 'field-premium-middle-near', inputs);
+  }
+  function usd(edit: 'unchanged' | 'amount' | 'currency') {
+    const inputs = [false, true].map(revised => textDoc([
+      {x: 108, y: 210, text: '(a) The limit for the first batch is' + (revised ? '' : ' USD')},
+      {x: 138, y: 222, text: (revised ? (edit === 'currency' ? 'EUR ' : 'USD ') : '')
+        + (revised && edit === 'amount' ? '55,000,000' : '50,000,000') + ' for any one shipment.'},
+      {x: 108, y: 280, text: '(e) The limit for spares is USD 50,000,000 for any one shipment.'},
+    ])) as Docs;
+    return printedCase('field-usd-repeated-hanging-' + edit, inputs);
+  }
+  function changedPair(l: SourceLocation, r: SourceLocation) {
+    const d = difference([l], [r]);
+    d.hasTextChange = true;
+    d.textOps = [{kind: 'delete', text: l.text, left: [l], right: []}, {kind: 'insert', text: r.text, left: [], right: [r]}];
+    return d;
+  }
+
+  it('rejects a label fused to its value in a silent alignment with no change card', () => {
+    const {t, result, failures} = premium();
+    expect(failures()).toEqual([]);
+    const [oldValue, newValue] = t.map((s, i) => location(s.printed!.records['premium value'][0], i ? 'right' : 'left'));
+    const newLabel = location(t[1].printed!.token!, 'right');
+    result.alignment.push({leftPage: 0, leftY: 400, rightPage: 1, rightY: 400,
+      passage: {left: [oldValue], right: [newLabel, newValue]}});
+    expect(failures()).toContain('correspondence of the printed field rows');
+  });
+
+  it('rejects a silently discarded result and accepts a single evidence link spanning both correct columns', () => {
+    const {t, result, failures} = premium();
+    result.alignment = [];
+    expect(failures()).toContain('correspondence of the printed field rows');
+    const sides = ['left', 'right'] as const;
+    const sources = t.map((s, i) => ['premium label', 'premium value', 'next label', 'review year']
+      .flatMap(name => s.printed!.records[name].map(row => location(row, sides[i]))));
+    result.alignment.push({leftPage: 0, leftY: 400, rightPage: 1, rightY: 400, passage: {left: sources[0], right: sources[1]}});
+    expect(failures()).toEqual([]);
+  });
+
+  it('requires a genuinely new printed label while accepting its own single-sided source', () => {
+    const {t, result, failures} = premium(true);
+    expect(failures()).toContain('right true edit found at its own coordinates');
+    const label = location(t[1].printed!.token!, 'right');
+    result.differences.push({...difference([], [label]), kind: 'Added', hasTextChange: true, correspondence: 'unmatched',
+      textOps: [{kind: 'insert', text: label.text, left: [], right: [label]}]});
+    expect(failures()).toEqual([]);
+  });
+
+  it('records and rejects the two USD edits on their actual separate lines', () => {
+    const {t, result, failures} = usd('unchanged');
+    expect(failures()).toEqual([]);
+    const [l, r] = t.map((s, i) => location(s.printed!.token!, i ? 'right' : 'left'));
+    const rows = t.map((s, i) => s.printed!.records['clause (a)'].map(row => location(row, i ? 'right' : 'left')));
+    result.differences.push(
+      {...difference([rows[0][0]], [rows[1][0]]), id: 'upper', hasTextChange: true,
+        textOps: [{kind: 'delete', text: 'USD', left: [l], right: []}]},
+      {...difference([rows[0][1]], [rows[1][1]]), id: 'lower', hasTextChange: true,
+        textOps: [{kind: 'insert', text: 'USD', left: [], right: [r]}]},
+    );
+    expect(observedTokenEdits(result, t).map(m => [m.id, m.side, m.operation, m.page, m.y])).toEqual([
+      ['upper', 'left', 'delete', 1, 210], ['lower', 'right', 'insert', 1, 222],
+    ]);
+    expect(failures()).toEqual(expect.arrayContaining(['left edits confined to authored changes', 'right edits confined to authored changes']));
+  });
+
+  it('accepts digit or whole-amount evidence and rejects an identical amount borrowed from clause (e)', () => {
+    const {t, result, failures} = usd('amount');
+    for (const whole of [false, true]) {
+      const [l, r] = t.map((s, i) => location(whole ? s.edit!.source : {...s.edit!.source, chars: s.edit!.changed}, i ? 'right' : 'left'));
+      result.differences = [changedPair(l, r)];
+      expect(failures()).toEqual([]);
+    }
+    const other = t[0].printed!.records['clause (e)'][0];
+    const offset = other.text.indexOf('50,000,000');
+    const otherAmount = location({...other, chars: other.chars.slice(offset, offset + 10)}, 'left');
+    const newAmount = location(t[1].edit!.source, 'right');
+    result.differences = [changedPair(otherAmount, newAmount)];
+    expect(failures()).toContain('left true edit found at its own coordinates');
+    expect(failures()).toContain('correspondence of the printed field rows');
+  });
+
+  it('requires both halves of USD to EUR on the same field edit even with valid coordinates on separate cards', () => {
+    const {t, result, failures} = usd('currency');
+    const [l, r] = t.map((s, i) => location(s.edit!.source, i ? 'right' : 'left'));
+    const edited = changedPair(l, r);
+    result.differences = [edited];
+    expect(failures()).toEqual([]);
+    result.differences = edited.textOps.map((op, i) => ({...edited, id: 'split-' + i, textOps: [op]}));
+    expect(failures()).toEqual(['both sides of the real edit belong to the same field change']);
+  });
+
+  it('rejects duplicate USD to EUR change cards in both directions while allowing an independent edit in another clause', () => {
+    for (const reverse of [false, true]) {
+      const rawInputs = [false, true].map(revised => textDoc([
+        {x: 108, y: 210, text: '(a) The limit for the first batch is' + (revised ? '' : ' USD')},
+        {x: 138, y: 222, text: (revised ? 'EUR ' : '') + '50,000,000 for any one shipment.'},
+        {x: 108, y: 280, text: '(e) The limit for spares is USD 50,000,000 for any one shipment.'},
+      ]));
+      const inputs = (reverse ? [rawInputs[1], rawInputs[0]] : rawInputs) as Docs;
+      const t = inputs.map((doc, i) => fieldTruth('field-usd-repeated-hanging-currency', doc, reverse ? i === 0 : i === 1));
+      const result = blank(inputs);
+      for (const name of Object.keys(t[0].printed!.records)) {
+        const [a, b] = t.map(s => s.printed!.records[name][0]);
+        result.alignment.push({leftPage: a.page - 1, leftY: a.chars[0].origin[1],
+          rightPage: b.page - 1, rightY: b.chars[0].origin[1]});
+      }
+      const failures = () => gradeExport(result, inputs, t).filter(c => c.status !== 'PASS').map(c => c.name);
+      const [lTok, rTok] = t.map((s, i) => location(s.edit!.source, i ? 'right' : 'left'));
+      const rows = t.map((s, i) => s.printed!.records['clause (a)'].map(row => location(row, i ? 'right' : 'left')));
+      const completeCard: DifferenceV2 = {...difference(rows[0], rows[1]), id: 'complete-a', hasTextChange: true,
+        textOps: [{kind: 'delete', text: lTok.text, left: [lTok], right: []}, {kind: 'insert', text: rTok.text, left: [], right: [rTok]}]};
+      result.differences = [completeCard];
+      expect(failures()).toEqual([]);
+
+      // Adding the old two split line cards back alongside the valid complete card must fail.
+      const oldSplitUpper: DifferenceV2 = reverse
+        ? {...difference([rows[0][0]], [rows[1][0]]), id: 'old-upper', hasTextChange: true,
+          textOps: [{kind: 'insert', text: 'USD', left: [], right: [rTok]}]}
+        : {...difference([rows[0][0]], [rows[1][0]]), id: 'old-upper', hasTextChange: true,
+          textOps: [{kind: 'delete', text: 'USD', left: [lTok], right: []}]};
+      const oldSplitLower: DifferenceV2 = reverse
+        ? {...difference([rows[0][1]], [rows[1][1]]), id: 'old-lower', hasTextChange: true,
+          textOps: [{kind: 'delete', text: 'EUR', left: [lTok], right: []}]}
+        : {...difference([rows[0][1]], [rows[1][1]]), id: 'old-lower', hasTextChange: true,
+          textOps: [{kind: 'insert', text: 'EUR', left: [], right: [rTok]}]};
+      result.differences = [completeCard, oldSplitUpper, oldSplitLower];
+      expect(failures()).toEqual(expect.arrayContaining([
+        'correspondence of the printed field rows',
+        'both sides of the real edit belong to the same field change',
+      ]));
+
+      // Even if the complete card only marks the non-U glyphs (SD/ER) and an extra card marks U
+      // of the same token in clause (a), the duplicate report of (a)'s currency edit must fail.
+      const [lNonU, rNonU] = t.map((s, i) => location({...s.edit!.source, chars: s.edit!.changed}, i ? 'right' : 'left'));
+      const [lOnlyU, rOnlyU] = t.map((s, i) => location({...s.edit!.source, chars: s.edit!.source.chars.filter(c => c.text === 'U')}, i ? 'right' : 'left'));
+      const minimalComplete: DifferenceV2 = {...difference(rows[0], rows[1]), id: 'minimal-a', hasTextChange: true,
+        textOps: [{kind: 'delete', text: lNonU.text, left: [lNonU], right: []}, {kind: 'insert', text: rNonU.text, left: [], right: [rNonU]}]};
+      const extraSameTokenGlyph: DifferenceV2 = {...difference([rows[0][0]], [rows[1][0]]), id: 'extra-u', hasTextChange: true,
+        textOps: [{kind: 'delete', text: 'U', left: [lOnlyU], right: []}, {kind: 'insert', text: 'U', left: [], right: [rOnlyU]}]};
+      result.differences = [minimalComplete, extraSameTokenGlyph];
+      expect(failures()).toContain('both sides of the real edit belong to the same field change');
+
+      // An independent real edit in another clause (clause (e)) at its own distinct glyphs remains allowed.
+      const rawTwoClauseEdits = [false, true].map(revised => textDoc([
+        {x: 108, y: 210, text: '(a) The limit for the first batch is' + (revised ? '' : ' USD')},
+        {x: 138, y: 222, text: (revised ? 'EUR ' : '') + '50,000,000 for any one shipment.'},
+        {x: 108, y: 280, text: `(e) The limit for spares is USD ${revised ? '60,000,000' : '50,000,000'} for any one shipment.`},
+      ]));
+      const twoEditInputs = (reverse ? [rawTwoClauseEdits[1], rawTwoClauseEdits[0]] : rawTwoClauseEdits) as Docs;
+      const tWithClauseEEdit: FieldTruth[] = twoEditInputs.map((doc, i) => {
+        const isRev = reverse ? i === 0 : i === 1;
+        const page = doc.pages[0];
+        const rowAt = (y: number): Source => {
+          const chars = page.chars.filter(c => c.origin[1] === y);
+          return {page: 1, chars, text: chars.map(c => c.text).join('')};
+        };
+        const upper = rowAt(210), lower = rowAt(222), other = rowAt(280);
+        const cur = isRev ? 'EUR' : 'USD';
+        const curLine = isRev ? lower : upper;
+        const curStart = curLine.text.indexOf(cur);
+        const token: Source = {page: 1, chars: curLine.chars.slice(curStart, curStart + 3), text: cur};
+        const amt = isRev ? '60,000,000' : '50,000,000';
+        const amtStart = other.text.indexOf(amt);
+        return {
+          printed: {token, records: {'clause (a)': [upper, lower], 'clause (e)': [other]}},
+          query: [upper, lower, other],
+          edit: {source: token, changed: token.chars.filter(c => c.text !== 'U')},
+          edits: [
+            {source: token, changed: token.chars.filter(c => c.text !== 'U')},
+            {source: other, changed: other.chars.slice(amtStart, amtStart + 1)},
+          ],
+        };
+      });
+      const twoEditResult = compare(twoEditInputs[0], twoEditInputs[1]);
+      expect(twoEditResult.differences).toHaveLength(2);
+      expect(gradeExport(twoEditResult, twoEditInputs, tWithClauseEEdit).filter(c => c.status !== 'PASS')).toEqual([]);
+    }
+  });
+
+  it('verifies field-premium-middle-near-label-added in both directions while protecting neighboring NEXT REVIEW rows', () => {
+    const rawInputs = [false, true].map(revised => textDoc([
+      {page: 0, x: 245, y: 60, text: 'The register is available for inspection.'},
+      ...(revised ? [{page: 1, x: 65, y: 400, text: 'PREMIUM:'}] : []),
+      {page: revised ? 1 : 0, x: 245, y: 400, text: 'As filed in the register.'},
+      {page: 1, x: 65, y: revised ? 444 : 384, text: 'NEXT REVIEW:'},
+      {page: 1, x: 245, y: revised ? 444 : 384, text: 'Review year 2023'},
+      {page: 1, x: 245, y: 620, text: 'The clerk retains the register.'},
+    ]));
+    for (const reverse of [false, true]) {
+      const inputs = (reverse ? [rawInputs[1], rawInputs[0]] : rawInputs) as Docs;
+      const t = inputs.map((doc, i) => fieldTruth('field-premium-middle-near-label-added', doc, reverse ? i === 0 : i === 1));
+      const actual = compare(inputs[0], inputs[1]);
+      expect(gradeExport(actual, inputs, t).filter(c => c.status !== 'PASS')).toEqual([]);
+    }
   });
 });

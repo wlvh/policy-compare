@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { resolveLocation, snapshotDigest, type Character, type CompareResultV2, type DocInput, type SourceLocation } from '../../../packages/contracts/index';
+import { assertPairedFieldEdit, assertPrintedFieldLinks, premiumUsdLayouts, premiumUsdTruth, type PrintedFields } from './premium-usd';
 
 export const formalLayouts = ['field-inventory-side', 'field-inventory-body'];
 export const controlLayouts = [
@@ -22,12 +23,17 @@ export const diagnosticLayouts = [
   ...['near', 'far'].flatMap(layout => ['', '-year'].map(edit => 'field-rate-' + layout + edit)),
   ...['plain', 'encoded'].flatMap(layout => ['', '-word'].map(edit => 'field-marker-' + layout + edit)),
 ];
-export const fieldLayouts = new Set([...formalLayouts, ...controlLayouts, ...diagnosticLayouts]);
+export const fieldGroups = new Map([
+  ['formal', formalLayouts], ['controls', controlLayouts], ['diagnostics', diagnosticLayouts],
+  ['premium-usd', premiumUsdLayouts],
+]);
+export const fieldLayouts = new Set([...fieldGroups.values()].flat());
 export type Docs = [DocInput, DocInput];
 export type Source = { page: number; chars: Character[]; text: string };
 type Edit = { source: Source; changed: Character[] };
 
 export type FieldTruth = {
+  printed?: PrintedFields;
   body?: Source[];
   table?: Source[];
   pairedRows?: Source[];
@@ -79,6 +85,7 @@ function expectedEdit(source: Source, start: number, end: number): Edit {
 export function fieldTruth(id: string, doc: DocInput, revised: boolean): FieldTruth {
   assert.ok(fieldLayouts.has(id), 'Unknown field fixture: ' + id);
   const at = (p: number, x: number, y: number, text?: string) => sourceAt(doc, p, x, y, text);
+  if (premiumUsdLayouts.includes(id)) return premiumUsdTruth(id, revised, at);
   if (formalLayouts.includes(id)) {
     const page = revised ? 2 : 1, y = revised ? 61 : 703;
     const body = [0, 10, 20, 30, 40].map(dy => at(page, 213, y + dy));
@@ -656,7 +663,13 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
       }
     });
   }
-  if (!truth[0].body && !truth[0].table && !truth[0].pairedRows && !expectsAmbiguous) {
+  if (truth[0].printed && truth[1].printed) {
+    const left = truth[0].printed, right = truth[1].printed;
+    check(checks, 'correspondence of the printed field rows', () => assertPrintedFieldLinks(result, left, right));
+    if (editsOf(truth[0]).length && editsOf(truth[0]).length === editsOf(truth[1]).length) {
+      check(checks, 'both sides of the real edit belong to the same field change', () => assertPairedFieldEdit(result, truth));
+    }
+  } else if (!truth[0].body && !truth[0].table && !truth[0].pairedRows && !expectsAmbiguous) {
     check(checks, 'export contains the corresponding field row or explicit paired sources', () => {
       const rows = truth.map(t => t.query[0]);
       // For the currency wrap the numbered field starts on the upper line in both PDFs.
