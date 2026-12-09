@@ -1111,12 +1111,17 @@ impl SourceOrder {
                 if !(start..rows.end).any(|k| running[s].units.contains(&k)) {
                     continue;
                 }
-                let contiguous = (start..rows.end - 1).all(|m| {
-                    m < bnd.len()
-                        && bnd[m]
-                        && same_column(&units[m], &units[m + 1], doc)
-                        && (size(&units[m], doc) - size(&units[m + 1], doc)).abs() < 0.5
+                let non_sentence_stamps = (start..rows.end).all(|k| {
+                    running[s].units.contains(&k)
+                        || !trim(&units[k].m.raw).ends_with(['.', '!', '?', ';', ':'])
                 });
+                let contiguous = non_sentence_stamps
+                    && (start..rows.end - 1).all(|m| {
+                        m < bnd.len()
+                            && bnd[m]
+                            && same_column(&units[m], &units[m + 1], doc)
+                            && (size(&units[m], doc) - size(&units[m + 1], doc)).abs() < 0.5
+                    });
                 if contiguous {
                     for k in start..rows.end {
                         if bottom_stamp_units[s].contains(&k) {
@@ -1176,12 +1181,12 @@ impl SourceOrder {
 
     // For an interior cross-page seam, smaller-type stamps are established page
     // furniture when they sit in the top header band before the page's body
-    // prose, belong to a detached bottom footer stack terminating on a confirmed
-    // direct running slot (such as `Page N of M`), or start in the outer left
-    // paper-edge margin band far outside the body column. Smaller-type bottom
-    // lines without a running folio anchor that overlap the horizontal body lane
-    // remain ambiguous between a clause/note and a footer, so their relative
-    // order is retained for review.
+    // prose, belong to an outdented detached bottom stack of unpunctuated
+    // running labels terminating on a confirmed direct running slot (such as
+    // `Page N of M`), or start in the outer left paper-edge margin band far
+    // outside the body column. Body-column or sentence-punctuated smaller-type
+    // bottom lines remain ambiguous between a clause/note and a footer, so
+    // their relative order is retained for review.
     fn stamp_is_top_or_outdented(
         &self,
         mut range: Range<usize>,
@@ -1198,11 +1203,11 @@ impl SourceOrder {
         range.all(|k| {
             let row_size = size(&units[k], doc);
             let w0 = units[k].spans[0][0];
+            let outdented_left = !body_rows.iter().any(|&b| same_column(&units[k], &units[b], doc))
+                && w0 < left;
             self.top_stamp_units[side].contains(&k)
-                || self.folio_footer_units[side].contains(&k)
-                || (!body_rows.iter().any(|&b| same_column(&units[k], &units[b], doc))
-                    && w0 <= 6. * row_size
-                    && left >= 2. * w0)
+                || (outdented_left && self.folio_footer_units[side].contains(&k))
+                || (outdented_left && w0 <= 6. * row_size && left >= 2. * w0)
         })
     }
 

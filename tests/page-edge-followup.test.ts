@@ -463,4 +463,38 @@ it('preserves opposite page-edge controls: fixed header/footer, P1-only QA-730->
     ['delete', '3'],
     ['insert', '4'],
   ]);
+
+  // Body-column or sentence-punctuated 8pt clauses stacked directly above an equally sized
+  // running folio (`Page N of 2`) still retain their relative-order review notice.
+  for (const [clauseX, dot] of [[108, '.'], [108, ''], [75, '.']] as const) {
+    const head = 'Workers must report observed faults';
+    const tail = 'to their supervisor.';
+    const makeFolioClauseDoc = (revised: boolean) =>
+      proportionalDoc(
+        [
+          { text: 'North inspection.', x: 108, y: 180, size: 10, page: 0 },
+          { text: revised ? `${head} ${tail}` : head, x: 108, y: 635, size: 10, page: 0 },
+          { text: `Page 1 covers Schedule 1${dot}`, x: clauseX, y: 760, size: 8, page: 0 },
+          { text: `Page 1 covers Schedule 2${dot}`, x: clauseX, y: 790, size: 8, page: 0 },
+          { text: 'Page 1 of 2', x: clauseX, y: 820, size: 8, page: 0 },
+          ...(revised ? [] : [{ text: tail, x: 108, y: 105, size: 10, page: 1 }]),
+          { text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1 },
+          { text: `Page 2 covers Schedule 1${dot}`, x: clauseX, y: 760, size: 8, page: 1 },
+          { text: `Page 2 covers Schedule 2${dot}`, x: clauseX, y: 790, size: 8, page: 1 },
+          { text: 'Page 2 of 2', x: clauseX, y: 820, size: 8, page: 1 },
+        ],
+        612,
+        850,
+      );
+    const oldFolioClause = makeFolioClauseDoc(false);
+    const newFolioClause = makeFolioClauseDoc(true);
+    for (const [left, right] of [[oldFolioClause, newFolioClause], [newFolioClause, oldFolioClause]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.unresolved).toHaveLength(1);
+      expect(res.unresolved[0]?.message).toContain(`“Page 1 covers Schedule 1${dot}”`);
+      expect(res.unresolved[0]?.message).toContain(`“Page 1 covers Schedule 2${dot}”`);
+    }
+  }
 });
