@@ -506,6 +506,119 @@ fn bind_local_intervals(
             }
         }
     }
+    if scoring.is_none() {
+        let first = |unit: &Unit| *unit.m.refs.iter().flatten().next().unwrap();
+        let same_lane = |u1: &Unit, d1: &Doc, u2: &Unit, d2: &Doc, edge: usize| {
+            let (c1, c2) = (first(u1).ch(d1), first(u2).ch(d2));
+            let pos = |unit: &Unit, start: f64| match edge {
+                0 => start,
+                1 => unit.spans[0][0].midpoint(unit.spans[0][1]),
+                _ => unit.spans[0][1],
+            };
+            (pos(u1, c1.origin[0]) - pos(u2, c2.origin[0])).abs()
+                <= if edge == 0 { c1.size.max(c2.size) } else { 1. }
+        };
+        let mut non_page_left = Set::new();
+        let mut non_page_right = Set::new();
+        let mut local_anchors = Vec::new();
+        for (idx, p) in pairs.iter().enumerate() {
+            if p.method == PAGE_ROW {
+                continue;
+            }
+            if let Some([[s0, e0], [s1, e1]]) = p.spans {
+                non_page_left.extend(s0..e0);
+                non_page_right.extend(s1..e1);
+            } else {
+                non_page_left.insert(p.a.order);
+                non_page_right.insert(p.b.order);
+            }
+            if p.method != PAGINATION
+                && p.a.cells.len() == 1
+                && p.b.cells.len() == 1
+                && p.a.m.raw == p.b.m.raw
+                && p.a.m.refs == a[p.a.order].m.refs
+                && p.b.m.refs == b[p.b.order].m.refs
+                && left.count(&p.a.m.text) == 1
+                && right.count(&p.b.m.text) == 1
+            {
+                local_anchors.push(idx);
+            }
+        }
+        local_anchors.sort_unstable_by_key(|&idx| (pairs[idx].a.page(), pairs[idx].a.order));
+        let mut pending_binds = Vec::new();
+        for w in local_anchors.windows(2) {
+            crate::checkpoint();
+            let (p1, p2) = (&pairs[w[0]], &pairs[w[1]]);
+            if p1.a.page() != p2.a.page()
+                || p1.b.page() != p2.b.page()
+                || p1.a.order >= p2.a.order
+                || p1.b.order >= p2.b.order
+                || p2.a.order - p1.a.order > 8
+                || p2.b.order - p1.b.order > 8
+            {
+                continue;
+            }
+            if (p1.a.order + 1..p2.a.order).any(|k| non_page_left.contains(&k))
+                || (p1.b.order + 1..p2.b.order).any(|k| non_page_right.contains(&k))
+            {
+                continue;
+            }
+            let aa: Vec<_> = (p1.a.order + 1..p2.a.order)
+                .filter(|k| !ul.contains(k))
+                .take(2)
+                .collect();
+            let bb: Vec<_> = (p1.b.order + 1..p2.b.order)
+                .filter(|k| !ur.contains(k))
+                .take(2)
+                .collect();
+            if aa.len() != 1 || bb.len() != 1 {
+                continue;
+            }
+            let (i, j) = (aa[0], bb[0]);
+            if a[i].cells.len() != 1
+                || b[j].cells.len() != 1
+                || a[i].m.raw == b[j].m.raw
+                || a[i].page() != p1.a.page()
+                || b[j].page() != p1.b.page()
+            {
+                continue;
+            }
+            let same_col = (0..3).any(|edge| {
+                same_lane(&a[i], docs[0], &b[j], docs[1], edge)
+                    && same_lane(&p1.a, docs[0], &a[i], docs[0], edge)
+                    && same_lane(&p2.a, docs[0], &a[i], docs[0], edge)
+                    && same_lane(&p1.b, docs[1], &b[j], docs[1], edge)
+                    && same_lane(&p2.b, docs[1], &b[j], docs[1], edge)
+            });
+            if !same_col {
+                continue;
+            }
+            let repeated = left.count(&a[i].m.text) > 1 || right.count(&b[j].m.text) > 1;
+            let ctx = left.contexts[i];
+            let anchored_context = ctx == right.contexts[j]
+                && !ctx.is_empty()
+                && left.count(ctx) == 1
+                && right.count(ctx) == 1;
+            if !repeated || anchored_context || label(&a[i]).is_some() {
+                pending_binds.push((i, j));
+            }
+        }
+        for (i, j) in pending_binds {
+            if !ul.contains(&i) && !ur.contains(&j) {
+                bind(
+                    pairs,
+                    ul,
+                    ur,
+                    a,
+                    b,
+                    i,
+                    j,
+                    "neighboring-source-anchors",
+                    None,
+                );
+            }
+        }
+    }
 }
 // Compare a compact field layout only inside a range delimited by two
 // established source correspondences on the same page. Work is bounded per
@@ -1591,10 +1704,12 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     let mut candidates = 0u64;
     let mut products = 0u64;
     let mut exhausted = false;
-    let left = SourceIndex::new(&a);
-    let right = SourceIndex::new(&b);
     let left_boundaries = reflow_boundaries(&a, l);
     let right_boundaries = reflow_boundaries(&b, r);
+    let left_running = pagination::direct_running_units(&a, &left_boundaries, l);
+    let right_running = pagination::direct_running_units(&b, &right_boundaries, r);
+    let left = SourceIndex::new(&a, l, &left_running);
+    let right = SourceIndex::new(&b, r, &right_running);
     let mut paginated = [Set::new(), Set::new()];
     let mut crossings = Vec::new();
     if let Some(plan) = pagination::plan(

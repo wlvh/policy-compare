@@ -152,11 +152,15 @@ pub fn running_unit_sets(
     docs: [&Doc; 2],
 ) -> [Set<usize>; 2] {
     [0, 1].map(|s| {
-        let rm = running_page_slots(sources[s], boundaries[s], docs[s]);
+        let rm = running_page_slots(sources[s].units, boundaries[s], docs[s]);
         let mut out = rm.units;
         out.extend(rm.stamp_units);
         out
     })
+}
+
+pub fn direct_running_units(units: &[Unit], boundaries: &[bool], doc: &Doc) -> Set<usize> {
+    running_page_slots(units, boundaries, doc).units
 }
 
 fn completes_sentence(unit: &Unit) -> bool {
@@ -420,7 +424,7 @@ fn is_counter_suffix(suffix: &str, number: usize, continues: bool) -> bool {
 // origins across adjacent physical pages, a compact edge-anchored stack (not
 // propagating through non-recurring body lines), and literal or consistent
 // page-counter wording.
-fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> RunningMatter {
+fn running_page_slots(source_units: &[Unit], boundaries: &[bool], doc: &Doc) -> RunningMatter {
     #[derive(Clone, PartialEq, Eq, Hash)]
     enum Wording {
         Literal(String),
@@ -438,14 +442,14 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
     }
     let first_char = |unit: &Unit| unit.m.refs.iter().flatten().next().unwrap().ch(doc);
     let near_top = |k: usize| {
-        let unit = &source.units[k];
+        let unit = &source_units[k];
         prose(unit, doc) && {
             let ch = first_char(unit);
             ch.origin[1] <= 8. * ch.size
         }
     };
     let near_bottom = |p: usize, k: usize| {
-        let unit = &source.units[k];
+        let unit = &source_units[k];
         prose(unit, doc) && {
             let ch = first_char(unit);
             doc.pages[p].height - ch.origin[1] <= 8. * ch.size
@@ -453,23 +457,23 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
     };
     let stack_step = |a: usize, b: usize| {
         b == a + 1
-            && b < source.units.len()
+            && b < source_units.len()
             && a < boundaries.len()
             && boundaries[a]
-            && prose(&source.units[a], doc)
-            && prose(&source.units[b], doc)
-            && source.units[a].page() == source.units[b].page()
+            && prose(&source_units[a], doc)
+            && prose(&source_units[b], doc)
+            && source_units[a].page() == source_units[b].page()
     };
 
-    let n_units = source.units.len();
+    let n_units = source_units.len();
     let mut top_steps = vec![None::<usize>; n_units];
     let mut bottom_steps = vec![None::<usize>; n_units];
-    let mut page_slots: Vec<Map<([u64; 2], Wording), Vec<(bool, [usize; 2])>>> =
+    let mut page_slots: Vec<Map<(i64, Wording), Vec<(bool, [usize; 2], [f64; 2], [f64; 2])>>> =
         Vec::with_capacity(doc.pages.len());
 
     for p in 0..doc.pages.len() {
         crate::checkpoint();
-        let rows = page_range(source.units, p);
+        let rows = page_range(source_units, p);
         for k in rows.clone() {
             crate::checkpoint();
             top_steps[k] = if near_top(k) {
@@ -491,23 +495,31 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
             };
         }
         let cand = |k: usize| top_steps[k].is_some() || bottom_steps[k].is_some();
-        let mut entries: Map<([u64; 2], Wording), Vec<(bool, [usize; 2])>> = Map::new();
+        let mut entries: Map<(i64, Wording), Vec<(bool, [usize; 2], [f64; 2], [f64; 2])>> =
+            Map::new();
         for i in rows.clone().filter(|&i| cand(i)) {
-            let origin = first_char(&source.units[i]).origin.map(f64::to_bits);
+            let origin_pt = first_char(&source_units[i]).origin;
+            let y_bucket = origin_pt[1].round() as i64;
             for end in i..(i + MAX_REFLOW).min(rows.end) {
                 if end > i && (!boundaries[end - 1] || !cand(end)) {
                     break;
                 }
                 let raw = if end == i {
-                    source.units[i].m.raw.clone()
+                    source_units[i].m.raw.clone()
                 } else {
-                    joined(&source.units[i..=end]).m.raw
+                    joined(&source_units[i..=end]).m.raw
                 };
                 let span = [i, end + 1];
+                let x0 = (i..=end)
+                    .map(|k| source_units[k].spans[0][0])
+                    .fold(f64::INFINITY, f64::min);
+                let x1 = (i..=end)
+                    .map(|k| source_units[k].spans[0][1])
+                    .fold(f64::NEG_INFINITY, f64::max);
                 entries
-                    .entry((origin, Wording::Literal(raw.clone())))
+                    .entry((y_bucket, Wording::Literal(raw.clone())))
                     .or_default()
-                    .push((true, span));
+                    .push((true, span, origin_pt, [x0, x1]));
                 let continues = end + 1 < rows.end && boundaries[end];
                 let mut offset = 0;
                 for part in raw.split_inclusive(|c: char| !c.is_ascii_digit()) {
@@ -518,7 +530,7 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                     let prefix = &raw[..start];
                     let suffix = &raw[start + digits.len()..];
                     let spans_from_first =
-                        end == i || start < source.units[i].m.raw.len() || has_page_label(prefix);
+                        end == i || start < source_units[i].m.raw.len() || has_page_label(prefix);
                     let direct =
                         spans_from_first && is_counter_suffix(suffix, number, continues);
                     let labelled = has_page_label(prefix)
@@ -526,7 +538,7 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                     if direct || labelled {
                         entries
                             .entry((
-                                origin,
+                                y_bucket,
                                 Wording::Counter(
                                     number as i128 - p as i128,
                                     prefix.to_owned(),
@@ -534,7 +546,7 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                                 ),
                             ))
                             .or_default()
-                            .push((direct, span));
+                            .push((direct, span, origin_pt, [x0, x1]));
                     }
                 }
             }
@@ -551,7 +563,7 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
     let mut top_stamp_units = Set::new();
     let mut bottom_stamp_units = Set::new();
     let overlaps_h = |u: usize, m: usize| {
-        let (ua, ub) = (&source.units[u], &source.units[m]);
+        let (ua, ub) = (&source_units[u], &source_units[m]);
         prose(ua, doc)
             && prose(ub, doc)
             && (same_column(ua, ub, doc)
@@ -560,33 +572,55 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
     for p in 0..doc.pages.len().saturating_sub(1) {
         crate::checkpoint();
         let q = p + 1;
-        let rows_p = page_range(source.units, p);
-        let rows_q = page_range(source.units, q);
+        let rows_p = page_range(source_units, p);
+        let rows_q = page_range(source_units, q);
         let mut nodes = Vec::new();
-        for ((origin, wording), left_list) in &page_slots[p] {
-            let Some(right_list) = page_slots[q].get(&(*origin, wording.clone())) else {
-                continue;
-            };
-            let (shift, prefix) = match wording {
-                Wording::Literal(_) => (None, String::new()),
-                Wording::Counter(s, pre, _) => (Some(*s), pre.clone()),
-            };
-            for &(d_p, span_p) in left_list {
-                for &(d_q, span_q) in right_list {
-                    let touches_top =
-                        (span_p[0]..span_p[1]).any(near_top) && (span_q[0]..span_q[1]).any(near_top);
-                    let touches_bottom = (span_p[0]..span_p[1]).any(|k| near_bottom(p, k))
-                        && (span_q[0]..span_q[1]).any(|k| near_bottom(q, k));
-                    nodes.push(MatchedSlot {
-                        span_p,
-                        span_q,
-                        origin: *origin,
-                        shift,
-                        prefix: prefix.clone(),
-                        direct: d_p && d_q,
-                        touches_top,
-                        touches_bottom,
-                    });
+        for ((y_bucket, wording), left_list) in &page_slots[p] {
+            for dy_b in -1..=1 {
+                let Some(right_list) = page_slots[q].get(&(*y_bucket + dy_b, wording.clone()))
+                else {
+                    continue;
+                };
+                let (shift, prefix) = match wording {
+                    Wording::Literal(_) => (None, String::new()),
+                    Wording::Counter(s, pre, _) => (Some(*s), pre.clone()),
+                };
+                for &(d_p, span_p, orig_p, [x0_p, x1_p]) in left_list {
+                    for &(d_q, span_q, orig_q, [x0_q, x1_q]) in right_list {
+                        let slot_key = if shift.is_none() {
+                            (orig_p[0].to_bits() == orig_q[0].to_bits()
+                                && orig_p[1].to_bits() == orig_q[1].to_bits())
+                            .then(|| orig_p.map(f64::to_bits))
+                        } else if (orig_p[1] - orig_q[1]).abs() > 0.1 {
+                            None
+                        } else if (x0_p - x0_q).abs() <= 1.0 {
+                            Some([x0_p.round().to_bits(), orig_p[1].round().to_bits()])
+                        } else if (x0_p.midpoint(x1_p) - x0_q.midpoint(x1_q)).abs() <= 1.0 {
+                            Some([
+                                x0_p.midpoint(x1_p).round().to_bits(),
+                                orig_p[1].round().to_bits(),
+                            ])
+                        } else if (x1_p - x1_q).abs() <= 1.0 {
+                            Some([x1_p.round().to_bits(), orig_p[1].round().to_bits()])
+                        } else {
+                            None
+                        };
+                        let Some(origin) = slot_key else { continue };
+                        let touches_top = (span_p[0]..span_p[1]).any(near_top)
+                            && (span_q[0]..span_q[1]).any(near_top);
+                        let touches_bottom = (span_p[0]..span_p[1]).any(|k| near_bottom(p, k))
+                            && (span_q[0]..span_q[1]).any(|k| near_bottom(q, k));
+                        nodes.push(MatchedSlot {
+                            span_p,
+                            span_q,
+                            origin,
+                            shift,
+                            prefix: prefix.clone(),
+                            direct: d_p && d_q,
+                            touches_top,
+                            touches_bottom,
+                        });
+                    }
                 }
             }
         }
@@ -708,23 +742,23 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
                     && p1 < rows_p.end
                     && !matched_p.contains(&p1)
                     && stack_step(p1 - 1, p1)
-                    && (size(&source.units[p1 - 1], doc) - size(&source.units[p1], doc)).abs()
+                    && (size(&source_units[p1 - 1], doc) - size(&source_units[p1], doc)).abs()
                         < 0.5
                     && q1 < rows_q.end
                     && !matched_q.contains(&q1)
                     && stack_step(q1 - 1, q1)
-                    && (size(&source.units[q1 - 1], doc) - size(&source.units[q1], doc)).abs()
+                    && (size(&source_units[q1 - 1], doc) - size(&source_units[q1], doc)).abs()
                         < 0.5;
                 let attached_above = is_literal
                     && p0 > rows_p.start
                     && !matched_p.contains(&(p0 - 1))
                     && stack_step(p0 - 1, p0)
-                    && (size(&source.units[p0 - 1], doc) - size(&source.units[p0], doc)).abs()
+                    && (size(&source_units[p0 - 1], doc) - size(&source_units[p0], doc)).abs()
                         < 0.5
                     && q0 > rows_q.start
                     && !matched_q.contains(&(q0 - 1))
                     && stack_step(q0 - 1, q0)
-                    && (size(&source.units[q0 - 1], doc) - size(&source.units[q0], doc)).abs()
+                    && (size(&source_units[q0 - 1], doc) - size(&source_units[q0], doc)).abs()
                         < 0.5;
                 let clear_top = reaches_top[idx]
                     && !attached_below
@@ -777,7 +811,7 @@ fn running_page_slots(source: &SourceIndex, boundaries: &[bool], doc: &Doc) -> R
         let mut out = Set::new();
         for p in 0..doc.pages.len() {
             crate::checkpoint();
-            let rows = page_range(source.units, p);
+            let rows = page_range(source_units, p);
             for k in rows.clone() {
                 crate::checkpoint();
                 if near_top(k) || near_bottom(p, k) || seed_units.contains(&k) {
@@ -885,6 +919,7 @@ pub struct SourceOrder {
     running: [Set<usize>; 2],
     stamp_units: [Set<usize>; 2],
     top_stamp_units: [Set<usize>; 2],
+    folio_footer_units: [Set<usize>; 2],
     stacked_bottom_stamps: [Set<usize>; 2],
 }
 
@@ -949,9 +984,18 @@ impl SourceOrder {
         docs: [&Doc; 2],
         one_sided_edits: [Set<usize>; 2],
     ) -> Self {
-        let running = [0, 1].map(|s| running_page_slots(sources[s], boundaries[s], docs[s]));
-        let slot_origin = |unit: &Unit, doc: &Doc| {
-            unit.m.refs.iter().flatten().next().unwrap().ch(doc).origin.map(f64::to_bits)
+        let running =
+            [0, 1].map(|s| running_page_slots(sources[s].units, boundaries[s], docs[s]));
+        let same_slot_alignment = |a: &Unit, da: &Doc, b: &Unit, db: &Doc| {
+            let ca = a.m.refs.iter().flatten().next().unwrap().ch(da);
+            let cb = b.m.refs.iter().flatten().next().unwrap().ch(db);
+            (ca.origin[1] - cb.origin[1]).abs() <= 0.1
+                && ((ca.origin[0] - cb.origin[0]).abs() <= 1.0
+                    || (a.spans[0][0].midpoint(a.spans[0][1])
+                        - b.spans[0][0].midpoint(b.spans[0][1]))
+                        .abs()
+                        <= 1.0
+                    || (a.spans[0][1] - b.spans[0][1]).abs() <= 1.0)
         };
         let is_running = |s: usize, r: [usize; 2]| running[s].spans.contains(&r);
         let in_edge = |s: usize, r: [usize; 2]| {
@@ -969,7 +1013,7 @@ impl SourceOrder {
             let single_page = a.page() == sources[0].units[r0[1] - 1].page()
                 && b.page() == sources[1].units[r1[1] - 1].page();
             let same_page = single_page && a.page() == b.page();
-            let same_origin = slot_origin(a, docs[0]) == slot_origin(b, docs[1]);
+            let same_origin = same_slot_alignment(a, docs[0], b, docs[1]);
             let both_running = is_running(0, r0) && is_running(1, r1);
             let same_running_slot = same_origin
                 && ((is_running(0, r0) && in_edge(1, r1))
@@ -1041,6 +1085,72 @@ impl SourceOrder {
             }
             stacked
         });
+        let folio_footer_units = [0, 1].map(|s| {
+            let units = sources[s].units;
+            let doc = docs[s];
+            let bnd = boundaries[s];
+            let mut out = Set::new();
+            let is_non_direct_stamp =
+                |k: usize| bottom_stamp_units[s].contains(&k) && !running[s].units.contains(&k);
+            let near_page_bottom = |p: usize, k: usize| -> bool {
+                prose(&units[k], doc) && {
+                    let ch = units[k].m.refs.iter().flatten().next().unwrap().ch(doc);
+                    doc.pages[p].height - ch.origin[1] <= 8. * ch.size
+                }
+            };
+            let footer_block_step = |m: usize| -> bool {
+                if m >= bnd.len()
+                    || !bnd[m]
+                    || !same_column(&units[m], &units[m + 1], doc)
+                    || (size(&units[m], doc) - size(&units[m + 1], doc)).abs() >= 0.5
+                {
+                    return false;
+                }
+                if is_non_direct_stamp(m) && is_non_direct_stamp(m + 1) {
+                    let end_ch = units[m].m.refs.iter().flatten().last().unwrap().ch(doc);
+                    let next_ch = units[m + 1].m.refs.iter().flatten().next().unwrap().ch(doc);
+                    let dy = next_ch.origin[1] - end_ch.origin[1];
+                    return dy > 2. && dy <= 2.5 * end_ch.size.max(next_ch.size);
+                }
+                true
+            };
+            for p in 0..doc.pages.len() {
+                crate::checkpoint();
+                let rows = page_range(units, p);
+                if rows.is_empty() {
+                    continue;
+                }
+                let is_footer_member =
+                    |k: usize| bottom_stamp_units[s].contains(&k) || running[s].units.contains(&k);
+                if !is_footer_member(rows.end - 1) {
+                    continue;
+                }
+                let mut start = rows.end - 1;
+                while start > rows.start
+                    && is_footer_member(start - 1)
+                    && footer_block_step(start - 1)
+                {
+                    start -= 1;
+                }
+                if start > rows.start && bnd[start - 1] {
+                    continue;
+                }
+                if !(start..rows.end).any(|k| running[s].units.contains(&k)) {
+                    continue;
+                }
+                if !(start..rows.end)
+                    .any(|k| is_non_direct_stamp(k) && near_page_bottom(p, k))
+                {
+                    continue;
+                }
+                for k in start..rows.end {
+                    if bottom_stamp_units[s].contains(&k) {
+                        out.insert(k);
+                    }
+                }
+            }
+            out
+        });
         let running_units = running.map(|r| r.units);
         Self {
             by_side: [old, revised],
@@ -1049,6 +1159,7 @@ impl SourceOrder {
             running: running_units,
             stamp_units,
             top_stamp_units,
+            folio_footer_units,
             stacked_bottom_stamps,
         }
     }
@@ -1088,10 +1199,14 @@ impl SourceOrder {
     }
 
     // For an interior cross-page seam, smaller-type stamps are established page
-    // furniture only when they sit in the top header band before the page's body
-    // prose or outside the body column. Smaller-type bottom lines aligned with
-    // the body column (whether one line or several) remain ambiguous between a
-    // clause/note and a footer, so their relative order is retained for review.
+    // furniture when they sit in the top header band before the page's body
+    // prose, belong to an outdented detached bottom footer stack whose stamp
+    // lines are compactly spaced (`dy <= 2.5 * size`), independently reach the
+    // bottom page-edge band (`height - y <= 8 * size`), and terminate on a
+    // confirmed direct running slot (such as `Page N of M`), or start in the
+    // outer left paper-edge margin band far outside the body column. Interior,
+    // body-column, or paragraph-spaced smaller-type lines remain ambiguous
+    // between a clause/note and a footer, so their relative order is retained.
     fn stamp_is_top_or_outdented(
         &self,
         mut range: Range<usize>,
@@ -1101,9 +1216,18 @@ impl SourceOrder {
         doc: &Doc,
     ) -> bool {
         let body_rows = body_column_rows(crossing, side, units, doc);
+        let left = body_rows
+            .iter()
+            .map(|&i| units[i].spans[0][0])
+            .fold(f64::INFINITY, f64::min);
         range.all(|k| {
+            let row_size = size(&units[k], doc);
+            let w0 = units[k].spans[0][0];
+            let outdented_left = !body_rows.iter().any(|&b| same_column(&units[k], &units[b], doc))
+                && w0 < left;
             self.top_stamp_units[side].contains(&k)
-                || !body_rows.iter().any(|&b| same_column(&units[k], &units[b], doc))
+                || (outdented_left && self.folio_footer_units[side].contains(&k))
+                || (outdented_left && w0 <= 6. * row_size && left >= 2. * w0)
         })
     }
 
@@ -1142,27 +1266,14 @@ impl SourceOrder {
         let mut conflicts = Vec::new();
         for row in candidates {
             crate::checkpoint();
-            let smaller_stamp = self.is_smaller_stamp(row, crossing, sources, docs);
-            if (smaller_stamp
-                && (0..2).all(|s| {
-                    self.stamp_is_top_or_outdented(
-                        row[s][0]..row[s][1],
-                        crossing,
-                        s,
-                        sources[s].units,
-                        docs[s],
-                    )
-                }))
-                || !(0..2).all(|s| {
-                    in_body_lane(row[s][0]..row[s][1], crossing, s, sources[s].units, docs[s])
-                })
-            {
+            if !(0..2).all(|s| {
+                in_body_lane(row[s][0]..row[s][1], crossing, s, sources[s].units, docs[s])
+            }) {
                 continue;
             }
-            // Once the intervening range is paired, its position on either
-            // side is evidence even if it lies outside the discovery bounds.
-            // Compare common words on opposite sides of that range. A length
-            // change by itself cannot make any common word cross the range.
+            // Obtain the relative-order inversion fact across the paired range
+            // first, before evaluating whether independent page-margin evidence
+            // confirms a fixed header or footer role.
             let mut switched = word_pairs().filter(|pair| {
                 (words[0][pair[0]].span.unit < row[0][0]) != (words[1][pair[1]].span.unit < row[1][0])
             });
@@ -1186,6 +1297,20 @@ impl SourceOrder {
                 } else {
                     break;
                 }
+            }
+            let smaller_stamp = self.is_smaller_stamp(row, crossing, sources, docs);
+            if smaller_stamp
+                && (0..2).all(|s| {
+                    self.stamp_is_top_or_outdented(
+                        row[s][0]..row[s][1],
+                        crossing,
+                        s,
+                        sources[s].units,
+                        docs[s],
+                    )
+                })
+            {
+                continue;
             }
             let phrases = [0, 1].map(|s| {
                 words[s][first[s]..=phrase_last[s]]
@@ -1414,12 +1539,8 @@ impl SourceOrder {
                 let stacked_in_body_col = (0..2).all(|s| {
                     let u = sources[s].units;
                     let range = row[s][0]..row[s][1];
-                    let body_rows = body_column_rows(crossing, s, u, docs[s]);
                     range.clone().any(|k| self.stacked_bottom_stamps[s].contains(&k))
-                        && !range.clone().all(|k| self.top_stamp_units[s].contains(&k))
-                        && range
-                            .clone()
-                            .any(|k| body_rows.iter().any(|&b| same_column(&u[k], &u[b], docs[s])))
+                        && !self.stamp_is_top_or_outdented(range.clone(), crossing, s, u, docs[s])
                         && in_body_lane(range, crossing, s, u, docs[s])
                 });
                 if stacked_in_body_col && row[peer][1] <= start {
@@ -1564,7 +1685,7 @@ pub fn plan(
         collect_crossings(&mut seeds, sources, docs, side);
     }
     let running = (!seeds.is_empty())
-        .then(|| [0, 1].map(|s| running_page_slots(sources[s], boundaries[s], docs[s])));
+        .then(|| [0, 1].map(|s| running_page_slots(sources[s].units, boundaries[s], docs[s])));
     let mut seed_done = vec![false; seeds.len()];
     let mut tested_pairs = Map::<[Span; 2], bool>::new();
     let mut tested_local = Map::<[Span; 2], u64>::new();
@@ -2119,19 +2240,35 @@ pub fn plan(
                 if a.m.raw != b.m.raw && shared_label.is_none() {
                     continue;
                 }
+                if old == new
+                    && a.m.raw == b.m.raw
+                    && running.as_ref().is_some_and(|rm| {
+                        rm[0].spans.contains(&[i, i + 1]) && rm[1].spans.contains(&[j, j + 1])
+                    })
+                {
+                    result.page_rows.push([i, j]);
+                    continue;
+                }
                 // Matching text at the same page slot still needs independent
                 // local context. Step past fragments already paired as body
-                // text, since repagination can move them past this row.
+                // text and running page-slot furniture, since neither
+                // identifies an independent local record on this page.
+                let is_running_unit = |side: usize, k: usize| {
+                    running
+                        .as_ref()
+                        .is_some_and(|rm| rm[side].units.contains(&k))
+                };
                 let preceding = [0, 1].map(|side| {
                     (rows[side].start..[i, j][side])
                         .rev()
-                        .find(|k| !joined_rows[side].contains(k))
+                        .find(|&k| !joined_rows[side].contains(&k) && !is_running_unit(side, k))
                 });
                 // Identical text at the start of both pages can use a shared
                 // following source. Existing preceding text takes priority.
                 let context = if preceding == [None, None] && shared_label.is_none() {
                     [0, 1].map(|side| {
-                        ([i, j][side] + 1..rows[side].end).find(|k| !joined_rows[side].contains(k))
+                        ([i, j][side] + 1..rows[side].end)
+                            .find(|&k| !joined_rows[side].contains(&k) && !is_running_unit(side, k))
                     })
                 } else {
                     preceding

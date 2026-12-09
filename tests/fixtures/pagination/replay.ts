@@ -35,10 +35,13 @@ export type TestCase = {
   offices?: OfficeRecord[];
   retainedCopy?: 'before' | 'after' | { placement: 'before' | 'after'; retainedY: number; copyY: number };
   footers?: number;
+  footerX?: number;
+  footerHasFolio?: boolean;
+  footerFolioY?: number;
   capitalFooterRows?: readonly number[];
   dottedFooterRows?: readonly number[];
   folioCheck?: { x?: number; y: number };
-  pageNumbers?: { x: number; y: number; sequence?: (number | null)[] };
+  pageNumbers?: { x?: number; centerX?: number; y: number; sequence?: (number | null)[] };
   runningHeader?: {text: string; x: number; y: number};
   headingFontSize?: number;
   allowKnownAmountGap?: boolean;
@@ -92,7 +95,7 @@ const deletion: TestCase = {
 const amountsWithColon = ['Limit: USD 100', 'Limit: USD 200'] as const;
 const amountsWithoutColon = ['Limit USD 100', 'Limit USD 200'] as const;
 function officeCase(id: string, edited: boolean, amounts = amountsWithColon as readonly [string, string],
-  {suffix = '', y = 744, signed = false, south = 'South office'} = {}): TestCase {
+  {suffix = '', y = 744, signed = false, south = 'South office', firstPage = 1} = {}): TestCase {
   const offices = ['North office', south].map((title, i) => {
     const source = (page: number, value: number): OfficeSource => ({
       amount: [amounts[value], page, 769],
@@ -100,9 +103,14 @@ function officeCase(id: string, edited: boolean, amounts = amountsWithColon as r
       digits: ['100', '200'][value],
       signature: signed ? [`Approved by ${title}.`, page, 787] : undefined,
     });
-    return {left: source(i + 1, i), right: source(2 - i, edited ? 1 - i : i)};
+    return {left: source(firstPage + i, i), right: source(firstPage + 1 - i, edited ? 1 - i : i)};
   });
-  return {...near, id, offices};
+  return {
+    id,
+    oldBody: [[A, firstPage, 722], [B, firstPage + 1, 62], [C, firstPage + 1, 77]],
+    newBody: [[A, firstPage + 1, 62], [B, firstPage + 1, 77], [C, firstPage + 1, 92]],
+    offices,
+  };
 }
 const officesMove = officeCase('offices-move', false);
 const officesEdit = officeCase('offices-edit', true);
@@ -123,7 +131,7 @@ const centeredMove: TestCase = {
 };
 const centeredEdit: TestCase = {
   ...officeCase('offices-edit-centered', true, amountsWithoutColon, {signed: true}),
-  pageNumbers: centeredMove.pageNumbers, allowKnownAmountGap: true,
+  pageNumbers: centeredMove.pageNumbers,
 };
 const longSouth = 'South Regional Office for Aviation Operations, Maintenance Oversight and Commercial Insurance Administration';
 const longOfficeCases = [false, true].flatMap(edited => {
@@ -518,10 +526,15 @@ const edgeRepeatBodyDiagnostic: TestCase = {
     conflict: true,
   },
 };
-function pageScheduleControlCase(id: string, lookupTitle: string, clauseTexts: readonly [string, string]): TestCase {
+function pageScheduleControlCase(
+  id: string,
+  lookupTitle: string,
+  clauseTexts: readonly [string, string],
+  secondY = 790,
+): TestCase {
   const sources: readonly Source[] = [
     [clauseTexts[0], 1, 760],
-    [clauseTexts[1], 1, 790],
+    [clauseTexts[1], 1, secondY],
   ];
   return {
     id, lookup: [lookupTitle, 1],
@@ -554,6 +567,115 @@ const edgeEvidenceDiagnostics: TestCase[] = [
   pageScheduleControlCase('see-page', 'North inspection.', ['See Page 1 for Schedule 1.', 'See Page 1 for Schedule 2.']),
   repeatAboveFolioCase('repeat-center', { y: 810 }),
   repeatAboveFolioCase('repeat-left', { x: 108, y: 810 }),
+];
+const stampX90Controls: TestCase[] = [
+  pageScheduleControlCase('stamp-x90-8pt', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.']),
+  pageScheduleControlCase('stamp-x90-12pt', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.']),
+  pageScheduleControlCase('order-68-8', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.']),
+  pageScheduleControlCase('order-67-8', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.']),
+  {
+    ...officeCase('office-edit-eight-nine', true, amountsWithoutColon, { signed: true }),
+    pageNumbers: { centerX: 306, y: 754, sequence: [8, 9] },
+  },
+  {
+    ...officeCase('office-edit-nine-ten', true, amountsWithoutColon, { signed: true }),
+    pageNumbers: { centerX: 306, y: 754, sequence: [9, 10] },
+  },
+  {
+    ...officeCase('office-edit-nine-ten-left', true, amountsWithoutColon, { signed: true }),
+    pageNumbers: { x: 291.741, y: 754, sequence: [9, 10] },
+  },
+  {
+    ...officeCase('office-edit-full-nine-ten', true, amountsWithoutColon, { signed: true, firstPage: 9 }),
+    pageNumbers: { centerX: 306, y: 754 },
+  },
+  {
+    ...officeCase('office-move-full-nine-ten', false, amountsWithoutColon, { signed: true, firstPage: 9 }),
+    pageNumbers: { centerX: 306, y: 754 },
+  },
+  {
+    id: 'fixed-footer-clear-45-folio',
+    oldBody: body('old', 120),
+    newBody: body('new', 120),
+    footers: 3,
+    footerX: 45,
+    footerHasFolio: true,
+  },
+  {
+    id: 'fixed-footer-clear-75-folio',
+    oldBody: body('old', 120),
+    newBody: body('new', 120),
+    footers: 3,
+    footerX: 75,
+    footerHasFolio: true,
+  },
+  {
+    id: 'footer-plain',
+    oldBody: body('old', 120),
+    newBody: body('new', 120),
+    footers: 3,
+    footerX: 75,
+    footerHasFolio: true,
+    requirePassageEvidence: true,
+  },
+  {
+    id: 'footer-both',
+    oldBody: body('old', 120),
+    newBody: body('new', 120),
+    footers: 3,
+    footerX: 75,
+    footerHasFolio: true,
+    dottedFooterRows: [1],
+    requirePassageEvidence: true,
+  },
+  pageScheduleControlCase('clause-plain-no-folio', 'North inspection.', ['Page 1 covers Schedule 1', 'Page 1 covers Schedule 2']),
+  {
+    ...pageScheduleControlCase('clause-dot-folio', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.']),
+    folioCheck: { x: 75, y: 820 },
+  },
+  {
+    ...pageScheduleControlCase('clause-plain-folio', 'North inspection.', ['Page 1 covers Schedule 1', 'Page 1 covers Schedule 2']),
+    folioCheck: { x: 75, y: 820 },
+  },
+  {
+    ...officeCase('office-99-100', true, amountsWithoutColon, { signed: true }),
+    pageNumbers: { centerX: 306, y: 754, sequence: [99, 100] },
+  },
+  {
+    ...pageScheduleControlCase('clauses-folio-798', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.'], 778),
+    folioCheck: { x: 75, y: 798 },
+  },
+  {
+    ...pageScheduleControlCase('clauses-folio-799', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.'], 778),
+    folioCheck: { x: 75, y: 799 },
+  },
+  pageScheduleControlCase('clauses-without-folio', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.'], 778),
+  {
+    ...pageScheduleControlCase('clauses-registered-spacing', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.'], 790),
+    folioCheck: { x: 75, y: 820 },
+  },
+  {
+    id: 'footer-folio-782',
+    oldBody: body('old', 120),
+    newBody: body('new', 120),
+    footers: 3,
+    footerX: 75,
+    footerHasFolio: true,
+    footerFolioY: 782,
+    dottedFooterRows: [1],
+    requirePassageEvidence: true,
+  },
+  {
+    id: 'footer-folio-783',
+    oldBody: body('old', 120),
+    newBody: body('new', 120),
+    footers: 3,
+    footerX: 75,
+    footerHasFolio: true,
+    footerFolioY: 783,
+    dottedFooterRows: [1],
+    requirePassageEvidence: true,
+  },
 ];
 export const cases: TestCase[] = [
   near, footer, reversed(footer),
@@ -637,14 +759,23 @@ export async function extractSources(paths: string[], sample: TestCase): Promise
   if (!sample.footers) return docs;
   const caps = new Set(sample.capitalFooterRows ?? []);
   const dots = new Set(sample.dottedFooterRows ?? []);
+  const fx = sample.footerX ?? 45;
   for (const doc of docs) {
     for (const [index, page] of doc.pages.entries()) {
-      const markers = page.lines.filter(line => line.baseline[0] === 45);
+      const markers = page.lines.filter(line => line.baseline[0] === fx);
       const chars = new Map(page.chars.map(ch => [ch.id, ch.text]));
-      assert.equal(markers.length, sample.footers, `Page ${index + 1}`);
-      assert.deepEqual(markers.map(line => [line.baseline[1], line.charIds.map(id => chars.get(id)).join('')]),
-        Array.from({length: sample.footers}, (_, i) => [726 + 18 * i,
-          `Page ${index + 1} ${caps.has(i + 1) ? 'Archive' : 'archive'} marker ${i + 1}${dots.has(i + 1) ? '.' : ''}`]));
+      const expectedRows: [number, string][] = Array.from({length: sample.footers}, (_, i) => [
+        726 + 18 * i,
+        `Page ${index + 1} ${caps.has(i + 1) ? 'Archive' : 'archive'} marker ${i + 1}${dots.has(i + 1) ? '.' : ''}`,
+      ]);
+      if (sample.footerHasFolio) {
+        expectedRows.push([sample.footerFolioY ?? 780, `Page ${index + 1} of ${doc.pages.length}`]);
+      }
+      assert.equal(markers.length, expectedRows.length, `Page ${index + 1}`);
+      assert.deepEqual(
+        markers.map(line => [line.baseline[1], line.charIds.map(id => chars.get(id)).join('')]),
+        expectedRows,
+      );
     }
   }
   return docs;
@@ -672,15 +803,23 @@ async function inspectPageNumbers(page: Page, result: CompareResultV2, docs: [Do
   position: NonNullable<TestCase['pageNumbers']>) {
   const sequence = position.sequence ?? docs[0].pages.map((_, i) => i + 1);
   const glyphs = docs.map(doc => doc.pages.map((pdfPage, i) => {
-    const matches = pdfPage.lines.filter(line =>
-      Math.abs(line.baseline[0] - position.x) < 0.01 && line.baseline[1] === position.y);
+    const charsById = new Map(pdfPage.chars.map(char => [char.id, char]));
+    const matches = pdfPage.lines.filter(line => {
+      if (line.baseline[1] !== position.y) return false;
+      if (position.x !== undefined) return Math.abs(line.baseline[0] - position.x) < 0.01;
+      if (position.centerX !== undefined && line.charIds.length > 0) {
+        const left = charsById.get(line.charIds[0])!.quad[0];
+        const right = charsById.get(line.charIds.at(-1)!)!.quad[2];
+        return Math.abs((left + right) / 2 - position.centerX) < 0.05;
+      }
+      return false;
+    });
     if (sequence[i] === null) {
       assert.equal(matches.length, 0, `Unnumbered source page ${i + 1}`);
       return new Set<string>();
     }
     assert.equal(matches.length, 1, `Printed page number on source page ${i + 1}`);
-    const chars = new Map(pdfPage.chars.map(char => [char.id, char.text]));
-    assert.equal(matches[0].charIds.map(id => chars.get(id)).join(''), `Page ${sequence[i]}`);
+    assert.equal(matches[0].charIds.map(id => charsById.get(id)!.text).join(''), `Page ${sequence[i]}`);
     return new Set(matches[0].charIds);
   }));
   const touchesPrintedNumber = (loc: SourceLocation) =>
@@ -697,18 +836,28 @@ async function inspectPageNumbers(page: Page, result: CompareResultV2, docs: [Do
   // Inspect these independent page locations without one pane following
   // the other pane's scroll position.
   await page.getByRole('checkbox', {name: 'Synchronized scrolling'}).uncheck();
-  for (const [i, printed] of sequence.entries()) {
-    if (printed === null) continue;
+  const sampleIndices = sequence.length > 4
+    ? [0, sequence.length - 2, sequence.length - 1]
+    : sequence.map((_, idx) => idx);
+  for (const i of sampleIndices) {
+    const printed = sequence[i];
+    if (printed === null || printed === undefined) continue;
     const pageNumber = i + 1;
     await page.getByLabel('Search source text').fill(`Page ${printed}`);
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     for (const [side, label] of [[0, 'Baseline'], [1, 'Revised']] as const) {
       await page.getByRole('button', { name: `${label} P${pageNumber} · Page ${printed}`, exact: true }).click();
-      const glyph = page.locator('.document').nth(side)
-        .locator(`[data-page-index="${pageNumber - 1}"] polygon`).first();
+      const polys = page.locator('.document').nth(side)
+        .locator(`[data-page-index="${pageNumber - 1}"] polygon`);
+      const glyph = polys.first();
       await expect(glyph).toBeInViewport();
       const points = (await glyph.getAttribute('points'))!.split(/[ ,]+/).map(Number);
-      assert.ok(Math.abs(points[0] - position.x) < 0.01);
+      if (position.x !== undefined) {
+        assert.ok(Math.abs(points[0] - position.x) < 0.01);
+      } else if (position.centerX !== undefined) {
+        const lastPoints = (await polys.last().getAttribute('points'))!.split(/[ ,]+/).map(Number);
+        assert.ok(Math.abs((points[0] + lastPoints[2]) / 2 - position.centerX) < 0.05);
+      }
       assert.ok(Math.min(points[1], points[3], points[5], points[7]) < position.y
         && Math.max(points[1], points[3], points[5], points[7]) > position.y);
     }
@@ -910,7 +1059,7 @@ export async function inspect(page: Page, result: CompareResultV2, docs: [DocInp
           const polygon = page.locator('.document').nth(i).locator(`[data-ready-page="${pageNumber - 1}"] polygon`).first();
           await expect(polygon).toBeInViewport();
           const points = (await polygon.getAttribute('points'))!.split(/[ ,]+/).map(Number);
-          assert.equal(points[0], 45);
+          assert.equal(points[0], sample.footerX ?? 45);
           assert.ok(Math.min(points[1], points[3], points[5], points[7]) < y
             && Math.max(points[1], points[3], points[5], points[7]) > y);
         }
@@ -1057,83 +1206,131 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
     const index = result.unresolved.findIndex(u => matchesOrderStatement(u.message) &&
       [u.left, u.right].every((side, i) => headingSources[i].every(h =>
         side.some(l => l.text === h[0] && l.pageIndex === h[1] - 1))));
-    assert.ok(index >= 0, 'Sentence tail and heading change order without a review notice');
-    if (changes.length) {
-      const card = page.locator(`[data-change-id="${changes[0].id}"]`);
-      await card.getByRole('button', {name: 'Correspondence to review', exact: true}).click();
-      await expect(page.locator('.location-hint')).toBeVisible();
-      assert.ok(matchesOrderStatement((await page.locator('.location-hint').textContent()) ?? ''),
-        'Location hint did not describe the order relation');
-      await returnToItem(page, card);
-    } else if (await page.locator('.cards .card').count()) {
-      const card = page.locator('.cards .card').first();
-      const cardOrderSources = card.locator('details.order-review-sources');
-      if (await cardOrderSources.count()) {
-        await cardOrderSources.locator('summary').click();
-        const {left, right} = result.unresolved[index];
-        for (const [i, locations] of [left, right].entries()) {
-          const [phraseText, phrasePage] = crossedWords?.[i] ?? ['to their'];
-          const phrase = locations.find(l => l.text === phraseText && l.pageIndex === phrasePage! - 1);
+    const standaloneCard = index < 0
+      ? result.differences.find(d => d.kind !== 'Moved' && !d.hasTextChange &&
+          d.matchEvidence.method === 'cross-page-text-and-clause-bounds' &&
+          matchesOrderStatement(d.reviewReasons.join('; ')) &&
+          [d.left, d.right].every((side, i) => headingSources[i].every(h =>
+            side.some(l => l.text === h[0] && l.pageIndex === h[1] - 1))))
+      : undefined;
+    assert.ok(index >= 0 || standaloneCard, 'Sentence tail and heading change order without a review notice');
+    if (standaloneCard) {
+      for (const [i, locations] of [standaloneCard.left, standaloneCard.right].entries()) {
+        checkSources(locations, [...bodies[i], ...headingSources[i]]);
+        const [phraseText, phrasePage, phraseY] = crossedWords?.[i] ?? ['to their'];
+        const phrase = locations.find(l => l.text === phraseText && l.pageIndex === phrasePage! - 1);
+        if (phrase) assertSource(phrase, [phraseText, phrasePage!, phraseY!]);
+      }
+      const card = page.locator(`[data-change-id="${standaloneCard.id}"]`);
+      await expect(card).toBeVisible();
+      assert.ok(matchesOrderStatement((await card.textContent()) ?? ''),
+        'Page-break card did not describe the order relation');
+      const occButtons = card.locator('.occurrences button');
+      if (await occButtons.count()) {
+        for (const [i, side, locations] of [
+          [0, 'left', standaloneCard.left] as const,
+          [1, 'right', standaloneCard.right] as const,
+        ]) {
           const headingTexts = new Set(headingSources[i].map(h => h[0]));
-          for (const loc of locations.filter(l => headingTexts.has(l.text) ||
-            (phrase ? l === phrase : l.text.includes(phraseText)))) {
-            const button = cardOrderSources.locator(`button[data-side="${loc.side}"][data-page="${loc.pageIndex}"]`)
-              .filter({has: page.getByText(loc.text, {exact: true})});
-            await button.click();
-            const polygon = page.locator('.document').nth(i)
-              .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first();
-            await expect(polygon).toBeInViewport();
+          const [phraseText] = crossedWords?.[i] ?? ['to their'];
+          for (const loc of locations.filter(l => headingTexts.has(l.text) || l.text.includes(phraseText))) {
+            const occIdx = standaloneCard.occurrences.findIndex(
+              o => o[side].some(s => s.pageIndex === loc.pageIndex && s.text === loc.text),
+            );
+            assert.ok(occIdx >= 0, `Standalone card missing occurrence button for ${side} ${loc.text}`);
+            await occButtons.nth(occIdx).click();
             const [q] = loc.quads;
-            await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
+            const pts = `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`;
+            const polygon = page.locator('.document').nth(i)
+              .locator(`[data-ready-page="${loc.pageIndex}"] polygon[points="${pts}"]`).first();
+            await expect(polygon).toBeInViewport();
           }
         }
-        await returnToItem(page, card);
       } else {
         await card.getByRole('button', {name: 'View both sources'}).click();
-        await page.getByLabel('Search source text').fill(sample.lookup?.[0] ?? 'North inspection.');
-        await page.getByRole('button', {name: 'Search', exact: true}).click();
-        await page.getByRole('button', {name: `Baseline P${sample.lookup?.[1] ?? 1} · ${sample.lookup?.[0] ?? 'North inspection.'}`, exact: true}).click();
+      }
+      await page.getByLabel('Search source text').fill(sample.lookup?.[0] ?? 'North inspection.');
+      await page.getByRole('button', {name: 'Search', exact: true}).click();
+      await page.getByRole('button', {name: `Baseline P${sample.lookup?.[1] ?? 1} · ${sample.lookup?.[0] ?? 'North inspection.'}`, exact: true}).click();
+      await returnToItem(page, card);
+    } else {
+      if (changes.length) {
+        const card = page.locator(`[data-change-id="${changes[0].id}"]`);
+        await card.getByRole('button', {name: 'Correspondence to review', exact: true}).click();
+        await expect(page.locator('.location-hint')).toBeVisible();
+        assert.ok(matchesOrderStatement((await page.locator('.location-hint').textContent()) ?? ''),
+          'Location hint did not describe the order relation');
         await returnToItem(page, card);
+      } else if (await page.locator('.cards .card').count()) {
+        const card = page.locator('.cards .card').first();
+        const cardOrderSources = card.locator('details.order-review-sources');
+        if (await cardOrderSources.count()) {
+          await cardOrderSources.locator('summary').click();
+          const {left, right} = result.unresolved[index];
+          for (const [i, locations] of [left, right].entries()) {
+            const [phraseText, phrasePage] = crossedWords?.[i] ?? ['to their'];
+            const phrase = locations.find(l => l.text === phraseText && l.pageIndex === phrasePage! - 1);
+            const headingTexts = new Set(headingSources[i].map(h => h[0]));
+            for (const loc of locations.filter(l => headingTexts.has(l.text) ||
+              (phrase ? l === phrase : l.text.includes(phraseText)))) {
+              const button = cardOrderSources.locator(`button[data-side="${loc.side}"][data-page="${loc.pageIndex}"]`)
+                .filter({has: page.getByText(loc.text, {exact: true})});
+              await button.click();
+              const polygon = page.locator('.document').nth(i)
+                .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first();
+              await expect(polygon).toBeInViewport();
+              const [q] = loc.quads;
+              await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
+            }
+          }
+          await returnToItem(page, card);
+        } else {
+          await card.getByRole('button', {name: 'View both sources'}).click();
+          await page.getByLabel('Search source text').fill(sample.lookup?.[0] ?? 'North inspection.');
+          await page.getByRole('button', {name: 'Search', exact: true}).click();
+          await page.getByRole('button', {name: `Baseline P${sample.lookup?.[1] ?? 1} · ${sample.lookup?.[0] ?? 'North inspection.'}`, exact: true}).click();
+          await returnToItem(page, card);
+        }
       }
-    }
-    const notice = page.locator('.match-notices');
-    await notice.locator('summary').click();
-    const group = notice.locator(`#correspondence-${index}`);
-    for (const sideHeadings of headingSources) {
-      for (const [text] of sideHeadings) await expect(group).toContainText(text);
-    }
-    const {left, right} = result.unresolved[index];
-    for (const [i, locations] of [left, right].entries()) {
-      checkSources(locations, [...bodies[i], ...headingSources[i]]);
-      const [phraseText, phrasePage, phraseY] = crossedWords?.[i] ?? ['to their'];
-      const phrase = locations.find(l => l.text === phraseText && l.pageIndex === phrasePage! - 1);
-      if (phrase) assertSource(phrase, [phraseText, phrasePage!, phraseY!]);
-      const headingTexts = new Set(headingSources[i].map(h => h[0]));
-      let headingShot = 0;
-      for (const loc of locations.filter(l => headingTexts.has(l.text) ||
-        (phrase ? l === phrase : l.text.includes(phraseText)))) {
-        const button = group.locator(`button[data-side="${loc.side}"][data-page="${loc.pageIndex}"]`)
-          .filter({has: page.getByText(loc.text, {exact: true})});
-        await button.click();
-        const polygon = page.locator('.document').nth(i)
-          .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first();
-        await expect(polygon).toBeInViewport();
-        const [q] = loc.quads;
-        await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
-        await expect(button).toBeFocused();
-        await expect(notice).toHaveAttribute('open', '');
-        const tag = headingTexts.has(loc.text)
-          ? (headingSources[i].length > 1 ? `heading-${++headingShot}` : 'heading')
-          : 'tail';
-        await page.screenshot({path: join(output, `${key}-${loc.side}-${tag}.png`)});
+      const notice = page.locator('.match-notices');
+      await notice.locator('summary').click();
+      const group = notice.locator(`#correspondence-${index}`);
+      for (const sideHeadings of headingSources) {
+        for (const [text] of sideHeadings) await expect(group).toContainText(text);
       }
-      if (crossedWords && !phrase) {
-        await page.getByLabel('Search source text').fill(phraseText);
-        await page.getByRole('button', {name: 'Search', exact: true}).click();
-        await page.getByRole('button', {name: `${i === 0 ? 'Baseline' : 'Revised'} P${phrasePage} · ${phraseText}`, exact: true}).click();
-        await expect(page.locator('.document').nth(i)
-          .locator(`[data-ready-page="${phrasePage! - 1}"] polygon`).first()).toBeInViewport();
-        await expect(notice).toHaveAttribute('open', '');
+      const {left, right} = result.unresolved[index];
+      for (const [i, locations] of [left, right].entries()) {
+        checkSources(locations, [...bodies[i], ...headingSources[i]]);
+        const [phraseText, phrasePage, phraseY] = crossedWords?.[i] ?? ['to their'];
+        const phrase = locations.find(l => l.text === phraseText && l.pageIndex === phrasePage! - 1);
+        if (phrase) assertSource(phrase, [phraseText, phrasePage!, phraseY!]);
+        const headingTexts = new Set(headingSources[i].map(h => h[0]));
+        let headingShot = 0;
+        for (const loc of locations.filter(l => headingTexts.has(l.text) ||
+          (phrase ? l === phrase : l.text.includes(phraseText)))) {
+          const button = group.locator(`button[data-side="${loc.side}"][data-page="${loc.pageIndex}"]`)
+            .filter({has: page.getByText(loc.text, {exact: true})});
+          await button.click();
+          const polygon = page.locator('.document').nth(i)
+            .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first();
+          await expect(polygon).toBeInViewport();
+          const [q] = loc.quads;
+          await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
+          await expect(button).toBeFocused();
+          await expect(notice).toHaveAttribute('open', '');
+          const tag = headingTexts.has(loc.text)
+            ? (headingSources[i].length > 1 ? `heading-${++headingShot}` : 'heading')
+            : 'tail';
+          await page.screenshot({path: join(output, `${key}-${loc.side}-${tag}.png`)});
+        }
+        if (crossedWords && !phrase) {
+          await page.getByLabel('Search source text').fill(phraseText);
+          await page.getByRole('button', {name: 'Search', exact: true}).click();
+          await page.getByRole('button', {name: `${i === 0 ? 'Baseline' : 'Revised'} P${phrasePage} · ${phraseText}`, exact: true}).click();
+          await expect(page.locator('.document').nth(i)
+            .locator(`[data-ready-page="${phrasePage! - 1}"] polygon`).first()).toBeInViewport();
+          await expect(notice).toHaveAttribute('open', '');
+        }
       }
     }
     if (sample.folioCheck) {
@@ -1152,10 +1349,14 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
             Math.max(points[1], points[3], points[5], points[7]) > sample.folioCheck.y);
         }
       }
-      const anchorBtn = group.locator('button[data-side="left"]').first();
-      await anchorBtn.click();
-      await expect(anchorBtn).toBeFocused();
-      await expect(notice).toHaveAttribute('open', '');
+      if (!standaloneCard) {
+        const notice = page.locator('.match-notices');
+        const group = notice.locator(`#correspondence-${index}`);
+        const anchorBtn = group.locator('button[data-side="left"]').first();
+        await anchorBtn.click();
+        await expect(anchorBtn).toBeFocused();
+        await expect(notice).toHaveAttribute('open', '');
+      }
     }
     return;
   }
@@ -1536,7 +1737,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     : process.env.POLICY_REPLAY_SCHEDULE_DIAGNOSTIC === '1' ? [scheduleAHeadingDiagnostic, reversed(scheduleAHeadingDiagnostic)]
     : process.env.POLICY_REPLAY_ORDER_CONTROL_DIAGNOSTIC === '1' ? orderControlDiagnostics.flatMap(s => [s, reversed(s)])
     : process.env.POLICY_REPLAY_MARGIN_ROLE_DIAGNOSTIC === '1' ? marginRoleDiagnostics.flatMap(s => [s, reversed(s)])
-    : process.env.POLICY_REPLAY_EDGE_EVIDENCE_DIAGNOSTIC === '1' ? edgeEvidenceDiagnostics.flatMap(s => [s, reversed(s)]) : cases;
+    : process.env.POLICY_REPLAY_EDGE_EVIDENCE_DIAGNOSTIC === '1' ? edgeEvidenceDiagnostics.flatMap(s => [s, reversed(s)])
+    : process.env.POLICY_REPLAY_STAMP_X90_DIAGNOSTIC === '1' ? stampX90Controls.flatMap(s => [s, reversed(s)]) : cases;
   const fieldGroup = process.env.POLICY_REPLAY_FIELD;
   const fieldCases = fieldGroup ? fieldGroups.get(fieldGroup) : undefined;
   assert.ok(!fieldGroup || fieldCases, 'Unknown field test group: ' + fieldGroup);

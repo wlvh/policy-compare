@@ -985,7 +985,11 @@ repeat = "Original logs remain on site."
 for name, title, hx, hy, cx, size in (
         ("page-clauses", "North inspection.", 108, 180, 108, 10),
         ("page-bound", "Page 1 coverage conditions.", 98, 70, 60, 10),
-        ("see-page", "North inspection.", 108, 180, 108, 10)):
+        ("see-page", "North inspection.", 108, 180, 108, 10),
+        ("stamp-x90-8pt", "North inspection.", 108, 180, 90, 8),
+        ("stamp-x90-12pt", "North inspection.", 108, 180, 90, 12),
+        ("order-68-8", "North inspection.", 108, 180, 68, 8),
+        ("order-67-8", "North inspection.", 108, 180, 67, 8)):
     folder = out / name
     folder.mkdir()
     for new in (False, True):
@@ -1035,5 +1039,207 @@ for name, folio in (("repeat-center", "center"), ("repeat-left", "left")):
                 pdf.drawString(108, 40, f"Page {page} of 2")
             pdf.showPage()
         pdf.save()
+
+for name, edit_flag, start_num, align, preface in (
+        ("office-edit-eight-nine", True, 8, "center", 0),
+        ("office-edit-nine-ten", True, 9, "center", 0),
+        ("office-edit-nine-ten-left", True, 9, "left", 0),
+        ("office-edit-full-nine-ten", True, 9, "center", 8),
+        ("office-move-full-nine-ten", False, 9, "center", 8)):
+    folder = out / name
+    folder.mkdir()
+    for new in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                            pagesize=(612, 792), invariant=1)
+        for p in range(1, preface + 1):
+            pdf.setFont("Helvetica", 11)
+            pdf.drawString(108, 610, f"Preface part {p} contains unchanged records.")
+            pdf.setFont("Helvetica", 9)
+            pdf.drawCentredString(306, 38, f"Page {p}")
+            pdf.showPage()
+        for page in (1, 2):
+            pdf.setFont("Helvetica", 11)
+            if page == 1:
+                pdf.drawString(108, 610, "Inspection procedure.")
+            else:
+                pdf.drawString(108, 540, "Record retention.")
+            groups = ([], [A, B, C]) if new else ([A], [B, C])
+            lines = groups[page - 1]
+            y_pos = 70 + 15 * (len(lines) - 1) if page == 1 else 730
+            for idx, text in enumerate(lines):
+                pdf.drawString(108, y_pos - 15 * idx, text)
+            pdf.setFont("Helvetica", 9)
+            north = (page == 1) == (not new)
+            amt = (100 if north else 200) if (not new or not edit_flag) else (200 if north else 100)
+            office = "North office" if north else "South office"
+            pdf.drawString(45, 48, office)
+            folio_txt = f"Page {start_num + page - 1}"
+            if align == "left":
+                pdf.drawString(291.741, 38, folio_txt)
+            else:
+                pdf.drawCentredString(306, 38, folio_txt)
+            pdf.drawString(45, 23, f"Limit USD {amt}")
+            pdf.drawString(45, 5, f"Approved by {office}.")
+            pdf.showPage()
+        pdf.save()
+
+for x_pos in (45, 75):
+    folder = out / f"fixed-footer-clear-{x_pos}-folio"
+    folder.mkdir()
+    for new in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                            pagesize=(612, 792), invariant=1)
+        for page in (1, 2):
+            pdf.setFont("Helvetica", 11)
+            if page == 1:
+                pdf.drawString(108, 610, "Inspection procedure.")
+            else:
+                pdf.drawString(108, 540, "Record retention.")
+            groups = ([A], [B, C]) if not new else ([], [A, B, C])
+            top_y = 120 if page == 1 else 730
+            for idx, text in enumerate(groups[page - 1]):
+                pdf.drawString(108, top_y - 15 * idx, text)
+            pdf.setFont("Helvetica", 8)
+            for idx in range(3):
+                pdf.drawString(x_pos, 66 - 18 * idx, f"Page {page} archive marker {idx + 1}")
+            pdf.drawString(x_pos, 12, f"Page {page} of 2")
+            pdf.showPage()
+        pdf.save()
+
+for mark_mode in ("plain", "both"):
+    folder = out / f"footer-{mark_mode}"
+    folder.mkdir()
+    for new in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                            pagesize=(612, 792), invariant=1)
+        for p_no in (1, 2):
+            pdf.setFont("Helvetica", 11)
+            pdf.drawString(108, 792 - (182 if p_no == 1 else 252),
+                           "Inspection procedure." if p_no == 1 else "Record retention.")
+            groups = ([], [A, B, C]) if new else ([A], [B, C])
+            for idx, txt in enumerate(groups[p_no - 1]):
+                pdf.setFont("Helvetica", 11)
+                pdf.drawString(108, 792 - ((672 if p_no == 1 else 62) + 15 * idx), txt)
+            for idx in range(3):
+                dot = "." if idx == 0 and mark_mode == "both" else ""
+                pdf.setFont("Helvetica", 8)
+                pdf.drawString(75, 792 - (726 + 18 * idx), f"Page {p_no} archive marker {idx + 1}" + dot)
+            pdf.setFont("Helvetica", 8)
+            pdf.drawString(75, 792 - 780, f"Page {p_no} of 2")
+            pdf.showPage()
+        pdf.save()
+
+for case_name, has_dot, has_folio in (
+        ("clause-plain-no-folio", False, False),
+        ("clause-dot-folio", True, True),
+        ("clause-plain-folio", False, True)):
+    folder = out / case_name
+    folder.mkdir()
+    for new in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                            pagesize=(612, 850), invariant=1)
+        for p_no in (1, 2):
+            if p_no == 1:
+                pdf.setFont("Helvetica", 10)
+                pdf.drawString(108, 850 - 180, "North inspection.")
+                pdf.setFont("Helvetica", 10)
+                pdf.drawString(108, 850 - 635, first + (" " + last if new else ""))
+            else:
+                if not new:
+                    pdf.setFont("Helvetica", 10)
+                    pdf.drawString(108, 850 - 105, last)
+                pdf.setFont("Helvetica", 10)
+                pdf.drawString(108, 850 - 410, "Retain inspection records.")
+            for idx, y_val in enumerate((760, 790), 1):
+                pdf.setFont("Helvetica", 8)
+                pdf.drawString(75, 850 - y_val, f"Page {p_no} covers Schedule {idx}" + ("." if has_dot else ""))
+            if has_folio:
+                pdf.setFont("Helvetica", 8)
+                pdf.drawString(75, 850 - 820, f"Page {p_no} of 2")
+            pdf.showPage()
+        pdf.save()
+
+folder = out / "office-99-100"
+folder.mkdir()
+for new in (False, True):
+    pdf = canvas.Canvas(str(folder / ("new.pdf" if new else "old.pdf")),
+                        pagesize=(612, 792), invariant=1)
+    for p_no in (1, 2):
+        pdf.setFont("Helvetica", 11)
+        if p_no == 1:
+            pdf.drawString(108, 792 - 182, "Inspection procedure.")
+        else:
+            pdf.drawString(108, 792 - 252, "Record retention.")
+        for idx, txt in enumerate((([], [A, B, C]) if new else ([A], [B, C]))[p_no - 1]):
+            pdf.setFont("Helvetica", 11)
+            pdf.drawString(108, 792 - ((722 if p_no == 1 else 62) + 15 * idx), txt)
+        north = (p_no == 1) == (not new)
+        name = "North office" if north else "South office"
+        pdf.setFont("Helvetica", 9)
+        pdf.drawString(45, 792 - 744, name)
+        pdf.setFont("Helvetica", 9)
+        pdf.drawCentredString(306, 38, "Page " + str(99 + p_no - 1))
+        amt = (200 if north else 100) if new else (100 if north else 200)
+        pdf.setFont("Helvetica", 9)
+        pdf.drawString(45, 792 - 769, f"Limit USD {amt}")
+        pdf.setFont("Helvetica", 9)
+        pdf.drawString(45, 792 - 787, "Approved by " + name + ".")
+        pdf.showPage()
+    pdf.save()
+
+
+def _folio_shift_line(pdf: canvas.Canvas, x: int, y: int, text: str, size: int = 9, bold: bool = False) -> None:
+    pdf.setFont("Helvetica-Bold" if bold else "Helvetica", size)
+    pdf.drawString(x, pdf._pagesize[1] - y, text)
+
+
+def _folio_shift_clause(pdf: canvas.Canvas, revised: bool, folio_y: int | None,
+                        second_y: int = 778, add_period: bool = True) -> None:
+    for p in (1, 2):
+        if p == 1:
+            _folio_shift_line(pdf, 108, 180, "North inspection.", 10)
+            body = "Workers must report observed faults"
+            _folio_shift_line(pdf, 108, 635, body + (" to their supervisor." if revised else ""), 10)
+        else:
+            if not revised:
+                _folio_shift_line(pdf, 108, 105, "to their supervisor.", 10)
+            _folio_shift_line(pdf, 108, 410, "Retain inspection records.", 10)
+        for i, y in enumerate((760, second_y), 1):
+            _folio_shift_line(pdf, 75, y, f"Page {p} covers Schedule {i}" + ("." if add_period else ""), 8)
+        if folio_y:
+            _folio_shift_line(pdf, 75, folio_y, f"Page {p} of 2", 8)
+        pdf.showPage()
+
+
+def _folio_shift_fixed(pdf: canvas.Canvas, revised: bool, folio_y: int) -> None:
+    groups = ([], [a, b, c]) if revised else ([a], [b, c])
+    for p in (1, 2):
+        _folio_shift_line(pdf, 108, 182 if p == 1 else 252,
+                          "Inspection procedure." if p == 1 else "Record retention.", 11)
+        for i, text in enumerate(groups[p - 1]):
+            _folio_shift_line(pdf, 108, (672 if p == 1 else 62) + 15 * i, text, 11)
+        for i in range(3):
+            _folio_shift_line(pdf, 75, 726 + 18 * i,
+                              f"Page {p} archive marker {i + 1}" + ("." if i == 0 else ""), 8)
+        _folio_shift_line(pdf, 75, folio_y, f"Page {p} of 2", 8)
+        pdf.showPage()
+
+
+for name, dimensions, draw_fn, draw_args in (
+    ("clauses-folio-798", (612, 850), _folio_shift_clause, (798,)),
+    ("clauses-folio-799", (612, 850), _folio_shift_clause, (799,)),
+    ("clauses-without-folio", (612, 850), _folio_shift_clause, (None,)),
+    ("clauses-registered-spacing", (612, 850), _folio_shift_clause, (820, 790, True)),
+    ("footer-folio-782", (612, 792), _folio_shift_fixed, (782,)),
+    ("footer-folio-783", (612, 792), _folio_shift_fixed, (783,)),
+):
+    folder = out / name
+    folder.mkdir()
+    for revised in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if revised else "old.pdf")),
+                            pagesize=dimensions, invariant=1)
+        draw_fn(pdf, revised, *draw_args)
+        pdf.save()
+
 
 
