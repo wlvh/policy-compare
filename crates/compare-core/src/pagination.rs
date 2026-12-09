@@ -1090,7 +1090,15 @@ impl SourceOrder {
             let doc = docs[s];
             let bnd = boundaries[s];
             let mut out = Set::new();
-            let compact_footer_step = |m: usize| -> bool {
+            let is_non_direct_stamp =
+                |k: usize| bottom_stamp_units[s].contains(&k) && !running[s].units.contains(&k);
+            let near_page_bottom = |p: usize, k: usize| -> bool {
+                prose(&units[k], doc) && {
+                    let ch = units[k].m.refs.iter().flatten().next().unwrap().ch(doc);
+                    doc.pages[p].height - ch.origin[1] <= 8. * ch.size
+                }
+            };
+            let footer_block_step = |m: usize| -> bool {
                 if m >= bnd.len()
                     || !bnd[m]
                     || !same_column(&units[m], &units[m + 1], doc)
@@ -1098,10 +1106,13 @@ impl SourceOrder {
                 {
                     return false;
                 }
-                let end_ch = units[m].m.refs.iter().flatten().last().unwrap().ch(doc);
-                let next_ch = units[m + 1].m.refs.iter().flatten().next().unwrap().ch(doc);
-                let dy = next_ch.origin[1] - end_ch.origin[1];
-                dy > 2. && dy <= 2.5 * end_ch.size.max(next_ch.size)
+                if is_non_direct_stamp(m) && is_non_direct_stamp(m + 1) {
+                    let end_ch = units[m].m.refs.iter().flatten().last().unwrap().ch(doc);
+                    let next_ch = units[m + 1].m.refs.iter().flatten().next().unwrap().ch(doc);
+                    let dy = next_ch.origin[1] - end_ch.origin[1];
+                    return dy > 2. && dy <= 2.5 * end_ch.size.max(next_ch.size);
+                }
+                true
             };
             for p in 0..doc.pages.len() {
                 crate::checkpoint();
@@ -1117,7 +1128,7 @@ impl SourceOrder {
                 let mut start = rows.end - 1;
                 while start > rows.start
                     && is_footer_member(start - 1)
-                    && compact_footer_step(start - 1)
+                    && footer_block_step(start - 1)
                 {
                     start -= 1;
                 }
@@ -1125,6 +1136,11 @@ impl SourceOrder {
                     continue;
                 }
                 if !(start..rows.end).any(|k| running[s].units.contains(&k)) {
+                    continue;
+                }
+                if !(start..rows.end)
+                    .any(|k| is_non_direct_stamp(k) && near_page_bottom(p, k))
+                {
                     continue;
                 }
                 for k in start..rows.end {
@@ -1184,12 +1200,13 @@ impl SourceOrder {
 
     // For an interior cross-page seam, smaller-type stamps are established page
     // furniture when they sit in the top header band before the page's body
-    // prose, belong to an outdented detached compact bottom footer stack
-    // (`dy <= 2.5 * size`) terminating on a confirmed direct running slot (such
-    // as `Page N of M`, regardless of trailing punctuation), or start in the
-    // outer left paper-edge margin band far outside the body column. Body-column
-    // or paragraph-spaced smaller-type bottom lines remain ambiguous between a
-    // clause/note and a footer, so their relative order is retained for review.
+    // prose, belong to an outdented detached bottom footer stack whose stamp
+    // lines are compactly spaced (`dy <= 2.5 * size`), independently reach the
+    // bottom page-edge band (`height - y <= 8 * size`), and terminate on a
+    // confirmed direct running slot (such as `Page N of M`), or start in the
+    // outer left paper-edge margin band far outside the body column. Interior,
+    // body-column, or paragraph-spaced smaller-type lines remain ambiguous
+    // between a clause/note and a footer, so their relative order is retained.
     fn stamp_is_top_or_outdented(
         &self,
         mut range: Range<usize>,
@@ -1249,27 +1266,14 @@ impl SourceOrder {
         let mut conflicts = Vec::new();
         for row in candidates {
             crate::checkpoint();
-            let smaller_stamp = self.is_smaller_stamp(row, crossing, sources, docs);
-            if (smaller_stamp
-                && (0..2).all(|s| {
-                    self.stamp_is_top_or_outdented(
-                        row[s][0]..row[s][1],
-                        crossing,
-                        s,
-                        sources[s].units,
-                        docs[s],
-                    )
-                }))
-                || !(0..2).all(|s| {
-                    in_body_lane(row[s][0]..row[s][1], crossing, s, sources[s].units, docs[s])
-                })
-            {
+            if !(0..2).all(|s| {
+                in_body_lane(row[s][0]..row[s][1], crossing, s, sources[s].units, docs[s])
+            }) {
                 continue;
             }
-            // Once the intervening range is paired, its position on either
-            // side is evidence even if it lies outside the discovery bounds.
-            // Compare common words on opposite sides of that range. A length
-            // change by itself cannot make any common word cross the range.
+            // Obtain the relative-order inversion fact across the paired range
+            // first, before evaluating whether independent page-margin evidence
+            // confirms a fixed header or footer role.
             let mut switched = word_pairs().filter(|pair| {
                 (words[0][pair[0]].span.unit < row[0][0]) != (words[1][pair[1]].span.unit < row[1][0])
             });
@@ -1293,6 +1297,20 @@ impl SourceOrder {
                 } else {
                     break;
                 }
+            }
+            let smaller_stamp = self.is_smaller_stamp(row, crossing, sources, docs);
+            if smaller_stamp
+                && (0..2).all(|s| {
+                    self.stamp_is_top_or_outdented(
+                        row[s][0]..row[s][1],
+                        crossing,
+                        s,
+                        sources[s].units,
+                        docs[s],
+                    )
+                })
+            {
+                continue;
             }
             let phrases = [0, 1].map(|s| {
                 words[s][first[s]..=phrase_last[s]]

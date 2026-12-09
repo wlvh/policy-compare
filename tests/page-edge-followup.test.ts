@@ -540,4 +540,74 @@ it('preserves opposite page-edge controls: fixed header/footer, P1-only QA-730->
       expect(res.alignment.some(a => a.passage)).toBe(true);
     }
   }
+
+  for (const folioY of [798, 799] as const) {
+    const makeShiftedFolioClauseDoc = (revised: boolean) =>
+      proportionalDoc(
+        [
+          { text: 'North inspection.', x: 108, y: 180, size: 10, page: 0 },
+          { text: revised ? shortFull : shortFirst, x: 108, y: 635, size: 10, page: 0 },
+          { text: 'Page 1 covers Schedule 1.', x: 75, y: 760, size: 8, page: 0 },
+          { text: 'Page 1 covers Schedule 2.', x: 75, y: 778, size: 8, page: 0 },
+          { text: 'Page 1 of 2', x: 75, y: folioY, size: 8, page: 0 },
+          ...(revised ? [] : [{ text: shortTail, x: 108, y: 105, size: 10, page: 1 }]),
+          { text: 'Retain inspection records.', x: 108, y: 410, size: 10, page: 1 },
+          { text: 'Page 2 covers Schedule 1.', x: 75, y: 760, size: 8, page: 1 },
+          { text: 'Page 2 covers Schedule 2.', x: 75, y: 778, size: 8, page: 1 },
+          { text: 'Page 2 of 2', x: 75, y: folioY, size: 8, page: 1 },
+        ],
+        612,
+        850,
+      );
+    const oldDoc = makeShiftedFolioClauseDoc(false);
+    const newDoc = makeShiftedFolioClauseDoc(true);
+    for (const [left, right] of [[oldDoc, newDoc], [newDoc, oldDoc]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('partial');
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.unresolved).toHaveLength(1);
+      expect(res.unresolved[0]?.message).toContain('“Page 1 covers Schedule 1.”');
+      expect(res.unresolved[0]?.message).toContain('“Page 1 covers Schedule 2.”');
+    }
+  }
+
+  for (const folioY of [782, 783] as const) {
+    const makeShiftedFolioFooter = (revised: boolean) =>
+      proportionalDoc(
+        [
+          { text: 'Inspection procedure.', x: 108, y: 182, size: 11, page: 0 },
+          ...(revised ? [] : [{ text: bodyA, x: 108, y: 672, size: 11, page: 0 }]),
+          { text: 'Page 1 archive marker 1.', x: 75, y: 726, size: 8, page: 0 },
+          { text: 'Page 1 archive marker 2', x: 75, y: 744, size: 8, page: 0 },
+          { text: 'Page 1 archive marker 3', x: 75, y: 762, size: 8, page: 0 },
+          { text: 'Page 1 of 2', x: 75, y: folioY, size: 8, page: 0 },
+          ...(revised
+            ? [
+                { text: bodyA, x: 108, y: 62, size: 11, page: 1 },
+                { text: bodyB, x: 108, y: 77, size: 11, page: 1 },
+                { text: bodyC, x: 108, y: 92, size: 11, page: 1 },
+              ]
+            : [
+                { text: bodyB, x: 108, y: 62, size: 11, page: 1 },
+                { text: bodyC, x: 108, y: 77, size: 11, page: 1 },
+              ]),
+          { text: 'Record retention.', x: 108, y: 252, size: 11, page: 1 },
+          { text: 'Page 2 archive marker 1.', x: 75, y: 726, size: 8, page: 1 },
+          { text: 'Page 2 archive marker 2', x: 75, y: 744, size: 8, page: 1 },
+          { text: 'Page 2 archive marker 3', x: 75, y: 762, size: 8, page: 1 },
+          { text: 'Page 2 of 2', x: 75, y: folioY, size: 8, page: 1 },
+        ],
+        612,
+        792,
+      );
+    const oldFooter = makeShiftedFolioFooter(false);
+    const newFooter = makeShiftedFolioFooter(true);
+    for (const [left, right] of [[oldFooter, newFooter], [newFooter, oldFooter]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.alignment.some(a => a.passage)).toBe(true);
+    }
+  }
 });

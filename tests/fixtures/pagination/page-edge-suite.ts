@@ -79,7 +79,7 @@ try {
   const formalSummary = JSON.parse(readFileSync(join(formalDir, 'summary.json'), 'utf8'));
   const stampSummary = JSON.parse(readFileSync(join(stampDir, 'summary.json'), 'utf8'));
   assert.equal(formalSummary.length, 17, 'Expected 17 formal page-edge browser runs');
-  assert.equal(stampSummary.length, 34, 'Expected 34 supplemental page-edge & stamp-x90 browser runs');
+  assert.equal(stampSummary.length, 46, 'Expected 46 supplemental page-edge & stamp-x90 browser runs');
   const combined = [...formalSummary, ...stampSummary];
   for (const entry of combined) {
     assert.equal(entry.pass, true, `Expected strict PASS for ${entry.key}`);

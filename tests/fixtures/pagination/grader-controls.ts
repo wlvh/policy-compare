@@ -13,9 +13,11 @@ type Scenario =
   | 'original'
   | 'equivalent-wording'
   | 'first-next'
+  | 'page-break-card-standalone'
   | 'reversed-facts'
   | 'reversed-first-next'
   | 'no-direction'
+  | 'missing-one-side-source'
   | 'extra-wrong-move'
   | 'missing-evidence';
 
@@ -23,9 +25,11 @@ const scenarios: readonly { id: Scenario; expectedAccepted: boolean }[] = [
   { id: 'original', expectedAccepted: true },
   { id: 'equivalent-wording', expectedAccepted: true },
   { id: 'first-next', expectedAccepted: true },
+  { id: 'page-break-card-standalone', expectedAccepted: true },
   { id: 'reversed-facts', expectedAccepted: false },
   { id: 'reversed-first-next', expectedAccepted: false },
   { id: 'no-direction', expectedAccepted: false },
+  { id: 'missing-one-side-source', expectedAccepted: false },
   { id: 'extra-wrong-move', expectedAccepted: false },
   { id: 'missing-evidence', expectedAccepted: false },
 ];
@@ -177,6 +181,53 @@ try {
                   });
                   result.stats.differenceCount = result.differences.length;
                   result.stats.occurrenceCount = result.differences.length;
+                } else if (scenario === 'page-break-card-standalone') {
+                  const notice = result.unresolved[0];
+                  result.differences.push({
+                    id: 'controlled-standalone-page-break-order',
+                    kind: 'Replaced',
+                    structurePath: {
+                      section: 'document', entity: null, field: null, table: null, rowKey: null, confidence: 'candidate',
+                    },
+                    left: structuredClone(notice.left),
+                    right: structuredClone(notice.right),
+                    oldText: wholeSentence,
+                    newText: wholeSentence,
+                    textOps: [{
+                      kind: 'equal',
+                      text: wholeSentence,
+                      left: structuredClone(notice.left.filter((l: SourceLocation) => l.text !== headingText)),
+                      right: structuredClone(notice.right.filter((l: SourceLocation) => l.text !== headingText)),
+                    }],
+                    hasTextChange: false,
+                    defaultVisible: true,
+                    matchEvidence: {
+                      method: 'cross-page-text-and-clause-bounds',
+                      score: null,
+                      details: [
+                        'Engineering correspondence from source text and local context; no business identity or probability is asserted',
+                        'cross-page-text-and-clause-bounds',
+                      ],
+                    },
+                    reviewReasons: [
+                      'Same text, different page breaks.',
+                      notice.message,
+                    ],
+                    occurrences: [
+                      ...notice.left.map((loc: SourceLocation) => ({ left: [structuredClone(loc)], right: [], context: true })),
+                      ...notice.right.map((loc: SourceLocation) => ({ left: [], right: [structuredClone(loc)], context: true })),
+                    ],
+                    facts: ['whitespace_only'],
+                    repeat: null,
+                    correspondence: 'established',
+                  });
+                  result.unresolved = [];
+                  result.stats.differenceCount = result.differences.length;
+                  result.stats.occurrenceCount = result.differences.length;
+                } else if (scenario === 'missing-one-side-source') {
+                  result.unresolved[0].right = result.unresolved[0].right.filter(
+                    (l: SourceLocation) => l.text !== headingText,
+                  );
                 } else if (scenario === 'missing-evidence') {
                   result.unresolved = [];
                   result.status = 'complete_for_scope';
@@ -213,6 +264,13 @@ try {
       }
       if (scenario === 'missing-evidence') {
         assert.equal(result.unresolved.length, 0);
+      }
+      if (scenario === 'page-break-card-standalone') {
+        assert.ok(observedBadges.includes('Page break changed'));
+        assert.equal(result.unresolved.length, 0);
+      }
+      if (scenario === 'missing-one-side-source') {
+        assert.equal(result.unresolved.length, 1);
       }
       let manualLocations = 0;
       if (customMessage) {

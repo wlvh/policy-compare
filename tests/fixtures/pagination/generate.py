@@ -1188,3 +1188,58 @@ for new in (False, True):
     pdf.save()
 
 
+def _folio_shift_line(pdf: canvas.Canvas, x: int, y: int, text: str, size: int = 9, bold: bool = False) -> None:
+    pdf.setFont("Helvetica-Bold" if bold else "Helvetica", size)
+    pdf.drawString(x, pdf._pagesize[1] - y, text)
+
+
+def _folio_shift_clause(pdf: canvas.Canvas, revised: bool, folio_y: int | None,
+                        second_y: int = 778, add_period: bool = True) -> None:
+    for p in (1, 2):
+        if p == 1:
+            _folio_shift_line(pdf, 108, 180, "North inspection.", 10)
+            body = "Workers must report observed faults"
+            _folio_shift_line(pdf, 108, 635, body + (" to their supervisor." if revised else ""), 10)
+        else:
+            if not revised:
+                _folio_shift_line(pdf, 108, 105, "to their supervisor.", 10)
+            _folio_shift_line(pdf, 108, 410, "Retain inspection records.", 10)
+        for i, y in enumerate((760, second_y), 1):
+            _folio_shift_line(pdf, 75, y, f"Page {p} covers Schedule {i}" + ("." if add_period else ""), 8)
+        if folio_y:
+            _folio_shift_line(pdf, 75, folio_y, f"Page {p} of 2", 8)
+        pdf.showPage()
+
+
+def _folio_shift_fixed(pdf: canvas.Canvas, revised: bool, folio_y: int) -> None:
+    groups = ([], [a, b, c]) if revised else ([a], [b, c])
+    for p in (1, 2):
+        _folio_shift_line(pdf, 108, 182 if p == 1 else 252,
+                          "Inspection procedure." if p == 1 else "Record retention.", 11)
+        for i, text in enumerate(groups[p - 1]):
+            _folio_shift_line(pdf, 108, (672 if p == 1 else 62) + 15 * i, text, 11)
+        for i in range(3):
+            _folio_shift_line(pdf, 75, 726 + 18 * i,
+                              f"Page {p} archive marker {i + 1}" + ("." if i == 0 else ""), 8)
+        _folio_shift_line(pdf, 75, folio_y, f"Page {p} of 2", 8)
+        pdf.showPage()
+
+
+for name, dimensions, draw_fn, draw_args in (
+    ("clauses-folio-798", (612, 850), _folio_shift_clause, (798,)),
+    ("clauses-folio-799", (612, 850), _folio_shift_clause, (799,)),
+    ("clauses-without-folio", (612, 850), _folio_shift_clause, (None,)),
+    ("clauses-registered-spacing", (612, 850), _folio_shift_clause, (820, 790, True)),
+    ("footer-folio-782", (612, 792), _folio_shift_fixed, (782,)),
+    ("footer-folio-783", (612, 792), _folio_shift_fixed, (783,)),
+):
+    folder = out / name
+    folder.mkdir()
+    for revised in (False, True):
+        pdf = canvas.Canvas(str(folder / ("new.pdf" if revised else "old.pdf")),
+                            pagesize=dimensions, invariant=1)
+        draw_fn(pdf, revised, *draw_args)
+        pdf.save()
+
+
+

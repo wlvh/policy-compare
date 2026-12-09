@@ -37,6 +37,7 @@ export type TestCase = {
   footers?: number;
   footerX?: number;
   footerHasFolio?: boolean;
+  footerFolioY?: number;
   capitalFooterRows?: readonly number[];
   dottedFooterRows?: readonly number[];
   folioCheck?: { x?: number; y: number };
@@ -525,10 +526,15 @@ const edgeRepeatBodyDiagnostic: TestCase = {
     conflict: true,
   },
 };
-function pageScheduleControlCase(id: string, lookupTitle: string, clauseTexts: readonly [string, string]): TestCase {
+function pageScheduleControlCase(
+  id: string,
+  lookupTitle: string,
+  clauseTexts: readonly [string, string],
+  secondY = 790,
+): TestCase {
   const sources: readonly Source[] = [
     [clauseTexts[0], 1, 760],
-    [clauseTexts[1], 1, 790],
+    [clauseTexts[1], 1, secondY],
   ];
   return {
     id, lookup: [lookupTitle, 1],
@@ -635,6 +641,41 @@ const stampX90Controls: TestCase[] = [
     ...officeCase('office-99-100', true, amountsWithoutColon, { signed: true }),
     pageNumbers: { centerX: 306, y: 754, sequence: [99, 100] },
   },
+  {
+    ...pageScheduleControlCase('clauses-folio-798', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.'], 778),
+    folioCheck: { x: 75, y: 798 },
+  },
+  {
+    ...pageScheduleControlCase('clauses-folio-799', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.'], 778),
+    folioCheck: { x: 75, y: 799 },
+  },
+  pageScheduleControlCase('clauses-without-folio', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.'], 778),
+  {
+    ...pageScheduleControlCase('clauses-registered-spacing', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.'], 790),
+    folioCheck: { x: 75, y: 820 },
+  },
+  {
+    id: 'footer-folio-782',
+    oldBody: body('old', 120),
+    newBody: body('new', 120),
+    footers: 3,
+    footerX: 75,
+    footerHasFolio: true,
+    footerFolioY: 782,
+    dottedFooterRows: [1],
+    requirePassageEvidence: true,
+  },
+  {
+    id: 'footer-folio-783',
+    oldBody: body('old', 120),
+    newBody: body('new', 120),
+    footers: 3,
+    footerX: 75,
+    footerHasFolio: true,
+    footerFolioY: 783,
+    dottedFooterRows: [1],
+    requirePassageEvidence: true,
+  },
 ];
 export const cases: TestCase[] = [
   near, footer, reversed(footer),
@@ -728,7 +769,7 @@ export async function extractSources(paths: string[], sample: TestCase): Promise
         `Page ${index + 1} ${caps.has(i + 1) ? 'Archive' : 'archive'} marker ${i + 1}${dots.has(i + 1) ? '.' : ''}`,
       ]);
       if (sample.footerHasFolio) {
-        expectedRows.push([780, `Page ${index + 1} of ${doc.pages.length}`]);
+        expectedRows.push([sample.footerFolioY ?? 780, `Page ${index + 1} of ${doc.pages.length}`]);
       }
       assert.equal(markers.length, expectedRows.length, `Page ${index + 1}`);
       assert.deepEqual(
@@ -1165,83 +1206,131 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
     const index = result.unresolved.findIndex(u => matchesOrderStatement(u.message) &&
       [u.left, u.right].every((side, i) => headingSources[i].every(h =>
         side.some(l => l.text === h[0] && l.pageIndex === h[1] - 1))));
-    assert.ok(index >= 0, 'Sentence tail and heading change order without a review notice');
-    if (changes.length) {
-      const card = page.locator(`[data-change-id="${changes[0].id}"]`);
-      await card.getByRole('button', {name: 'Correspondence to review', exact: true}).click();
-      await expect(page.locator('.location-hint')).toBeVisible();
-      assert.ok(matchesOrderStatement((await page.locator('.location-hint').textContent()) ?? ''),
-        'Location hint did not describe the order relation');
-      await returnToItem(page, card);
-    } else if (await page.locator('.cards .card').count()) {
-      const card = page.locator('.cards .card').first();
-      const cardOrderSources = card.locator('details.order-review-sources');
-      if (await cardOrderSources.count()) {
-        await cardOrderSources.locator('summary').click();
-        const {left, right} = result.unresolved[index];
-        for (const [i, locations] of [left, right].entries()) {
-          const [phraseText, phrasePage] = crossedWords?.[i] ?? ['to their'];
-          const phrase = locations.find(l => l.text === phraseText && l.pageIndex === phrasePage! - 1);
+    const standaloneCard = index < 0
+      ? result.differences.find(d => d.kind !== 'Moved' && !d.hasTextChange &&
+          d.matchEvidence.method === 'cross-page-text-and-clause-bounds' &&
+          matchesOrderStatement(d.reviewReasons.join('; ')) &&
+          [d.left, d.right].every((side, i) => headingSources[i].every(h =>
+            side.some(l => l.text === h[0] && l.pageIndex === h[1] - 1))))
+      : undefined;
+    assert.ok(index >= 0 || standaloneCard, 'Sentence tail and heading change order without a review notice');
+    if (standaloneCard) {
+      for (const [i, locations] of [standaloneCard.left, standaloneCard.right].entries()) {
+        checkSources(locations, [...bodies[i], ...headingSources[i]]);
+        const [phraseText, phrasePage, phraseY] = crossedWords?.[i] ?? ['to their'];
+        const phrase = locations.find(l => l.text === phraseText && l.pageIndex === phrasePage! - 1);
+        if (phrase) assertSource(phrase, [phraseText, phrasePage!, phraseY!]);
+      }
+      const card = page.locator(`[data-change-id="${standaloneCard.id}"]`);
+      await expect(card).toBeVisible();
+      assert.ok(matchesOrderStatement((await card.textContent()) ?? ''),
+        'Page-break card did not describe the order relation');
+      const occButtons = card.locator('.occurrences button');
+      if (await occButtons.count()) {
+        for (const [i, side, locations] of [
+          [0, 'left', standaloneCard.left] as const,
+          [1, 'right', standaloneCard.right] as const,
+        ]) {
           const headingTexts = new Set(headingSources[i].map(h => h[0]));
-          for (const loc of locations.filter(l => headingTexts.has(l.text) ||
-            (phrase ? l === phrase : l.text.includes(phraseText)))) {
-            const button = cardOrderSources.locator(`button[data-side="${loc.side}"][data-page="${loc.pageIndex}"]`)
-              .filter({has: page.getByText(loc.text, {exact: true})});
-            await button.click();
-            const polygon = page.locator('.document').nth(i)
-              .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first();
-            await expect(polygon).toBeInViewport();
+          const [phraseText] = crossedWords?.[i] ?? ['to their'];
+          for (const loc of locations.filter(l => headingTexts.has(l.text) || l.text.includes(phraseText))) {
+            const occIdx = standaloneCard.occurrences.findIndex(
+              o => o[side].some(s => s.pageIndex === loc.pageIndex && s.text === loc.text),
+            );
+            assert.ok(occIdx >= 0, `Standalone card missing occurrence button for ${side} ${loc.text}`);
+            await occButtons.nth(occIdx).click();
             const [q] = loc.quads;
-            await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
+            const pts = `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`;
+            const polygon = page.locator('.document').nth(i)
+              .locator(`[data-ready-page="${loc.pageIndex}"] polygon[points="${pts}"]`).first();
+            await expect(polygon).toBeInViewport();
           }
         }
-        await returnToItem(page, card);
       } else {
         await card.getByRole('button', {name: 'View both sources'}).click();
-        await page.getByLabel('Search source text').fill(sample.lookup?.[0] ?? 'North inspection.');
-        await page.getByRole('button', {name: 'Search', exact: true}).click();
-        await page.getByRole('button', {name: `Baseline P${sample.lookup?.[1] ?? 1} · ${sample.lookup?.[0] ?? 'North inspection.'}`, exact: true}).click();
+      }
+      await page.getByLabel('Search source text').fill(sample.lookup?.[0] ?? 'North inspection.');
+      await page.getByRole('button', {name: 'Search', exact: true}).click();
+      await page.getByRole('button', {name: `Baseline P${sample.lookup?.[1] ?? 1} · ${sample.lookup?.[0] ?? 'North inspection.'}`, exact: true}).click();
+      await returnToItem(page, card);
+    } else {
+      if (changes.length) {
+        const card = page.locator(`[data-change-id="${changes[0].id}"]`);
+        await card.getByRole('button', {name: 'Correspondence to review', exact: true}).click();
+        await expect(page.locator('.location-hint')).toBeVisible();
+        assert.ok(matchesOrderStatement((await page.locator('.location-hint').textContent()) ?? ''),
+          'Location hint did not describe the order relation');
         await returnToItem(page, card);
+      } else if (await page.locator('.cards .card').count()) {
+        const card = page.locator('.cards .card').first();
+        const cardOrderSources = card.locator('details.order-review-sources');
+        if (await cardOrderSources.count()) {
+          await cardOrderSources.locator('summary').click();
+          const {left, right} = result.unresolved[index];
+          for (const [i, locations] of [left, right].entries()) {
+            const [phraseText, phrasePage] = crossedWords?.[i] ?? ['to their'];
+            const phrase = locations.find(l => l.text === phraseText && l.pageIndex === phrasePage! - 1);
+            const headingTexts = new Set(headingSources[i].map(h => h[0]));
+            for (const loc of locations.filter(l => headingTexts.has(l.text) ||
+              (phrase ? l === phrase : l.text.includes(phraseText)))) {
+              const button = cardOrderSources.locator(`button[data-side="${loc.side}"][data-page="${loc.pageIndex}"]`)
+                .filter({has: page.getByText(loc.text, {exact: true})});
+              await button.click();
+              const polygon = page.locator('.document').nth(i)
+                .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first();
+              await expect(polygon).toBeInViewport();
+              const [q] = loc.quads;
+              await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
+            }
+          }
+          await returnToItem(page, card);
+        } else {
+          await card.getByRole('button', {name: 'View both sources'}).click();
+          await page.getByLabel('Search source text').fill(sample.lookup?.[0] ?? 'North inspection.');
+          await page.getByRole('button', {name: 'Search', exact: true}).click();
+          await page.getByRole('button', {name: `Baseline P${sample.lookup?.[1] ?? 1} · ${sample.lookup?.[0] ?? 'North inspection.'}`, exact: true}).click();
+          await returnToItem(page, card);
+        }
       }
-    }
-    const notice = page.locator('.match-notices');
-    await notice.locator('summary').click();
-    const group = notice.locator(`#correspondence-${index}`);
-    for (const sideHeadings of headingSources) {
-      for (const [text] of sideHeadings) await expect(group).toContainText(text);
-    }
-    const {left, right} = result.unresolved[index];
-    for (const [i, locations] of [left, right].entries()) {
-      checkSources(locations, [...bodies[i], ...headingSources[i]]);
-      const [phraseText, phrasePage, phraseY] = crossedWords?.[i] ?? ['to their'];
-      const phrase = locations.find(l => l.text === phraseText && l.pageIndex === phrasePage! - 1);
-      if (phrase) assertSource(phrase, [phraseText, phrasePage!, phraseY!]);
-      const headingTexts = new Set(headingSources[i].map(h => h[0]));
-      let headingShot = 0;
-      for (const loc of locations.filter(l => headingTexts.has(l.text) ||
-        (phrase ? l === phrase : l.text.includes(phraseText)))) {
-        const button = group.locator(`button[data-side="${loc.side}"][data-page="${loc.pageIndex}"]`)
-          .filter({has: page.getByText(loc.text, {exact: true})});
-        await button.click();
-        const polygon = page.locator('.document').nth(i)
-          .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first();
-        await expect(polygon).toBeInViewport();
-        const [q] = loc.quads;
-        await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
-        await expect(button).toBeFocused();
-        await expect(notice).toHaveAttribute('open', '');
-        const tag = headingTexts.has(loc.text)
-          ? (headingSources[i].length > 1 ? `heading-${++headingShot}` : 'heading')
-          : 'tail';
-        await page.screenshot({path: join(output, `${key}-${loc.side}-${tag}.png`)});
+      const notice = page.locator('.match-notices');
+      await notice.locator('summary').click();
+      const group = notice.locator(`#correspondence-${index}`);
+      for (const sideHeadings of headingSources) {
+        for (const [text] of sideHeadings) await expect(group).toContainText(text);
       }
-      if (crossedWords && !phrase) {
-        await page.getByLabel('Search source text').fill(phraseText);
-        await page.getByRole('button', {name: 'Search', exact: true}).click();
-        await page.getByRole('button', {name: `${i === 0 ? 'Baseline' : 'Revised'} P${phrasePage} · ${phraseText}`, exact: true}).click();
-        await expect(page.locator('.document').nth(i)
-          .locator(`[data-ready-page="${phrasePage! - 1}"] polygon`).first()).toBeInViewport();
-        await expect(notice).toHaveAttribute('open', '');
+      const {left, right} = result.unresolved[index];
+      for (const [i, locations] of [left, right].entries()) {
+        checkSources(locations, [...bodies[i], ...headingSources[i]]);
+        const [phraseText, phrasePage, phraseY] = crossedWords?.[i] ?? ['to their'];
+        const phrase = locations.find(l => l.text === phraseText && l.pageIndex === phrasePage! - 1);
+        if (phrase) assertSource(phrase, [phraseText, phrasePage!, phraseY!]);
+        const headingTexts = new Set(headingSources[i].map(h => h[0]));
+        let headingShot = 0;
+        for (const loc of locations.filter(l => headingTexts.has(l.text) ||
+          (phrase ? l === phrase : l.text.includes(phraseText)))) {
+          const button = group.locator(`button[data-side="${loc.side}"][data-page="${loc.pageIndex}"]`)
+            .filter({has: page.getByText(loc.text, {exact: true})});
+          await button.click();
+          const polygon = page.locator('.document').nth(i)
+            .locator(`[data-ready-page="${loc.pageIndex}"] polygon.highlight-location`).first();
+          await expect(polygon).toBeInViewport();
+          const [q] = loc.quads;
+          await expect(polygon).toHaveAttribute('points', `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`);
+          await expect(button).toBeFocused();
+          await expect(notice).toHaveAttribute('open', '');
+          const tag = headingTexts.has(loc.text)
+            ? (headingSources[i].length > 1 ? `heading-${++headingShot}` : 'heading')
+            : 'tail';
+          await page.screenshot({path: join(output, `${key}-${loc.side}-${tag}.png`)});
+        }
+        if (crossedWords && !phrase) {
+          await page.getByLabel('Search source text').fill(phraseText);
+          await page.getByRole('button', {name: 'Search', exact: true}).click();
+          await page.getByRole('button', {name: `${i === 0 ? 'Baseline' : 'Revised'} P${phrasePage} · ${phraseText}`, exact: true}).click();
+          await expect(page.locator('.document').nth(i)
+            .locator(`[data-ready-page="${phrasePage! - 1}"] polygon`).first()).toBeInViewport();
+          await expect(notice).toHaveAttribute('open', '');
+        }
       }
     }
     if (sample.folioCheck) {
@@ -1260,10 +1349,14 @@ async function inspectHeadingOrder(page: Page, result: CompareResultV2, changes:
             Math.max(points[1], points[3], points[5], points[7]) > sample.folioCheck.y);
         }
       }
-      const anchorBtn = group.locator('button[data-side="left"]').first();
-      await anchorBtn.click();
-      await expect(anchorBtn).toBeFocused();
-      await expect(notice).toHaveAttribute('open', '');
+      if (!standaloneCard) {
+        const notice = page.locator('.match-notices');
+        const group = notice.locator(`#correspondence-${index}`);
+        const anchorBtn = group.locator('button[data-side="left"]').first();
+        await anchorBtn.click();
+        await expect(anchorBtn).toBeFocused();
+        await expect(notice).toHaveAttribute('open', '');
+      }
     }
     return;
   }
