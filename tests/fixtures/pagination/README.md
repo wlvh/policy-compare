@@ -28,6 +28,43 @@ The diagnostic command reports its own failures separately from group 1. For the
 
 The grader controls in `tests/field-layout-grader.test.ts` exercise missing heads and tails, incomplete or reversed pairings, a spurious move beside valid evidence, and an edit attributed to the wrong row. All field PDFs are fictional.
 
+## Reproduce the PREMIUM label and same-page USD wrap
+
+This group generates **13 PDF pairs and 26 comparisons**. It uses the real MuPDF upload, comparison, review and JSON download in Chrome. All wording and source coordinates in the fixtures are public synthetic data. Run from the repository root with the prerequisites above.
+
+```sh
+# Confirm the symptoms on the offline bundle shipped in repository snapshot 8bcb53b.
+pnpm test:field-layout premium-usd-baseline
+
+# Check a candidate against the intended product behavior.
+pnpm build:mupdf
+pnpm test:field-layout premium-usd
+
+# Run strict acceptance on the shipped bundle itself. Its expected exit code is 1.
+POLICY_FIELD_BUILD_DIR=prebuilt/mupdf pnpm test:field-layout premium-usd
+```
+
+Both commands print a fresh evidence directory. An optional final argument specifies a new output directory. `premium-usd-baseline` defaults to `prebuilt/mupdf` and verifies the release ID, source revision and browser-received core SHA-256. The packaging commit is `8bcb53b30a8928ac0cfc1a1be8333374c50c9f46`, the manifest source is `660c2d5c9c9674de2a50a99f2e6939157f2b1e74`, and the core SHA-256 is `872fbb6f62817e2dbd1266d695d14fce79a2b14476ce5c2f01ceaed66b3fe107`. From a later checkout, the same release can be selected independently of the current build.
+
+```sh
+baseline_tree=$(mktemp -d)
+git archive 8bcb53b prebuilt/mupdf | tar -x -C "$baseline_tree"
+POLICY_FIELD_BUILD_DIR="$baseline_tree/prebuilt/mupdf" pnpm test:field-layout premium-usd-baseline
+```
+
+| Synthetic PDF pair | What a correct comparison shows | Shipped bundle, both directions |
+| --- | --- | --- |
+| `PREMIUM:` and its value cross a page break. Cross page-tail/page-top vs middle/middle placement with next-field gaps of 44 and 106 points. Four pairs. | The label and value remain traceable in both PDFs. Their text is unchanged. | Both 44-point pairs produce a stand-alone old label and a second card inserting the new label into the value. Both 106-point pairs pass. The defect also occurs with the field at y=400 on both pages. |
+| The same middle layouts, with a real change of the neighboring review year from 2023 to 2024. Two pairs. | Only the year changes, in the neighboring field. | The 44-point pair still produces false label edits. The 106-point pair passes. |
+| Remove the label from the old PDF in the middle/106-point control, keeping the value on both sides. One pair. | The label really appears in the forward comparison and disappears in reverse. Its printed source opens. | Both directions pass. |
+| In clause (a), USD moves from the end of the first line to the start of the second. Keep the lower line aligned or indent it by 30 points. Independently keep the text, change 50,000,000 to 55,000,000, or change USD to EUR. Six pairs. Clause (e) always has the original currency and amount on the same page. | A pure wrap has zero content edits. A real change links both versions of the digit/amount or currency in (a). A hit in (e) cannot supply evidence for (a). | The three aligned pairs pass. In the hanging pairs, the old and new currency occupy two separate change cards. This invents USD edits in the wrap and amount cases and splits the real substitution in the currency case. |
+
+The pinned reproduction succeeds only when the browser confirms the specific defects in all 12 failing directions and the other 14 directions pass. The file `baseline.json` preserves every product verdict. The strict command requires all 26 directions to pass and can be used on a fixed build without changing expectations. These modes can be run independently of the formal pagination suite.
+
+`inputs/` contains the printable old and new PDFs. In `browser/`, each case has its downloaded comparison JSON, a screenshot, and a `*-checks.json` file with the default cards, authored-source lookups, and checked highlights for the reported label/currency edits. `summary.json` records the browser and core used on each comparison. The grader looks up words at independently authored page and column coordinates. For unchanged text, some exports contain only a row position. In that case the checker records a row match and opens the printed text on each side. A row position supplies no character-level pairing proof. For true edits the checker requires actual edited glyphs at their own sources.
+
+Run the grader's fault-injection tests with `pnpm exec vitest run tests/field-layout-grader.test.ts`. They include a silent label/value mispair, an actual label insertion, the two spurious USD edits, an amount borrowed from (e), and a currency edit split between two unrelated records.
+
 ## Earlier pagination controls
 
 | Control | Authored text and location |

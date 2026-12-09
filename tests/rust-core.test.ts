@@ -1403,7 +1403,7 @@ it('keeps North and South section occurrences in their own preserved bounds whil
     ]);
   };
 
-  const originY = (doc: ReturnType<typeof textDoc>, loc: {pageIndex: number; charIds: number[]}) =>
+  const originY = (doc: ReturnType<typeof textDoc>, loc: {pageIndex: number; charIds: string[]}) =>
     Math.round(doc.pages[loc.pageIndex].chars.find(c => c.id === loc.charIds[0])!.origin[1]);
 
   for (const punctuatedHeadings of [true, false]) {

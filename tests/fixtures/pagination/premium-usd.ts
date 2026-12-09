@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import type { CompareResultV2, SourceLocation } from '../../../packages/contracts/index';
+import type { FieldTruth, Source } from './field-layout';
+
+export const premiumUsdLayouts = [
+  ...['near', 'far'].flatMap(gap => [
+    'field-premium-edge-' + gap, 'field-premium-middle-' + gap, 'field-premium-middle-' + gap + '-year',
+  ]),
+  'field-premium-middle-far-label-added',
+  ...['aligned', 'hanging'].flatMap(layout =>
+    ['unchanged', 'amount', 'currency'].map(edit => 'field-usd-repeated-' + layout + '-' + edit)),
+];
+
+export type PrintedFields = {
+  token?: Source;
+  records: Record<string, Source[]>;
+};
+
+// These coordinates and words describe the printed inputs, in either direction.
+// They are independent of the engine's units, change IDs and classification.
+export function premiumUsdTruth(
+  id: string, revised: boolean, at: (page: number, x: number, y: number, phrase?: string) => Source,
+): FieldTruth {
+  if (id.startsWith('field-premium-')) {
+    const page = revised ? 2 : 1;
+    const middle = id.includes('-middle-');
+    const y = middle ? 400 : revised ? 90 : 640;
+    const gap = id.includes('-near') ? 44 : 106;
+    const nextY = revised ? y + gap : middle ? 384 : 74;
+    const addedLabel = id.endsWith('-label-added');
+    const label = !addedLabel || revised ? at(page, 65, y, 'PREMIUM:') : undefined;
+    const value = at(page, 245, y, 'As filed in the register.');
+    const nextLabel = at(2, 65, nextY, 'NEXT REVIEW:');
+    const changesYear = id.endsWith('-year');
+    const year = at(2, 245, nextY, revised && changesYear ? '2024' : '2023');
+    const records: PrintedFields['records'] = {
+      'premium value': [value], 'next label': [nextLabel], 'review year': [year],
+    };
+    if (label && !addedLabel) records['premium label'] = [label];
+    const oneSidedRow = addedLabel ? label : undefined;
+    return {printed: {token: label, records}, query: [...(label ? [label] : []), value, nextLabel, year],
+      oneSidedRow, edit: oneSidedRow ? {source: oneSidedRow, changed: oneSidedRow.chars}
+        : changesYear ? {source: year, changed: year.chars.slice(3)} : undefined};
+  }
+  const x = id.includes('-hanging-') ? 138 : 108;
+  const currencyEdit = id.endsWith('-currency');
+  const amountEdit = id.endsWith('-amount');
+  const currency = revised && currencyEdit ? 'EUR' : 'USD';
+  const amount = revised && amountEdit ? '55,000,000' : '50,000,000';
+  const upper = at(1, 108, 210, '(a) The limit for the first batch is' + (revised ? '' : ' USD'));
+  const lower = at(1, x, 222, (revised ? currency + ' ' : '') + amount + ' for any one shipment.');
+  const other = at(1, 108, 280, '(e) The limit for spares is USD 50,000,000 for any one shipment.');
+  const token = revised ? at(1, x, 222, currency) : at(1, 108, 210, currency);
+  const number = at(1, x, 222, amount);
+  // USD and EUR share a U. Either a whole-token edit or a diff retaining that glyph is valid.
+  const edit = currencyEdit ? {source: token, changed: token.chars.filter(c => c.text !== 'U')}
+    : amountEdit ? {source: number, changed: number.chars.slice(1, 2)} : undefined;
+  return {printed: {token, records: {'clause (a)': [upper, lower], 'clause (e)': [other]}},
+    query: [upper, lower, other], edit};
+}
+
+export function assertPrintedFieldLinks(result: CompareResultV2, left: PrintedFields, right: PrintedFields) {
+  const fields = [left, right];
+  const owners = fields.map(f => {
+    const map = new Map<string, string>();
+    for (const [name, rows] of Object.entries(f.records)) {
+      for (const row of rows) for (const c of row.chars) map.set(c.id, name);
+    }
+    return map;
+  });
+  function namesIn(locs: SourceLocation[], side: number) {
+    const names: string[] = [];
+    for (const loc of locs) for (const id of loc.charIds) {
+      const name = owners[side].get(id);
+      if (name && name !== names.at(-1)) names.push(name);
+    }
+    return names;
+  }
+  const linked = new Set<string>();
+  const pairs = [
+    ...result.alignment.flatMap(a => a.passage ? [a.passage] : []),
+    ...result.differences.filter(d => d.left.length && d.right.length
+      && d.correspondence !== 'unmatched' && d.correspondence !== 'ambiguous'),
+  ];
+  for (const pair of pairs) {
+    const a = namesIn(pair.left, 0), b = namesIn(pair.right, 1);
+    assert.deepEqual(a, b, 'Different printed fields linked: ' + a.join(', ') + ' -> ' + b.join(', '));
+    for (const name of a) linked.add(name);
+  }
+  for (const [name, rows] of Object.entries(left.records)) {
+    if (linked.has(name)) continue;
+    // Unchanged content may have only a scroll row in the export. Its individual
+    // label/value or clause glyphs are checked by source lookups in the browser.
+    const a = rows[0], b = right.records[name][0];
+    assert.ok(result.alignment.some(anchor => !anchor.passage
+      && anchor.leftPage === a.page - 1 && anchor.leftY === a.chars[0].origin[1]
+      && anchor.rightPage === b.page - 1 && anchor.rightY === b.chars[0].origin[1]),
+    'Missing paired sources or corresponding printed row for ' + name);
+  }
+}
+
+export function assertPairedFieldEdit(result: CompareResultV2, truth: FieldTruth[]) {
+  assert.ok(result.differences.some(d => d.defaultVisible && d.hasTextChange
+    && d.correspondence !== 'unmatched' && d.correspondence !== 'ambiguous'
+    && (['left', 'right'] as const).every((side, i) => {
+      const record = new Set(d[side].flatMap(l => l.charIds));
+      const edited = new Set(d.textOps.filter(o => o.kind === (i ? 'insert' : 'delete'))
+        .flatMap(o => o[side]).flatMap(l => l.charIds));
+      return truth[i].edit!.changed.every(c => record.has(c.id) && edited.has(c.id));
+    })), 'The two sides of the real edit must be locatable together in their own field');
+}
+
+// Record mutations of the token on the photographed row only. The identical
+// amount and currency in clause (e) cannot witness a change in clause (a).
+export function observedTokenEdits(result: CompareResultV2, truth: FieldTruth[]) {
+  return result.differences.flatMap(d => (['left', 'right'] as const).flatMap((side, i) => {
+    const target = truth[i].printed!.token;
+    if (!target) return [];
+    return d.textOps.filter(o => o.kind === (i ? 'insert' : 'delete')).flatMap(op => {
+      const ids = new Set(op[side].flatMap(l => l.charIds));
+      const char = target.chars.find(c => ids.has(c.id));
+      return char ? [{id: d.id, side, operation: op.kind, text: op.text, token: target.text,
+        charId: char.id, page: target.page, x: char.origin[0], y: char.origin[1]}] : [];
+    });
+  }));
+}

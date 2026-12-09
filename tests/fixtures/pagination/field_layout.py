@@ -1,4 +1,5 @@
 """Public, deterministic field-layout PDFs. All text is fictional."""
+from functools import partial
 from pathlib import Path
 import sys
 
@@ -354,21 +355,48 @@ def amount(pdf, revised, indent, change):
     write(pdf, 108, 280, "(b) Storage charges are recorded separately.")
 
 
-def rate(pdf, revised, gap, change):
+def rate(pdf, revised, gap, change, label="RATE:", middle=False, omit_old_label=False):
+    # Translate each entire page so its internal spacing and reading order stay fixed.
+    page1_shift, page2_shift = (-240, 310) if middle else (0, 0)
+
     def field(y):
-        write(pdf, 65, y, "RATE:", "Helvetica-Bold")
+        if revised or not omit_old_label:
+            write(pdf, 65, y, label, "Helvetica-Bold")
         write(pdf, 245, y, "As filed in the register.")
 
-    write(pdf, 245, 300, "The register is available for inspection.")
+    write(pdf, 245, 300 + page1_shift, "The register is available for inspection.")
     if not revised:
-        field(640)
+        field(640 + page1_shift)
     pdf.showPage()
     if revised:
-        field(90)
-    y = 90 + gap if revised else 74
+        field(90 + page2_shift)
+    y = (90 + gap if revised else 74) + page2_shift
     write(pdf, 65, y, "NEXT REVIEW:", "Helvetica-Bold")
     write(pdf, 245, y, "Review year " + ("2024" if revised and change else "2023"))
-    write(pdf, 245, 310, "The clerk retains the register.")
+    write(pdf, 245, 310 + page2_shift, "The clerk retains the register.")
+
+
+def repeated_limit(pdf, revised, indent, edit):
+    write(pdf, 108, 160, "Equipment limits.")
+    write(pdf, 108, 210, "(a) The limit for the first batch is" + ("" if revised else " USD"))
+    currency = "EUR" if revised and edit == "currency" else "USD"
+    amount = "55,000,000" if revised and edit == "amount" else "50,000,000"
+    write(pdf, indent, 222, (currency + " " if revised else "") + amount + " for any one shipment.")
+    write(pdf, 108, 280, "(e) The limit for spares is USD 50,000,000 for any one shipment.")
+
+
+def premium_usd_pairs(root):
+    for position in ("edge", "middle"):
+        for spacing, gap in (("near", 44), ("far", 106)):
+            for change in ((False, True) if position == "middle" else (False,)):
+                name = f"field-premium-{position}-{spacing}" + ("-year" if change else "")
+                pair(root, name, partial(rate, gap=gap, change=change, label="PREMIUM:", middle=position == "middle"))
+    pair(root, "field-premium-middle-far-label-added",
+         partial(rate, gap=106, change=False, label="PREMIUM:", middle=True, omit_old_label=True))
+    for layout, indent in (("aligned", 108), ("hanging", 138)):
+        for edit in ("unchanged", "amount", "currency"):
+            name = f"field-usd-repeated-{layout}-{edit}"
+            pair(root, name, partial(repeated_limit, indent=indent, edit=edit))
 
 
 def marker_pairs(root):
@@ -422,11 +450,13 @@ def diagnostics(root):
 if __name__ == "__main__":
     output = Path(sys.argv[1])
     group = sys.argv[2] if len(sys.argv) > 2 else "all"
-    if group not in ("formal", "controls", "diagnostics", "all"):
-        sys.exit("Expected formal, controls, diagnostics or all")
+    if group not in ("formal", "controls", "diagnostics", "premium-usd", "all"):
+        sys.exit("Expected formal, controls, diagnostics, premium-usd or all")
     if group in ("formal", "all"):
         inventory_pairs(output)
     if group in ("controls", "all"):
         control_pairs(output)
     if group in ("diagnostics", "all"):
         diagnostics(output)
+    if group in ("premium-usd", "all"):
+        premium_usd_pairs(output)
