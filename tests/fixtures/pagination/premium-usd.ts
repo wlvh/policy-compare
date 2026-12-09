@@ -24,6 +24,13 @@ export const premiumUsdFollowupLayouts = [
   'field-premium-current-0-archive-1',
   'field-premium-current-1-archive-1',
   'field-premium-distinct-both-edits',
+  'field-premium-archive-removed-eur',
+  'field-premium-archive-removed-usd',
+  'field-premium-archive-not-removed',
+  'field-premium-archive-removed-different-label',
+  'field-premium-fees-distinct',
+  'field-premium-fees-equal-other-old',
+  'field-premium-fees-stable-archive',
   'field-usd-compact-unchanged',
   'field-usd-gutter-unchanged',
   'field-usd-gutter-amount',
@@ -33,9 +40,9 @@ export const premiumUsdFollowupLayouts = [
 export const premiumUsdLayouts = [
   ...premiumUsdHistoricalLayouts.slice(0, 7),
   ...premiumUsdAddedLayouts,
-  ...premiumUsdFollowupLayouts.slice(0, 8),
+  ...premiumUsdFollowupLayouts.slice(0, 15),
   ...premiumUsdHistoricalLayouts.slice(7),
-  ...premiumUsdFollowupLayouts.slice(8),
+  ...premiumUsdFollowupLayouts.slice(15),
 ];
 
 export type PrintedFields = {
@@ -81,6 +88,76 @@ export function premiumUsdTruth(
     return {
       printed: {token: label, records},
       query: [label, value, nextLabel, year, archiveLabel, archiveValue, archiveCodeLabel, archiveCodeValue],
+      edits: edits.length ? edits : undefined,
+    };
+  }
+  if (
+    id.startsWith('field-premium-archive-removed-')
+    || id === 'field-premium-archive-not-removed'
+    || id.startsWith('field-premium-fees-')
+  ) {
+    const page = revised ? 2 : 1;
+    const nextY = revised ? 444 : 384;
+    const isFees = id.startsWith('field-premium-fees-');
+    const archiveRemoved = id.startsWith('field-premium-archive-removed-');
+    const currentNumText = isFees && revised ? '45,000' : '40,000';
+    const label = at(page, 65, 400, 'PREMIUM:');
+    const value = at(page, 245, 400, `Annual fee USD ${currentNumText}.`);
+    const currentNumber = at(page, 245, 400, currentNumText);
+    const nextLabel = at(2, 65, nextY, 'NEXT REVIEW:');
+    const year = at(2, 245, nextY, 'Review year 2023');
+    const archiveCodeLabel = at(3, 65, 328, 'ARCHIVE CODE:');
+    const archiveCodeValue = at(3, 245, 328, 'Closed lot seven.');
+    const records: PrintedFields['records'] = {
+      'premium label': [label],
+      'premium value': [value],
+      'next label': [nextLabel],
+      'review year': [year],
+      'archive code': [archiveCodeLabel, archiveCodeValue],
+    };
+    const query: Source[] = [label, value, nextLabel, year];
+    let oneSidedRows: Source[] | undefined;
+    const edits: { source: Source; changed: Source['chars'] }[] = [];
+    if (isFees) {
+      edits.push({ source: currentNumber, changed: currentNumber.chars.slice(1, 2) });
+    }
+    if (!archiveRemoved || !revised) {
+      const archiveLabel = at(
+        3,
+        65,
+        300,
+        id === 'field-premium-archive-removed-different-label' ? 'ARCHIVE FEE:' : 'PREMIUM:',
+      );
+      const archiveNumText = id === 'field-premium-fees-distinct'
+        ? (revised ? '50,000' : '46,000')
+        : id === 'field-premium-fees-equal-other-old'
+          ? (revised ? '50,000' : '45,000')
+          : '45,000';
+      const archiveValueText = isFees
+        ? `Annual fee USD ${archiveNumText}.`
+        : `Closed charge ${id.endsWith('-eur') ? 'EUR' : 'USD'} 900.`;
+      const archiveValue = at(3, 245, 300, archiveValueText);
+      query.push(archiveLabel, archiveValue);
+      if (archiveRemoved) {
+        oneSidedRows = [archiveLabel, archiveValue];
+        edits.push(
+          { source: archiveLabel, changed: archiveLabel.chars.filter(c => c.text.trim()) },
+          { source: archiveValue, changed: archiveValue.chars.filter(c => c.text.trim()) },
+        );
+      } else {
+        records['archive label'] = [archiveLabel];
+        records['archive value'] = [archiveValue];
+        if (isFees && id !== 'field-premium-fees-stable-archive') {
+          const archiveNumber = at(3, 245, 300, archiveNumText);
+          edits.push({ source: archiveNumber, changed: archiveNumber.chars.slice(0, 2) });
+        }
+      }
+    }
+    query.push(archiveCodeLabel, archiveCodeValue);
+    return {
+      printed: { token: label, records },
+      query,
+      oneSidedRows,
       edits: edits.length ? edits : undefined,
     };
   }

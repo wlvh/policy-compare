@@ -1546,7 +1546,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   let browser: Browser | undefined;
   const summary = [];
   try {
-    const batchSize = fieldGroup ? 6 : 12;
+    const batchSize = fieldGroup ? 4 : 12;
     for (const [index, sample] of selectedCases.entries()) {
       // Long replays repeatedly load the PDF engines. Restart Chrome in
       // bounded batches while keeping the same server and revision witness.
@@ -1591,6 +1591,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
           error: String(error), releaseId, revision, engineVersion, coreArtifact, browserVersion });
         console.log('FAIL', key, String(error).split('\n')[0]);
       }
+      if (!page.isClosed()) await page.goto('about:blank').catch(() => {});
       await page.close();
     }
   } finally {

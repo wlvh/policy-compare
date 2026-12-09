@@ -1932,4 +1932,46 @@ it('pairs wide-gap PREMIUM schedule rows across page breaks at 44 pt and 20 pt g
   expect(tableRes.differences).toHaveLength(1);
   expect(tableRes.differences[0].oldText).toBe('Second sealed crate');
   expect(tableRes.differences[0].newText).toBe('Second updated crate');
+
+  // Removing a Page 3 archive PREMIUM row (whether EUR or sharing USD with the
+  // cross-page current PREMIUM field) keeps current PREMIUM paired across pp. 1-2
+  // and confines the one-sided deletion/addition to the Page 3 archive source.
+  for (const currency of ['EUR', 'USD'] as const) {
+    const makeArchiveRemovalDoc = (revised: boolean) => textDoc([
+      {page: 0, x: 245, y: 60, size: 9, text: 'The register is available for inspection.'},
+      ...(!revised ? [
+        {page: 0, x: 65, y: 400, size: 9, text: 'PREMIUM:'},
+        {page: 0, x: 245, y: 400, size: 9, text: 'Annual fee USD 40,000.'},
+      ] : []),
+      ...(revised ? [
+        {page: 1, x: 65, y: 400, size: 9, text: 'PREMIUM:'},
+        {page: 1, x: 245, y: 400, size: 9, text: 'Annual fee USD 40,000.'},
+      ] : []),
+      {page: 1, x: 65, y: revised ? 444 : 384, size: 9, text: 'NEXT REVIEW:'},
+      {page: 1, x: 245, y: revised ? 444 : 384, size: 9, text: 'Review year 2023'},
+      {page: 1, x: 245, y: 620, size: 9, text: 'The clerk retains the register.'},
+      {page: 2, x: 245, y: 65, size: 9, text: 'Historical figures for the closed warehouse.'},
+      ...(!revised ? [
+        {page: 2, x: 65, y: 300, size: 9, text: 'PREMIUM:'},
+        {page: 2, x: 245, y: 300, size: 9, text: `Closed charge ${currency} 900.`},
+      ] : []),
+      {page: 2, x: 65, y: 328, size: 9, text: 'ARCHIVE CODE:'},
+      {page: 2, x: 245, y: 328, size: 9, text: 'Closed lot seven.'},
+    ]);
+    for (const [rev, [l, r]] of [
+      [false, [makeArchiveRemovalDoc(false), makeArchiveRemovalDoc(true)]],
+      [true, [makeArchiveRemovalDoc(true), makeArchiveRemovalDoc(false)]],
+    ] as const) {
+      const res = compare(l, r);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.differences).toHaveLength(1);
+      const only = res.differences[0];
+      expect(only.kind).toBe(rev ? 'Added' : 'Removed');
+      expect(rev ? only.newText : only.oldText).toBe(`PREMIUM: Closed charge ${currency} 900.`);
+      expect((rev ? only.right : only.left).every(loc => loc.pageIndex === 2)).toBe(true);
+      expect(res.alignment.some(a => a.leftPage === 0 && a.rightPage === 1 && a.leftY === 400 && a.rightY === 400)
+        || res.alignment.some(a => a.leftPage === 1 && a.rightPage === 0 && a.leftY === 400 && a.rightY === 400)).toBe(true);
+    }
+  }
 });

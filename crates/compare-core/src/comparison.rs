@@ -736,6 +736,121 @@ fn reconcile_separated_columns(a: &mut Vec<Unit>, l: &Doc, b: &mut Vec<Unit>, r:
         }
     }
 
+    enum RowKind {
+        Multi(usize),
+        Split(Range<usize>),
+        Single(usize),
+    }
+
+    struct RowRecord<'a> {
+        kind: RowKind,
+        page: usize,
+        size: f64,
+        cells: Vec<&'a str>,
+        origins: Vec<f64>,
+        row_text: String,
+    }
+
+    impl RowRecord<'_> {
+        fn mark_units(&self, mask: &mut [bool]) {
+            match &self.kind {
+                RowKind::Multi(idx) | RowKind::Single(idx) => mask[*idx] = true,
+                RowKind::Split(range) => {
+                    for k in range.clone() {
+                        mask[k] = true;
+                    }
+                }
+            }
+        }
+    }
+
+    fn build_row_records<'a>(units: &'a [Unit], doc: &Doc) -> Vec<RowRecord<'a>> {
+        let first_ch = |u: &Unit| u.m.refs.iter().flatten().next().unwrap().ch(doc);
+        let mut records = Vec::with_capacity(units.len());
+        let mut idx = 0;
+        while idx < units.len() {
+            crate::checkpoint();
+            let u = &units[idx];
+            if u.cells.len() >= 2 {
+                let ch = first_ch(u);
+                records.push(RowRecord {
+                    kind: RowKind::Multi(idx),
+                    page: u.page(),
+                    size: ch.size,
+                    cells: u.cells.iter().map(String::as_str).collect(),
+                    origins: u.spans.iter().map(|s| s[0]).collect(),
+                    row_text: words(&u.m.raw),
+                });
+                idx += 1;
+                continue;
+            }
+            if u.cells.len() == 1 && u.split_row_text.is_some() {
+                let y0 = first_ch(u).origin[1];
+                let mut max_size = first_ch(u).size;
+                let mut end = idx + 1;
+                while end < units.len() {
+                    let next = &units[end];
+                    if next.cells.len() != 1
+                        || next.page() != u.page()
+                        || next.split_row_text != u.split_row_text
+                        || next.spans[0][0] <= units[end - 1].spans[0][0]
+                    {
+                        break;
+                    }
+                    let ch = first_ch(next);
+                    if (ch.origin[1] - y0).abs() > 2.0 {
+                        break;
+                    }
+                    max_size = max_size.max(ch.size);
+                    end += 1;
+                }
+                if end - idx >= 2 {
+                    let cells: Vec<&'a str> =
+                        (idx..end).map(|k| units[k].cells[0].as_str()).collect();
+                    let origins: Vec<f64> =
+                        (idx..end).map(|k| units[k].spans[0][0]).collect();
+                    let row_text = (idx..end)
+                        .map(|k| words(&units[k].m.raw))
+                        .filter(|s| !s.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    records.push(RowRecord {
+                        kind: RowKind::Split(idx..end),
+                        page: u.page(),
+                        size: max_size,
+                        cells,
+                        origins,
+                        row_text,
+                    });
+                    idx = end;
+                    continue;
+                }
+            }
+            let ch = first_ch(u);
+            records.push(RowRecord {
+                kind: RowKind::Single(idx),
+                page: u.page(),
+                size: ch.size,
+                cells: vec![u.cells.first().map_or("", String::as_str)],
+                origins: vec![u.spans[0][0]],
+                row_text: words(&u.m.raw),
+            });
+            idx += 1;
+        }
+        records
+    }
+
+    fn record_neighbor<'a>(
+        records: &'a [RowRecord<'a>],
+        idx: usize,
+        delta: isize,
+    ) -> Option<&'a str> {
+        idx.checked_add_signed(delta)
+            .and_then(|k| records.get(k))
+            .map(|r| r.row_text.as_str())
+            .filter(|s| !s.is_empty())
+    }
+
     fn neighbor_text(units: &[Unit], idx: usize, delta: isize) -> Option<&str> {
         idx.checked_add_signed(delta)
             .and_then(|k| units.get(k))
@@ -770,103 +885,407 @@ fn reconcile_separated_columns(a: &mut Vec<Unit>, l: &Doc, b: &mut Vec<Unit>, r:
         best_pos.and_then(|pos| queue.remove(pos))
     }
 
-    fn match_aligned_identical_multi(
-        a: &[Unit],
-        l: &Doc,
-        b: &[Unit],
-        r: &Doc,
-    ) -> (Vec<bool>, Vec<bool>) {
-        use std::collections::{BTreeMap, VecDeque};
-        type MultiGroup = (Vec<f64>, f64, VecDeque<usize>);
-        let mut matched_a = vec![false; a.len()];
-        let mut matched_b = vec![false; b.len()];
-        let mut by_cells: Map<Vec<&str>, (f64, BTreeMap<OrdF64, Vec<MultiGroup>>)> = Map::new();
-        for (j, v) in b.iter().enumerate() {
-            crate::checkpoint();
-            if v.cells.len() < 2 {
-                continue;
-            }
-            let size_b = v.m.refs.iter().flatten().next().unwrap().ch(r).size;
-            let origins: Vec<f64> = v.spans.iter().map(|s| s[0]).collect();
-            let key: Vec<&str> = v.cells.iter().map(String::as_str).collect();
-            let (max_size, tree) = by_cells.entry(key).or_insert_with(|| (0.0, BTreeMap::new()));
-            *max_size = max_size.max(size_b);
-            let groups = tree.entry(OrdF64(origins[0])).or_default();
-            if let Some((_, g_size, queue)) = groups.iter_mut().find(|(orig, _, _)| {
-                orig.iter()
-                    .zip(&origins)
-                    .all(|(x, y)| x.to_bits() == y.to_bits())
-            }) {
-                *g_size = g_size.max(size_b);
-                queue.push_back(j);
-            } else {
-                groups.push((origins, size_b, VecDeque::from([j])));
-            }
+    fn cell_word_overlap(c1: &str, c2: &str) -> usize {
+        let norm_tokens = |s: &str| -> Set<String> {
+            s.split(ws)
+                .map(|t| {
+                    t.trim_matches(['.', ',', ';', ':', '(', ')', '[', ']', '"', '“', '”'])
+                        .to_ascii_lowercase()
+                })
+                .filter(|t| !t.is_empty())
+                .collect()
+        };
+        let w1 = norm_tokens(c1);
+        if w1.is_empty() {
+            return 0;
         }
-        for min_score in [2u8, 1, 0] {
-            for (i, u) in a.iter().enumerate() {
-                crate::checkpoint();
-                if matched_a[i] || u.cells.len() < 2 {
-                    continue;
-                }
-                let key: Vec<&str> = u.cells.iter().map(String::as_str).collect();
-                let Some((max_b_size, tree)) = by_cells.get_mut(&key) else {
-                    continue;
-                };
-                let size_a = u.m.refs.iter().flatten().next().unwrap().ch(l).size;
-                let bound = size_a.max(*max_b_size);
-                let x0 = u.spans[0][0];
-                let mut chosen: Option<(OrdF64, usize)> = None;
-                for (&k_x0, groups) in tree.range_mut(OrdF64(x0 - bound)..=OrdF64(x0 + bound)) {
-                    crate::checkpoint();
-                    let mut matched_in_group: Option<(usize, usize)> = None;
-                    for (g_idx, (orig, g_size, queue)) in groups.iter_mut().enumerate() {
-                        let tol = size_a.max(*g_size);
-                        if !queue.is_empty()
-                            && u.spans
-                                .iter()
-                                .zip(orig.iter())
-                                .all(|(sa, &xb)| (sa[0] - xb).abs() <= tol)
-                        {
-                            if let Some(j) = pop_peer_with_min_score(queue, a, i, b, min_score) {
-                                matched_in_group = Some((g_idx, j));
-                                break;
-                            }
-                        }
-                    }
-                    if let Some((g_idx, j)) = matched_in_group {
-                        if groups[g_idx].2.is_empty() {
-                            groups.swap_remove(g_idx);
-                        }
-                        chosen = Some((k_x0, j));
-                        break;
-                    }
-                }
-                if let Some((k_x0, j)) = chosen {
-                    if tree.get(&k_x0).is_some_and(Vec::is_empty) {
-                        tree.remove(&k_x0);
-                    }
-                    matched_a[i] = true;
-                    matched_b[j] = true;
-                }
-            }
-        }
-        (matched_a, matched_b)
+        let w2 = norm_tokens(c2);
+        w1.intersection(&w2).count()
     }
 
-    fn match_aligned_identical_single(
+    // Evaluate whole-row (`Multi <-> Multi`) and split-field (`Multi <-> Split`,
+    // `Split <-> Multi`, `Split <-> Split`) correspondences in a single candidate
+    // pool carrying each record's complete cells, column origins, and neighboring
+    // row context before deciding whether any `separated_columns` row splits.
+    #[allow(clippy::too_many_arguments)]
+    fn match_aligned_row_records<'a>(
+        records_a: &'a [RowRecord<'a>],
+        records_b: &'a [RowRecord<'a>],
+        keep_whole_a: &mut [bool],
+        keep_whole_b: &mut [bool],
+        must_split_a: &mut [bool],
+        must_split_b: &mut [bool],
+        unit_paired_a: &mut [bool],
+        unit_paired_b: &mut [bool],
+    ) {
+        type CellIdx<'a> = Map<(usize, usize, &'a str), (f64, Vec<(f64, f64, usize)>)>;
+        type NeighborCellIdx<'a> =
+            Map<(usize, usize, &'a str, isize, &'a str), (f64, Vec<(f64, f64, usize)>)>;
+        type ExactCellsIdx<'a> = Map<Vec<&'a str>, (f64, Vec<(f64, f64, usize)>)>;
+
+        fn build_record_indices<'a>(
+            records: &'a [RowRecord<'a>],
+        ) -> (
+            CellIdx<'a>,
+            NeighborCellIdx<'a>,
+            ExactCellsIdx<'a>,
+            Map<(usize, usize, &'a str), usize>,
+            Map<&'a str, Vec<f64>>,
+            Set<&'a str>,
+        ) {
+            let mut by_cell: CellIdx<'a> = Map::new();
+            let mut by_neighbor: NeighborCellIdx<'a> = Map::new();
+            let mut by_exact: ExactCellsIdx<'a> = Map::new();
+            let mut cell_counts: Map<(usize, usize, &'a str), usize> = Map::new();
+            let mut single_xs: Map<&'a str, Vec<f64>> = Map::new();
+            let mut row_texts: Set<&'a str> = Set::new();
+            for (r_idx, rec) in records.iter().enumerate() {
+                crate::checkpoint();
+                if !rec.row_text.is_empty() {
+                    row_texts.insert(rec.row_text.as_str());
+                }
+                if matches!(rec.kind, RowKind::Single(_)) {
+                    if !rec.row_text.is_empty() {
+                        single_xs
+                            .entry(rec.row_text.as_str())
+                            .or_default()
+                            .push(rec.origins[0]);
+                    }
+                    continue;
+                }
+                if rec.cells.len() < 2 {
+                    continue;
+                }
+                let x0 = rec.origins[0];
+                let exact_entry = by_exact
+                    .entry(rec.cells.clone())
+                    .or_insert_with(|| (0.0, Vec::new()));
+                exact_entry.0 = exact_entry.0.max(rec.size);
+                exact_entry.1.push((x0, rec.size, r_idx));
+                for (k, &cell) in rec.cells.iter().enumerate() {
+                    if cell.is_empty() {
+                        continue;
+                    }
+                    *cell_counts.entry((rec.cells.len(), k, cell)).or_default() += 1;
+                    let entry = by_cell
+                        .entry((rec.cells.len(), k, cell))
+                        .or_insert_with(|| (0.0, Vec::new()));
+                    entry.0 = entry.0.max(rec.size);
+                    entry.1.push((x0, rec.size, r_idx));
+                    for delta in [-1isize, 1] {
+                        if let Some(nb) = record_neighbor(records, r_idx, delta) {
+                            let nb_entry = by_neighbor
+                                .entry((rec.cells.len(), k, cell, delta, nb))
+                                .or_insert_with(|| (0.0, Vec::new()));
+                            nb_entry.0 = nb_entry.0.max(rec.size);
+                            nb_entry.1.push((x0, rec.size, r_idx));
+                        }
+                    }
+                }
+            }
+            for (_, list) in by_cell.values_mut() {
+                list.sort_unstable_by(|x, y| x.0.total_cmp(&y.0).then_with(|| x.2.cmp(&y.2)));
+            }
+            for (_, list) in by_neighbor.values_mut() {
+                list.sort_unstable_by(|x, y| x.0.total_cmp(&y.0).then_with(|| x.2.cmp(&y.2)));
+            }
+            for (_, list) in by_exact.values_mut() {
+                list.sort_unstable_by(|x, y| x.0.total_cmp(&y.0).then_with(|| x.2.cmp(&y.2)));
+            }
+            for xs in single_xs.values_mut() {
+                xs.sort_unstable_by(f64::total_cmp);
+                xs.dedup();
+            }
+            (
+                by_cell,
+                by_neighbor,
+                by_exact,
+                cell_counts,
+                single_xs,
+                row_texts,
+            )
+        }
+
+        #[allow(clippy::too_many_arguments)]
+        fn collect_record_probes<'a>(
+            src: &'a [RowRecord<'a>],
+            dst_len: usize,
+            dst_by_cell: &CellIdx<'a>,
+            dst_by_neighbor: &NeighborCellIdx<'a>,
+            dst_by_exact: &ExactCellsIdx<'a>,
+            flip: bool,
+            seen_pairs: &mut Set<(usize, usize)>,
+        ) {
+            let src_len = src.len().max(1);
+            let push_window = |list: &[(f64, f64, usize)],
+                               x0: f64,
+                               size_u: f64,
+                               max_sz: f64,
+                               target_pos: usize,
+                               cap: usize,
+                               i: usize,
+                               seen: &mut Set<(usize, usize)>| {
+                let bound = size_u.max(max_sz);
+                let lo = list.partition_point(|&(bx, _, _)| bx < x0 - bound);
+                let hi = list.partition_point(|&(bx, _, _)| bx <= x0 + bound);
+                let slice = &list[lo..hi];
+                if slice.len() <= cap {
+                    for &(_, _, j) in slice {
+                        seen.insert(if flip { (j, i) } else { (i, j) });
+                    }
+                } else {
+                    let half = cap / 2;
+                    let center = slice.partition_point(|&(_, _, j)| j < target_pos);
+                    let win_start = center.saturating_sub(half);
+                    let win_end = (win_start + cap).min(slice.len());
+                    let win_start = win_end.saturating_sub(cap);
+                    for &(_, _, j) in &slice[win_start..win_end] {
+                        seen.insert(if flip { (j, i) } else { (i, j) });
+                    }
+                }
+            };
+            for (i, rec) in src.iter().enumerate() {
+                crate::checkpoint();
+                if matches!(rec.kind, RowKind::Single(_)) || rec.cells.len() < 2 {
+                    continue;
+                }
+                let x0 = rec.origins[0];
+                let target_pos = i.saturating_mul(dst_len) / src_len;
+                if let Some((max_sz, list)) = dst_by_exact.get(&rec.cells) {
+                    push_window(list, x0, rec.size, *max_sz, target_pos, 16, i, seen_pairs);
+                }
+                for (k, &cell) in rec.cells.iter().enumerate() {
+                    if cell.is_empty() {
+                        continue;
+                    }
+                    if let Some((max_sz, list)) = dst_by_cell.get(&(rec.cells.len(), k, cell)) {
+                        push_window(list, x0, rec.size, *max_sz, target_pos, 16, i, seen_pairs);
+                    }
+                    for delta in [-1isize, 1] {
+                        if let Some(nb) = record_neighbor(src, i, delta)
+                            && let Some((max_sz, list)) =
+                                dst_by_neighbor.get(&(rec.cells.len(), k, cell, delta, nb))
+                        {
+                            push_window(list, x0, rec.size, *max_sz, target_pos, 8, i, seen_pairs);
+                        }
+                    }
+                }
+            }
+        }
+
+        let (a_by_cell, a_by_nb, a_by_exact, a_counts, a_single_xs, a_texts) =
+            build_record_indices(records_a);
+        let (b_by_cell, b_by_nb, b_by_exact, b_counts, b_single_xs, b_texts) =
+            build_record_indices(records_b);
+        if a_by_cell.is_empty() || b_by_cell.is_empty() {
+            return;
+        }
+        let has_single_at = |map: &Map<&str, Vec<f64>>, cell: &str, x: f64, tol: f64| -> bool {
+            map.get(cell).is_some_and(|xs| {
+                let start = xs.partition_point(|&sx| sx < x - tol);
+                xs.get(start).is_some_and(|&sx| sx <= x + tol)
+            })
+        };
+
+        let mut seen_pairs: Set<(usize, usize)> = Set::new();
+        collect_record_probes(
+            records_a,
+            records_b.len(),
+            &b_by_cell,
+            &b_by_nb,
+            &b_by_exact,
+            false,
+            &mut seen_pairs,
+        );
+        collect_record_probes(
+            records_b,
+            records_a.len(),
+            &a_by_cell,
+            &a_by_nb,
+            &a_by_exact,
+            true,
+            &mut seen_pairs,
+        );
+
+        type Rank = (u8, u8, u8, usize, usize);
+        struct Candidate {
+            rank: Rank,
+            all_equal: bool,
+            same_repr: bool,
+            page_diff: usize,
+            pos_sum: usize,
+            ra_idx: usize,
+            rb_idx: usize,
+        }
+        let mut candidates: Vec<Candidate> = Vec::new();
+        for (ra_idx, rb_idx) in seen_pairs {
+            crate::checkpoint();
+            let (ra, rb) = (&records_a[ra_idx], &records_b[rb_idx]);
+            if ra.cells.len() != rb.cells.len() || ra.cells.len() < 2 {
+                continue;
+            }
+            let tol = ra.size.max(rb.size);
+            if !ra
+                .origins
+                .iter()
+                .zip(&rb.origins)
+                .all(|(xa, xb)| (xa - xb).abs() <= tol)
+            {
+                continue;
+            }
+            let mut exact_shared_cells = 0usize;
+            let mut other_word_overlap = 0usize;
+            let mut repeated_shared_cell = false;
+            for c in 0..ra.cells.len() {
+                if !ra.cells[c].is_empty() && ra.cells[c] == rb.cells[c] {
+                    exact_shared_cells += 1;
+                    if !repeated_shared_cell
+                        && (a_counts
+                            .get(&(ra.cells.len(), c, ra.cells[c]))
+                            .copied()
+                            .unwrap_or(0)
+                            > 1
+                            || b_counts
+                                .get(&(rb.cells.len(), c, rb.cells[c]))
+                                .copied()
+                                .unwrap_or(0)
+                                > 1
+                            || has_single_at(&a_single_xs, ra.cells[c], rb.origins[c], tol)
+                            || has_single_at(&b_single_xs, rb.cells[c], ra.origins[c], tol))
+                    {
+                        repeated_shared_cell = true;
+                    }
+                } else {
+                    other_word_overlap += cell_word_overlap(ra.cells[c], rb.cells[c]);
+                }
+            }
+            if exact_shared_cells == 0 {
+                continue;
+            }
+            let all_equal = ra.cells == rb.cells;
+            let prev_a = record_neighbor(records_a, ra_idx, -1);
+            let prev_b = record_neighbor(records_b, rb_idx, -1);
+            let next_a = record_neighbor(records_a, ra_idx, 1);
+            let next_b = record_neighbor(records_b, rb_idx, 1);
+            let neighbor_hits =
+                u8::from(prev_a.is_some() && prev_a == prev_b)
+                    + u8::from(next_a.is_some() && next_a == next_b);
+
+            // Shared currency/amount words can surface candidates, but when a
+            // shared cell repeats across multiple field records, establishing an
+            // edited field correspondence requires local context support, and an
+            // identical-value pairing across distinct preserved local contexts
+            // cannot override each section's own field correspondence.
+            if !all_equal && repeated_shared_cell && neighbor_hits == 0 {
+                continue;
+            }
+            if all_equal
+                && repeated_shared_cell
+                && neighbor_hits == 0
+                && let (Some(pa), Some(pb)) = (prev_a, prev_b)
+                && pa != pb
+                && b_texts.contains(pa)
+                && a_texts.contains(pb)
+            {
+                continue;
+            }
+
+            let same_repr = matches!(
+                (&ra.kind, &rb.kind),
+                (RowKind::Multi(_), RowKind::Multi(_)) | (RowKind::Split(_), RowKind::Split(_))
+            );
+            let rank: Rank = (
+                u8::from(all_equal && neighbor_hits > 0),
+                neighbor_hits,
+                u8::from(all_equal),
+                exact_shared_cells,
+                other_word_overlap,
+            );
+            candidates.push(Candidate {
+                rank,
+                all_equal,
+                same_repr,
+                page_diff: ra.page.abs_diff(rb.page),
+                pos_sum: ra_idx + rb_idx,
+                ra_idx,
+                rb_idx,
+            });
+        }
+
+        candidates.sort_unstable_by(|x, y| {
+            y.rank
+                .cmp(&x.rank)
+                .then_with(|| y.same_repr.cmp(&x.same_repr))
+                .then_with(|| x.page_diff.cmp(&y.page_diff))
+                .then_with(|| x.pos_sum.cmp(&y.pos_sum))
+                .then_with(|| x.ra_idx.min(x.rb_idx).cmp(&y.ra_idx.min(y.rb_idx)))
+        });
+
+        let mut by_ra: Vec<Vec<usize>> = vec![Vec::new(); records_a.len()];
+        let mut by_rb: Vec<Vec<usize>> = vec![Vec::new(); records_b.len()];
+        for (c_idx, cand) in candidates.iter().enumerate() {
+            by_ra[cand.ra_idx].push(c_idx);
+            by_rb[cand.rb_idx].push(c_idx);
+        }
+        let mut used_ra = vec![false; records_a.len()];
+        let mut used_rb = vec![false; records_b.len()];
+        for (c_idx, cand) in candidates.iter().enumerate() {
+            if used_ra[cand.ra_idx] || used_rb[cand.rb_idx] {
+                continue;
+            }
+            if !cand.all_equal {
+                let tied = by_ra[cand.ra_idx]
+                    .iter()
+                    .chain(&by_rb[cand.rb_idx])
+                    .any(|&other_idx| {
+                        other_idx != c_idx && {
+                            let other = &candidates[other_idx];
+                            other.rank == cand.rank
+                                && !used_ra[other.ra_idx]
+                                && !used_rb[other.rb_idx]
+                        }
+                    });
+                if tied {
+                    continue;
+                }
+            }
+            used_ra[cand.ra_idx] = true;
+            used_rb[cand.rb_idx] = true;
+            let ra = &records_a[cand.ra_idx];
+            let rb = &records_b[cand.rb_idx];
+            ra.mark_units(unit_paired_a);
+            rb.mark_units(unit_paired_b);
+            match (&ra.kind, &rb.kind) {
+                (RowKind::Multi(i), RowKind::Multi(j)) => {
+                    keep_whole_a[*i] = true;
+                    keep_whole_b[*j] = true;
+                }
+                (RowKind::Multi(i), RowKind::Split(_)) => {
+                    must_split_a[*i] = true;
+                }
+                (RowKind::Split(_), RowKind::Multi(j)) => {
+                    must_split_b[*j] = true;
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn match_remaining_identical_single(
         a: &[Unit],
         l: &Doc,
+        paired_a: &[bool],
         b: &[Unit],
         r: &Doc,
+        paired_b: &[bool],
     ) -> (Vec<bool>, Vec<bool>) {
         use std::collections::{BTreeMap, VecDeque};
-        let mut matched_a = vec![false; a.len()];
-        let mut matched_b = vec![false; b.len()];
+        let mut matched_a = paired_a.to_vec();
+        let mut matched_b = paired_b.to_vec();
         let mut by_words: Map<String, (f64, BTreeMap<OrdF64, (f64, VecDeque<usize>)>)> = Map::new();
         for (j, v) in b.iter().enumerate() {
             crate::checkpoint();
-            if v.cells.len() != 1 {
+            if matched_b[j] || v.cells.len() != 1 {
                 continue;
             }
             let text = words(&v.m.raw);
@@ -923,292 +1342,38 @@ fn reconcile_separated_columns(a: &mut Vec<Unit>, l: &Doc, b: &mut Vec<Unit>, r:
         (matched_a, matched_b)
     }
 
-    fn cell_word_overlap(c1: &str, c2: &str) -> usize {
-        let norm_tokens = |s: &str| -> Set<String> {
-            s.split(ws)
-                .map(|t| {
-                    t.trim_matches(['.', ',', ';', ':', '(', ')', '[', ']', '"', '“', '”'])
-                        .to_ascii_lowercase()
-                })
-                .filter(|t| !t.is_empty())
-                .collect()
-        };
-        let w1 = norm_tokens(c1);
-        if w1.is_empty() {
-            return 0;
-        }
-        let w2 = norm_tokens(c2);
-        w1.intersection(&w2).count()
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn match_aligned_edited_multi(
-        a: &[Unit],
-        l: &Doc,
-        b: &[Unit],
-        r: &Doc,
-        matched_multi_a: &mut [bool],
-        matched_multi_b: &mut [bool],
-        matched_single_a: &[bool],
-        matched_single_b: &[bool],
-    ) {
-        let build_unmatched_single =
-            |units: &[Unit], matched_single: &[bool]| -> Map<String, Vec<f64>> {
-                let mut map: Map<String, Vec<f64>> = Map::new();
-                for (idx, u) in units.iter().enumerate() {
-                    crate::checkpoint();
-                    if u.cells.len() == 1 && !matched_single[idx] {
-                        let text = words(&u.m.raw);
-                        if !text.is_empty() {
-                            map.entry(text).or_default().push(u.spans[0][0]);
-                        }
-                    }
-                }
-                for xs in map.values_mut() {
-                    xs.sort_unstable_by(f64::total_cmp);
-                    xs.dedup();
-                }
-                map
-            };
-        let has_single_at = |map: &Map<String, Vec<f64>>, cell: &str, x: f64, tol: f64| -> bool {
-            map.get(cell).is_some_and(|xs| {
-                let start = xs.partition_point(|&sx| sx < x - tol);
-                xs.get(start).is_some_and(|&sx| sx <= x + tol)
-            })
-        };
-
-        type CellIdx<'a> = Map<(usize, usize, &'a str), (f64, Vec<(f64, f64, usize)>)>;
-        type NeighborCellIdx<'a> =
-            Map<(usize, usize, &'a str, isize, &'a str), (f64, Vec<(f64, f64, usize)>)>;
-
-        fn build_multi_indices<'a>(
-            units: &'a [Unit],
-            doc: &Doc,
-            matched_multi: &[bool],
-        ) -> (CellIdx<'a>, NeighborCellIdx<'a>) {
-            let mut by_cell: CellIdx<'a> = Map::new();
-            let mut by_neighbor: NeighborCellIdx<'a> = Map::new();
-            for (idx, u) in units.iter().enumerate() {
-                crate::checkpoint();
-                if matched_multi[idx] || u.cells.len() < 2 {
-                    continue;
-                }
-                let sz = u.m.refs.iter().flatten().next().unwrap().ch(doc).size;
-                let x0 = u.spans[0][0];
-                for (k, cell) in u.cells.iter().enumerate() {
-                    if cell.is_empty() {
-                        continue;
-                    }
-                    let entry = by_cell
-                        .entry((u.cells.len(), k, cell.as_str()))
-                        .or_insert_with(|| (0.0, Vec::new()));
-                    entry.0 = entry.0.max(sz);
-                    entry.1.push((x0, sz, idx));
-                    for delta in [-1isize, 1] {
-                        if let Some(nb) = neighbor_text(units, idx, delta).filter(|s| !s.is_empty())
-                        {
-                            let nb_entry = by_neighbor
-                                .entry((u.cells.len(), k, cell.as_str(), delta, nb))
-                                .or_insert_with(|| (0.0, Vec::new()));
-                            nb_entry.0 = nb_entry.0.max(sz);
-                            nb_entry.1.push((x0, sz, idx));
-                        }
-                    }
-                }
-            }
-            for (_, list) in by_cell.values_mut() {
-                list.sort_unstable_by(|x, y| x.0.total_cmp(&y.0).then_with(|| x.2.cmp(&y.2)));
-            }
-            for (_, list) in by_neighbor.values_mut() {
-                list.sort_unstable_by(|x, y| x.0.total_cmp(&y.0).then_with(|| x.2.cmp(&y.2)));
-            }
-            (by_cell, by_neighbor)
-        }
-
-        fn collect_probes<'a>(
-            src: &'a [Unit],
-            src_doc: &Doc,
-            matched_src: &[bool],
-            dst_len: usize,
-            dst_by_cell: &CellIdx<'a>,
-            dst_by_neighbor: &NeighborCellIdx<'a>,
-            flip: bool,
-            seen_pairs: &mut Set<(usize, usize)>,
-        ) {
-            let src_len = src.len().max(1);
-            for (i, u) in src.iter().enumerate() {
-                crate::checkpoint();
-                if matched_src[i] || u.cells.len() < 2 {
-                    continue;
-                }
-                let size_u = u.m.refs.iter().flatten().next().unwrap().ch(src_doc).size;
-                let x0 = u.spans[0][0];
-                let target_pos = i.saturating_mul(dst_len) / src_len;
-                for (k, cell) in u.cells.iter().enumerate() {
-                    if cell.is_empty() {
-                        continue;
-                    }
-                    if let Some((max_sz, list)) =
-                        dst_by_cell.get(&(u.cells.len(), k, cell.as_str()))
-                    {
-                        let bound = size_u.max(*max_sz);
-                        let lo = list.partition_point(|&(bx, _, _)| bx < x0 - bound);
-                        let hi = list.partition_point(|&(bx, _, _)| bx <= x0 + bound);
-                        let slice = &list[lo..hi];
-                        if slice.len() <= 16 {
-                            for &(_, _, j) in slice {
-                                seen_pairs.insert(if flip { (j, i) } else { (i, j) });
-                            }
-                        } else {
-                            let center = slice.partition_point(|&(_, _, j)| j < target_pos);
-                            let win_start = center.saturating_sub(8);
-                            let win_end = (win_start + 16).min(slice.len());
-                            let win_start = win_end.saturating_sub(16);
-                            for &(_, _, j) in &slice[win_start..win_end] {
-                                seen_pairs.insert(if flip { (j, i) } else { (i, j) });
-                            }
-                        }
-                    }
-                    for delta in [-1isize, 1] {
-                        if let Some(nb) = neighbor_text(src, i, delta).filter(|s| !s.is_empty())
-                            && let Some((max_sz, list)) = dst_by_neighbor.get(&(
-                                u.cells.len(),
-                                k,
-                                cell.as_str(),
-                                delta,
-                                nb,
-                            ))
-                        {
-                            let bound = size_u.max(*max_sz);
-                            let lo = list.partition_point(|&(bx, _, _)| bx < x0 - bound);
-                            let hi = list.partition_point(|&(bx, _, _)| bx <= x0 + bound);
-                            for &(_, _, j) in list[lo..hi].iter().take(8) {
-                                seen_pairs.insert(if flip { (j, i) } else { (i, j) });
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        let (a_by_cell, a_by_nb) = build_multi_indices(a, l, matched_multi_a);
-        let (b_by_cell, b_by_nb) = build_multi_indices(b, r, matched_multi_b);
-        if a_by_cell.is_empty() || b_by_cell.is_empty() {
-            return;
-        }
-        let unmatched_single_a = build_unmatched_single(a, matched_single_a);
-        let unmatched_single_b = build_unmatched_single(b, matched_single_b);
-
-        let mut seen_pairs: Set<(usize, usize)> = Set::new();
-        collect_probes(
-            a,
-            l,
-            matched_multi_a,
-            b.len(),
-            &b_by_cell,
-            &b_by_nb,
-            false,
-            &mut seen_pairs,
-        );
-        collect_probes(
-            b,
-            r,
-            matched_multi_b,
-            a.len(),
-            &a_by_cell,
-            &a_by_nb,
-            true,
-            &mut seen_pairs,
-        );
-
-        let mut candidates: Vec<((u8, usize, usize), usize, usize, usize, usize)> = Vec::new();
-        for (i, j) in seen_pairs {
-            crate::checkpoint();
-            let (u, v) = (&a[i], &b[j]);
-            if u.cells.len() != v.cells.len() || u.cells.len() < 2 {
-                continue;
-            }
-            let size_a = u.m.refs.iter().flatten().next().unwrap().ch(l).size;
-            let size_b = v.m.refs.iter().flatten().next().unwrap().ch(r).size;
-            let tol = size_a.max(size_b);
-            if !u
-                .spans
-                .iter()
-                .zip(&v.spans)
-                .all(|(sa, sb)| (sa[0] - sb[0]).abs() <= tol)
-            {
-                continue;
-            }
-            let mut exact_shared_cells = 0usize;
-            let mut other_word_overlap = 0usize;
-            let mut competes_with_single = false;
-            for c in 0..u.cells.len() {
-                if !u.cells[c].is_empty() && u.cells[c] == v.cells[c] {
-                    exact_shared_cells += 1;
-                    if !competes_with_single
-                        && (has_single_at(&unmatched_single_a, &u.cells[c], v.spans[c][0], tol)
-                            || has_single_at(&unmatched_single_b, &v.cells[c], u.spans[c][0], tol))
-                    {
-                        competes_with_single = true;
-                    }
-                } else {
-                    other_word_overlap += cell_word_overlap(&u.cells[c], &v.cells[c]);
-                }
-            }
-            if exact_shared_cells == 0 {
-                continue;
-            }
-            let prev_a = neighbor_text(a, i, -1);
-            let next_a = neighbor_text(a, i, 1);
-            let neighbor_hits = u8::from(prev_a.is_some() && prev_a == neighbor_text(b, j, -1))
-                + u8::from(next_a.is_some() && next_a == neighbor_text(b, j, 1));
-            if competes_with_single && neighbor_hits == 0 && other_word_overlap == 0 {
-                continue;
-            }
-            let page_diff = u.page().abs_diff(v.page());
-            candidates.push((
-                (neighbor_hits, exact_shared_cells, other_word_overlap),
-                page_diff,
-                i + j,
-                i,
-                j,
-            ));
-        }
-        candidates.sort_unstable_by(|x, y| {
-            y.0.cmp(&x.0)
-                .then_with(|| x.1.cmp(&y.1))
-                .then_with(|| x.2.cmp(&y.2))
-                .then_with(|| x.3.min(x.4).cmp(&y.3.min(y.4)))
-        });
-        for (_, _, _, i, j) in candidates {
-            if !matched_multi_a[i] && !matched_multi_b[j] {
-                matched_multi_a[i] = true;
-                matched_multi_b[j] = true;
-            }
-        }
-    }
-
     fn split_against_peer(
         units: &[Unit],
-        matched_multi_self: &[bool],
+        keep_whole_self: &[bool],
+        must_split_self: &[bool],
         doc: &Doc,
         peer: &[Unit],
-        matched_multi_peer: &[bool],
-        matched_single_peer: &[bool],
+        paired_peer: &[bool],
     ) -> Option<Vec<Unit>> {
-        if !units
-            .iter()
-            .enumerate()
-            .any(|(i, u)| !matched_multi_self[i] && u.separated_columns && u.cells.len() >= 2)
-        {
+        if !units.iter().enumerate().any(|(i, u)| {
+            !keep_whole_self[i]
+                && (must_split_self[i] || (u.separated_columns && u.cells.len() >= 2))
+        }) {
             return None;
+        }
+        let mut split_siblings: Map<Vec<&str>, Vec<(f64, Vec<f64>)>> = Map::new();
+        for (idx, u) in units.iter().enumerate() {
+            if must_split_self[idx] && u.separated_columns && u.cells.len() >= 2 {
+                let sz = u.m.refs.iter().flatten().next().unwrap().ch(doc).size;
+                let key: Vec<&str> = u.cells.iter().map(String::as_str).collect();
+                let orig: Vec<f64> = u.spans.iter().map(|s| s[0]).collect();
+                split_siblings.entry(key).or_default().push((sz, orig));
+            }
         }
         let mut seen_multi: Set<(usize, usize, &str, Vec<u64>)> = Set::new();
         let mut multi_by_cell: Map<(usize, usize, &str), Vec<Vec<f64>>> = Map::new();
         let mut single_by_words: Map<String, Vec<f64>> = Map::new();
         for (j, v) in peer.iter().enumerate() {
             crate::checkpoint();
-            if v.cells.len() >= 2 && !matched_multi_peer[j] {
+            if paired_peer[j] {
+                continue;
+            }
+            if v.cells.len() >= 2 {
                 let origins: Vec<f64> = v.spans.iter().map(|s| s[0]).collect();
                 let bits: Vec<u64> = origins.iter().map(|x| x.to_bits()).collect();
                 for (k, cell) in v.cells.iter().enumerate() {
@@ -1219,7 +1384,7 @@ fn reconcile_separated_columns(a: &mut Vec<Unit>, l: &Doc, b: &mut Vec<Unit>, r:
                             .push(origins.clone());
                     }
                 }
-            } else if v.cells.len() == 1 && !matched_single_peer[j] {
+            } else if v.cells.len() == 1 {
                 let text = words(&v.m.raw);
                 if !text.is_empty() {
                     single_by_words
@@ -1241,49 +1406,65 @@ fn reconcile_separated_columns(a: &mut Vec<Unit>, l: &Doc, b: &mut Vec<Unit>, r:
         let mut out = Vec::with_capacity(units.len());
         for (idx, u) in units.iter().enumerate() {
             crate::checkpoint();
-            if !matched_multi_self[idx] && u.separated_columns && u.cells.len() >= 2 {
+            if !keep_whole_self[idx] && u.separated_columns && u.cells.len() >= 2 {
                 let size = u.m.refs.iter().flatten().next().unwrap().ch(doc).size;
-                let min_x0 = u.spans[0][0] - size;
-                let max_x0 = u.spans[0][0] + size;
-                let has_unmatched_multi_peer =
-                    u.cells.iter().enumerate().any(|(k, cell)| {
-                        let Some(list) = multi_by_cell.get(&(u.cells.len(), k, cell.as_str()))
-                        else {
-                            return false;
-                        };
-                        let start = list.partition_point(|orig| orig[0] < min_x0);
-                        list[start..]
-                            .iter()
-                            .take_while(|orig| orig[0] <= max_x0)
-                            .any(|orig| {
-                                crate::checkpoint();
-                                u.spans
-                                    .iter()
-                                    .zip(orig)
-                                    .all(|(sa, &xb)| (sa[0] - xb).abs() <= size)
-                            })
-                    });
-                let mut non_empty_cells = 0usize;
-                let mut single_matched_cells = 0usize;
-                for k in 0..u.cells.len() {
-                    if u.cells[k].is_empty() {
-                        continue;
+                let matches_split_sibling = !must_split_self[idx] && {
+                    let key: Vec<&str> = u.cells.iter().map(String::as_str).collect();
+                    split_siblings.get(&key).is_some_and(|list| {
+                        list.iter().any(|(sib_sz, orig)| {
+                            let tol = size.max(*sib_sz);
+                            u.spans
+                                .iter()
+                                .zip(orig)
+                                .all(|(sa, &xb)| (sa[0] - xb).abs() <= tol)
+                        })
+                    })
+                };
+                let should_split = if must_split_self[idx] || matches_split_sibling {
+                    true
+                } else {
+                    let min_x0 = u.spans[0][0] - size;
+                    let max_x0 = u.spans[0][0] + size;
+                    let has_unmatched_multi_peer =
+                        u.cells.iter().enumerate().any(|(k, cell)| {
+                            let Some(list) = multi_by_cell.get(&(u.cells.len(), k, cell.as_str()))
+                            else {
+                                return false;
+                            };
+                            let start = list.partition_point(|orig| orig[0] < min_x0);
+                            list[start..]
+                                .iter()
+                                .take_while(|orig| orig[0] <= max_x0)
+                                .any(|orig| {
+                                    crate::checkpoint();
+                                    u.spans
+                                        .iter()
+                                        .zip(orig)
+                                        .all(|(sa, &xb)| (sa[0] - xb).abs() <= size)
+                                })
+                        });
+                    let mut non_empty_cells = 0usize;
+                    let mut single_matched_cells = 0usize;
+                    for k in 0..u.cells.len() {
+                        if u.cells[k].is_empty() {
+                            continue;
+                        }
+                        non_empty_cells += 1;
+                        let has_single = single_by_words.get(&u.cells[k]).is_some_and(|xs| {
+                            let start = xs.partition_point(|&x| x < u.spans[k][0] - size);
+                            xs.get(start).is_some_and(|&x| x <= u.spans[k][0] + size)
+                        });
+                        if has_single {
+                            single_matched_cells += 1;
+                        }
                     }
-                    non_empty_cells += 1;
-                    let has_single = single_by_words.get(&u.cells[k]).is_some_and(|xs| {
-                        let start = xs.partition_point(|&x| x < u.spans[k][0] - size);
-                        xs.get(start).is_some_and(|&x| x <= u.spans[k][0] + size)
-                    });
-                    if has_single {
-                        single_matched_cells += 1;
-                    }
-                }
-                let any_cell_has_single_peer = single_matched_cells > 0;
-                let all_cells_have_single_peer =
-                    non_empty_cells > 0 && single_matched_cells == non_empty_cells;
-                if all_cells_have_single_peer
-                    || (!has_unmatched_multi_peer && any_cell_has_single_peer)
-                {
+                    let any_cell_has_single_peer = single_matched_cells > 0;
+                    let all_cells_have_single_peer =
+                        non_empty_cells > 0 && single_matched_cells == non_empty_cells;
+                    all_cells_have_single_peer
+                        || (!has_unmatched_multi_peer && any_cell_has_single_peer)
+                };
+                if should_split {
                     changed = true;
                     let row_words = words(&u.m.raw);
                     out.extend(
@@ -1316,34 +1497,28 @@ fn reconcile_separated_columns(a: &mut Vec<Unit>, l: &Doc, b: &mut Vec<Unit>, r:
     {
         return;
     }
-    let (mut matched_multi_a, mut matched_multi_b) = match_aligned_identical_multi(a, l, b, r);
-    let (matched_single_a, matched_single_b) = match_aligned_identical_single(a, l, b, r);
-    match_aligned_edited_multi(
-        a,
-        l,
-        b,
-        r,
-        &mut matched_multi_a,
-        &mut matched_multi_b,
-        &matched_single_a,
-        &matched_single_b,
+    let records_a = build_row_records(a, l);
+    let records_b = build_row_records(b, r);
+    let mut keep_whole_a = vec![false; a.len()];
+    let mut keep_whole_b = vec![false; b.len()];
+    let mut must_split_a = vec![false; a.len()];
+    let mut must_split_b = vec![false; b.len()];
+    let mut unit_paired_a = vec![false; a.len()];
+    let mut unit_paired_b = vec![false; b.len()];
+    match_aligned_row_records(
+        &records_a,
+        &records_b,
+        &mut keep_whole_a,
+        &mut keep_whole_b,
+        &mut must_split_a,
+        &mut must_split_b,
+        &mut unit_paired_a,
+        &mut unit_paired_b,
     );
-    let next_a = split_against_peer(
-        a,
-        &matched_multi_a,
-        l,
-        b,
-        &matched_multi_b,
-        &matched_single_b,
-    );
-    let next_b = split_against_peer(
-        b,
-        &matched_multi_b,
-        r,
-        a,
-        &matched_multi_a,
-        &matched_single_a,
-    );
+    let (paired_a, paired_b) =
+        match_remaining_identical_single(a, l, &unit_paired_a, b, r, &unit_paired_b);
+    let next_a = split_against_peer(a, &keep_whole_a, &must_split_a, l, b, &paired_b);
+    let next_b = split_against_peer(b, &keep_whole_b, &must_split_b, r, a, &paired_a);
     if let Some(updated) = next_a {
         *a = updated;
     }

@@ -431,6 +431,32 @@ def premium_archive_edits(pdf, revised, fee_change, archive_change, archive_labe
     pdf.showPage()
 
 
+def premium_archive_removal_or_fees(pdf, revised, active, archived, arch_label="PREMIUM:"):
+    def current():
+        write(pdf, 65, 400, "PREMIUM:", "Helvetica-Bold")
+        write(pdf, 245, 400, active[int(revised)])
+
+    write(pdf, 245, 60, "The register is available for inspection.")
+    if not revised:
+        current()
+    pdf.showPage()
+    if revised:
+        current()
+    y = 444 if revised else 384
+    write(pdf, 65, y, "NEXT REVIEW:", "Helvetica-Bold")
+    write(pdf, 245, y, "Review year 2023")
+    write(pdf, 245, 620, "The clerk retains the register.")
+    pdf.showPage()
+    write(pdf, 245, 65, "Historical figures for the closed warehouse.")
+    value = archived[int(revised)]
+    if value is not None:
+        write(pdf, 65, 300, arch_label, "Helvetica-Bold")
+        write(pdf, 245, 300, value)
+    write(pdf, 65, 328, "ARCHIVE CODE:", "Helvetica-Bold")
+    write(pdf, 245, 328, "Closed lot seven.")
+    pdf.showPage()
+
+
 def gutter_limit(pdf, revised, gutter, edit):
     write(pdf, 108, 160, "Equipment limits.")
 
@@ -468,6 +494,19 @@ def premium_usd_pairs(root):
                  partial(premium_archive_edits, fee_change=ac, archive_change=ar))
     pair(root, "field-premium-distinct-both-edits",
          partial(premium_archive_edits, fee_change=True, archive_change=True, archive_label="ARCHIVE FEE:"))
+    old_fee = "Annual fee USD 40,000."
+    new_fee = "Annual fee USD 45,000."
+    for suffix, active, archived, arch_label in (
+        ("archive-removed-eur", (old_fee, old_fee), ("Closed charge EUR 900.", None), "PREMIUM:"),
+        ("archive-removed-usd", (old_fee, old_fee), ("Closed charge USD 900.", None), "PREMIUM:"),
+        ("archive-not-removed", (old_fee, old_fee), ("Closed charge USD 900.", "Closed charge USD 900."), "PREMIUM:"),
+        ("archive-removed-different-label", (old_fee, old_fee), ("Closed charge USD 900.", None), "ARCHIVE FEE:"),
+        ("fees-distinct", (old_fee, new_fee), ("Annual fee USD 46,000.", "Annual fee USD 50,000."), "PREMIUM:"),
+        ("fees-equal-other-old", (old_fee, new_fee), (new_fee, "Annual fee USD 50,000."), "PREMIUM:"),
+        ("fees-stable-archive", (old_fee, new_fee), (new_fee, new_fee), "PREMIUM:"),
+    ):
+        pair(root, f"field-premium-{suffix}",
+             partial(premium_archive_removal_or_fees, active=active, archived=archived, arch_label=arch_label))
     for layout, indent in (("aligned", 108), ("hanging", 138)):
         for edit in ("unchanged", "amount", "currency"):
             name = f"field-usd-repeated-{layout}-{edit}"

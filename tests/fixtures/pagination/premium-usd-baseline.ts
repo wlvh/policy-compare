@@ -27,6 +27,53 @@ function confirmSignature(key: string, report: Report, result: CompareResultV2) 
   const premium = report.id.startsWith('field-premium-');
   const oldSide = report.reverse ? 'right' : 'left';
   const sides = [oldSide, report.reverse ? 'left' : 'right'] as const;
+  if (
+    report.id === 'field-premium-archive-removed-eur'
+    || report.id === 'field-premium-archive-removed-usd'
+  ) {
+    const newSide = report.reverse ? 'left' : 'right';
+    const expectedOp = oldSide === 'left' ? 'delete' : 'insert';
+    const oldMarks = report.tokenEvidence.filter(m => m.side === oldSide);
+    assert.equal(oldMarks.length, 1, key + ': expected orphaned old PREMIUM token mark');
+    const mark = oldMarks[0];
+    assert.ok(mark.visible && mark.highlighted, key + ': orphaned old PREMIUM must open on the default card');
+    assert.equal(mark.operation, expectedOp);
+    assert.deepEqual([mark.token, mark.page, mark.x, mark.y], ['PREMIUM:', 1, 65, 400]);
+    const textOn = (d: DifferenceV2, side: 'left' | 'right') => (side === 'left' ? d.oldText : d.newText).trim();
+    const orphanCard = result.differences.find(d => d.id === mark.id);
+    assert.ok(orphanCard && orphanCard[newSide].length === 0 && textOn(orphanCard, oldSide) === 'PREMIUM:',
+      key + ': expected orphaned current PREMIUM label');
+    const currency = report.id.endsWith('-eur') ? 'EUR' : 'USD';
+    const crossMoved = result.differences.find(d =>
+      d.kind === 'Moved'
+      && textOn(d, oldSide) === `PREMIUM: Closed charge ${currency} 900.`
+      && textOn(d, newSide) === 'PREMIUM: Annual fee USD 40,000.');
+    assert.ok(crossMoved, key + ': baseline cross-links removed archive row to current PREMIUM row');
+    return 'removed archive PREMIUM cross-linked to current PREMIUM while old current label/value orphaned';
+  }
+  if (report.id === 'field-premium-fees-stable-archive') {
+    const newSide = report.reverse ? 'left' : 'right';
+    const marks = [oldSide, newSide].map((side, idx) => {
+      const matches = report.tokenEvidence.filter(m => m.side === side);
+      assert.equal(matches.length, 1, key + ': expected one token edit on ' + side);
+      const m = matches[0];
+      if (idx === 0) {
+        assert.ok(m.visible && m.highlighted, key + ': orphaned old PREMIUM must open on the default card');
+      } else {
+        assert.ok(!m.visible && !m.highlighted, key + ': baseline hides revised PREMIUM row duplicating archive text');
+      }
+      assert.equal(m.operation, side === 'left' ? 'delete' : 'insert');
+      return m;
+    });
+    assert.deepEqual(marks.map(m => [m.token, m.page, m.x, m.y]),
+      [['PREMIUM:', 1, 65, 400], ['PREMIUM:', 2, 65, 400]]);
+    const textOn = (d: DifferenceV2, side: 'left' | 'right') => (side === 'left' ? d.oldText : d.newText).trim();
+    const upper = result.differences.find(d => d.id === marks[0].id);
+    const lower = result.differences.find(d => d.id === marks[1].id);
+    assert.ok(upper && upper[newSide].length === 0 && textOn(upper, oldSide) === 'PREMIUM:');
+    assert.ok(lower && lower[oldSide].length === 0 && textOn(lower, newSide) === 'PREMIUM: Annual fee USD 45,000.');
+    return 'stable archive stole revised value context, orphaning both old and revised current fields';
+  }
   const marks = sides.map(side => {
     const matches = report.tokenEvidence.filter(m => m.side === side);
     assert.equal(matches.length, 1, key + ': expected one token edit on ' + side);
@@ -46,14 +93,21 @@ function confirmSignature(key: string, report: Report, result: CompareResultV2) 
   });
   const textOn = (d: DifferenceV2, side: 'left'|'right') => (side === 'left' ? d.oldText : d.newText).trim();
   if (premium) {
-    const isFeeVariant = report.id.includes('-current-') || report.id.includes('-distinct-both-edits');
+    const isFeeVariant = report.id.includes('-current-')
+      || report.id.includes('-distinct-both-edits')
+      || report.id.includes('-fees-')
+      || report.id === 'field-premium-archive-not-removed'
+      || report.id === 'field-premium-archive-removed-different-label';
     const middle = report.id.includes('-middle-') || report.id.includes('-archive-') || isFeeVariant;
     assert.deepEqual(marks.map(m => [m.token, m.page, m.x, m.y]),
       [['PREMIUM:', 1, 65, middle ? 400 : 640], ['PREMIUM:', 2, 65, middle ? 400 : 90]]);
     assert.equal(upper[sides[1]].length, 0, key + ': original label must be orphaned');
     assert.equal(textOn(upper, oldSide), 'PREMIUM:');
     const oldVal = isFeeVariant ? 'Annual fee USD 40,000.' : 'As filed in the register.';
-    const newVal = isFeeVariant && (report.id.includes('current-1') || report.id.includes('-distinct-both-edits'))
+    const newVal = isFeeVariant
+      && (report.id.includes('current-1')
+        || report.id.includes('-distinct-both-edits')
+        || report.id.includes('-fees-'))
       ? 'Annual fee USD 45,000.'
       : oldVal;
     assert.equal(textOn(lower, oldSide), oldVal);
@@ -151,7 +205,7 @@ export function verifyPremiumUsdBaseline(output: string) {
   const historicalFailed = observations.filter(r => r.productStatus === 'FAIL').length;
   assert.equal(historicalPassed, 14);
   assert.equal(historicalFailed, 12);
-  assert.equal(supplementalObservations.length, 26);
+  assert.equal(supplementalObservations.length, 40);
   writeFileSync(join(output, 'baseline.json'), JSON.stringify({
     baseline: premiumUsdBaseline,
     historicalSummary: {passed: historicalPassed, failed: historicalFailed, total: observations.length},
