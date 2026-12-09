@@ -723,26 +723,76 @@ fn ambiguous_groups(
 // splitting the row into its constituent column spans before indexing.
 fn reconcile_separated_columns(a: &mut Vec<Unit>, l: &Doc, b: &mut Vec<Unit>, r: &Doc) {
     fn split_against_peer(units: &[Unit], doc: &Doc, peer: &[Unit]) -> Option<Vec<Unit>> {
+        if !units
+            .iter()
+            .any(|u| u.separated_columns && u.cells.len() >= 2)
+        {
+            return None;
+        }
+        let mut seen_multi: Set<(usize, usize, &str, Vec<u64>)> = Set::new();
+        let mut multi_by_cell: Map<(usize, usize, &str), Vec<Vec<f64>>> = Map::new();
+        let mut single_by_words: Map<String, Vec<f64>> = Map::new();
+        for v in peer {
+            crate::checkpoint();
+            if v.cells.len() >= 2 {
+                let origins: Vec<f64> = v.spans.iter().map(|s| s[0]).collect();
+                let bits: Vec<u64> = origins.iter().map(|x| x.to_bits()).collect();
+                for (k, cell) in v.cells.iter().enumerate() {
+                    if seen_multi.insert((v.cells.len(), k, cell.as_str(), bits.clone())) {
+                        multi_by_cell
+                            .entry((v.cells.len(), k, cell.as_str()))
+                            .or_default()
+                            .push(origins.clone());
+                    }
+                }
+            } else if v.cells.len() == 1 {
+                let text = words(&v.m.raw);
+                if !text.is_empty() {
+                    single_by_words
+                        .entry(text)
+                        .or_default()
+                        .push(v.spans[0][0]);
+                }
+            }
+        }
+        for list in multi_by_cell.values_mut() {
+            list.sort_unstable_by(|a, b| a[0].total_cmp(&b[0]));
+        }
+        for xs in single_by_words.values_mut() {
+            xs.sort_unstable_by(f64::total_cmp);
+            xs.dedup();
+        }
+
         let mut changed = false;
         let mut out = Vec::with_capacity(units.len());
         for u in units {
+            crate::checkpoint();
             if u.separated_columns && u.cells.len() >= 2 {
                 let size = u.m.refs.iter().flatten().next().unwrap().ch(doc).size;
-                let has_multi_peer = peer.iter().any(|v| {
-                    v.cells.len() == u.cells.len()
-                        && u.spans
-                            .iter()
-                            .zip(&v.spans)
-                            .all(|(sa, sb)| (sa[0] - sb[0]).abs() <= size)
-                        && u.cells.iter().zip(&v.cells).any(|(ca, cb)| ca == cb)
+                let min_x0 = u.spans[0][0] - size;
+                let max_x0 = u.spans[0][0] + size;
+                let has_multi_peer = u.cells.iter().enumerate().any(|(k, cell)| {
+                    let Some(list) = multi_by_cell.get(&(u.cells.len(), k, cell.as_str())) else {
+                        return false;
+                    };
+                    let start = list.partition_point(|orig| orig[0] < min_x0);
+                    list[start..]
+                        .iter()
+                        .take_while(|orig| orig[0] <= max_x0)
+                        .any(|orig| {
+                            crate::checkpoint();
+                            u.spans
+                                .iter()
+                                .zip(orig)
+                                .all(|(sa, &xb)| (sa[0] - xb).abs() <= size)
+                        })
                 });
                 let has_aligned_single_peer = !has_multi_peer
                     && (0..u.cells.len()).any(|k| {
                         !u.cells[k].is_empty()
-                            && peer.iter().any(|v| {
-                                v.cells.len() == 1
-                                    && (v.spans[0][0] - u.spans[k][0]).abs() <= size
-                                    && words(&v.m.raw) == u.cells[k]
+                            && single_by_words.get(&u.cells[k]).is_some_and(|xs| {
+                                let start = xs.partition_point(|&x| x < u.spans[k][0] - size);
+                                xs.get(start).is_some_and(|&x| x <= u.spans[k][0] + size)
                             })
                     });
                 if has_aligned_single_peer {
@@ -802,7 +852,9 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     crate::notify(1);
     let mut a = structure(l);
     let mut b = structure(r);
-    reconcile_separated_columns(&mut a, l, &mut b, r);
+    if snapshots[0] != snapshots[1] {
+        reconcile_separated_columns(&mut a, l, &mut b, r);
+    }
     coverage.extend(structure_gaps(&a, l, "left"));
     coverage.extend(structure_gaps(&b, r, "right"));
     let mut pairs = vec![];

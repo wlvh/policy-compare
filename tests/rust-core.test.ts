@@ -1807,4 +1807,33 @@ it('pairs wide-gap PREMIUM schedule rows across page breaks at 44 pt and 20 pt g
   expect(headingRes.differences).toHaveLength(1);
   expect(headingRes.differences[0].oldText).toBe('USD 100');
   expect(headingRes.differences[0].newText).toBe('USD 200');
+
+  // Reconciling wide-gap separated-column tables scales nearly linearly in checkpoints across row counts.
+  const measureReconcileCheckpoints = (rowCount: number) => {
+    const makeWideTable = (revised: boolean) =>
+      textDoc(
+        Array.from({length: rowCount}, (_, idx) => {
+          const page = Math.floor(idx / 12);
+          const y = 80 + (idx % 12) * 32;
+          return [
+            {x: 65, y, size: 9, page, text: `FIELD ${idx}:`},
+            {x: 245, y, size: 9, page, text: revised && idx === rowCount - 1 ? `Updated value ${idx}` : `Recorded value ${idx}`},
+          ];
+        }).flat(),
+      );
+    let checks = 0;
+    const mod = new CoreSession(module, aviationProfile, aviationProfile.budget, undefined, () => { checks++; });
+    try {
+      mod.document(0, makeWideTable(false));
+      mod.document(1, makeWideTable(true));
+      const res = mod.compare();
+      expect(res.differences).toHaveLength(1);
+    } finally {
+      mod.dispose();
+    }
+    return checks;
+  };
+  const c100 = measureReconcileCheckpoints(100);
+  const c300 = measureReconcileCheckpoints(300);
+  expect(c300).toBeLessThan(c100 * 4.5);
 });
