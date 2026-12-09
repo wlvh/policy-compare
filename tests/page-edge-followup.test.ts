@@ -145,6 +145,94 @@ it('pairs signed office amounts across swapped physical pages with centered prin
     expect(res.alignment.filter(a => a.passage)).toHaveLength(1);
     expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
   }
+
+  // 3. 10-page document where centered page numbers transition from 1-digit "Page 9" to 2-digit "Page 10"
+  // (shifting the centered folio's left origin while keeping horizontal center 306.0).
+  const makeTenPageCenteredOffices = (revised: boolean, edited: boolean) => {
+    const centeredX = (text: string) => 306 - (text.length * 9 * 0.45) / 2;
+    const preface = Array.from({ length: 8 }, (_, idx) => {
+      const p = idx + 1;
+      const folio = `Page ${p}`;
+      return [
+        { text: `Preface part ${p} contains unchanged records.`, x: 108, y: 182, size: 11, page: idx },
+        { text: folio, x: centeredX(folio), y: 754, size: 9, page: idx },
+      ];
+    }).flat();
+    const officeFor = (tailIdx: 1 | 2) => {
+      const pageNum = 8 + tailIdx; // 9 and 10
+      const north = (tailIdx === 1) === !revised;
+      const office = north ? 'North office' : 'South office';
+      const amount = (!revised || !edited) ? (north ? 100 : 200) : (north ? 200 : 100);
+      const folio = `Page ${pageNum}`;
+      return [
+        { text: office, x: 45, y: 744, size: 9, page: pageNum - 1 },
+        { text: folio, x: centeredX(folio), y: 754, size: 9, page: pageNum - 1 },
+        { text: `Limit USD ${amount}`, x: 45, y: 769, size: 9, page: pageNum - 1 },
+        { text: `Approved by ${office}.`, x: 45, y: 787, size: 9, page: pageNum - 1 },
+      ];
+    };
+    return proportionalDoc(
+      [
+        ...preface,
+        { text: 'Inspection procedure.', x: 108, y: 182, size: 11, page: 8 },
+        ...(!revised ? [{ text: bodyA, x: 108, y: 722, size: 11, page: 8 }] : []),
+        ...officeFor(1),
+        ...(revised
+          ? [
+              { text: bodyA, x: 108, y: 62, size: 11, page: 9 },
+              { text: bodyB, x: 108, y: 77, size: 11, page: 9 },
+              { text: bodyC, x: 108, y: 92, size: 11, page: 9 },
+            ]
+          : [
+              { text: bodyB, x: 108, y: 62, size: 11, page: 9 },
+              { text: bodyC, x: 108, y: 77, size: 11, page: 9 },
+            ]),
+        { text: 'Record retention.', x: 108, y: 252, size: 11, page: 9 },
+        ...officeFor(2),
+      ],
+      612,
+      792,
+    );
+  };
+
+  for (const [left, right] of [
+    [makeTenPageCenteredOffices(false, true), makeTenPageCenteredOffices(true, true)],
+    [makeTenPageCenteredOffices(true, true), makeTenPageCenteredOffices(false, true)],
+  ] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('complete_for_scope');
+    expect(res.unresolved).toEqual([]);
+    const edits = res.differences.filter(d => d.hasTextChange);
+    expect(edits).toHaveLength(2);
+    expect(
+      edits.some(
+        d =>
+          d.oldText === 'Limit USD 100'
+          && d.newText === 'Limit USD 200'
+          && d.left.every(l => l.pageIndex === 8)
+          && d.right.every(l => l.pageIndex === 9),
+      ),
+    ).toBe(true);
+    expect(
+      edits.some(
+        d =>
+          d.oldText === 'Limit USD 200'
+          && d.newText === 'Limit USD 100'
+          && d.left.every(l => l.pageIndex === 9)
+          && d.right.every(l => l.pageIndex === 8),
+      ),
+    ).toBe(true);
+  }
+
+  for (const [left, right] of [
+    [makeTenPageCenteredOffices(false, false), makeTenPageCenteredOffices(true, false)],
+    [makeTenPageCenteredOffices(true, false), makeTenPageCenteredOffices(false, false)],
+  ] as const) {
+    const res = compare(left, right);
+    expect(res.status).toBe('complete_for_scope');
+    expect(res.unresolved).toEqual([]);
+    expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+  }
 });
 
 it('surfaces relative order across 8pt and 12pt x=90 page-prefixed lines while keeping x=45 outdented footers clear', () => {
@@ -160,10 +248,15 @@ it('surfaces relative order across 8pt and 12pt x=90 page-prefixed lines while k
       { text: wording(2, 2), x, y: 790, size: stampSize, page: 1 },
     ]);
 
-  // 1. stamp-x90-8pt and stamp-x90-12pt: both directions surface relative order and keep full passage correspondence.
-  for (const stampSize of [8, 12]) {
-    const oldDoc = makeStampDoc(false, 90, stampSize, (p, i) => `Page ${p} covers Schedule ${i}.`);
-    const newDoc = makeStampDoc(true, 90, stampSize, (p, i) => `Page ${p} covers Schedule ${i}.`);
+  // 1. order-90-8 / order-68-8 / order-67-8 and 12pt x=90: all body-lane-overlapping lines without a folio anchor surface relative order.
+  for (const [xPos, stampSize] of [
+    [90, 8],
+    [68, 8],
+    [67, 8],
+    [90, 12],
+  ] as const) {
+    const oldDoc = makeStampDoc(false, xPos, stampSize, (p, i) => `Page ${p} covers Schedule ${i}.`);
+    const newDoc = makeStampDoc(true, xPos, stampSize, (p, i) => `Page ${p} covers Schedule ${i}.`);
     for (const [rev, [left, right]] of [
       [false, [oldDoc, newDoc]],
       [true, [newDoc, oldDoc]],
@@ -200,7 +293,7 @@ it('surfaces relative order across 8pt and 12pt x=90 page-prefixed lines while k
     }
   }
 
-  // 2. Outdented x=45 8pt markers remain established margin furniture with zero order conflicts.
+  // 2. Outdented x=45 8pt markers and folio-anchored x=45/x=75 8pt footer stacks remain established margin furniture with zero order conflicts.
   const oldOutdented = makeStampDoc(false, 45, 8, (p, i) => `Page ${p} archive marker ${i}.`);
   const newOutdented = makeStampDoc(true, 45, 8, (p, i) => `Page ${p} archive marker ${i}.`);
   for (const [left, right] of [
@@ -213,6 +306,48 @@ it('surfaces relative order across 8pt and 12pt x=90 page-prefixed lines while k
     expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
     expect(res.differences.filter(d => d.kind === 'Moved')).toEqual([]);
     expect(res.alignment.filter(a => a.passage)).toHaveLength(1);
+  }
+
+  for (const xFooter of [45, 75]) {
+    const makeFolioFooterDoc = (revised: boolean) =>
+      proportionalDoc(
+        [
+          { text: 'Inspection procedure.', x: 108, y: 182, size: 11, page: 0 },
+          ...(!revised ? [{ text: bodyA, x: 108, y: 672, size: 11, page: 0 }] : []),
+          { text: 'Page 1 archive marker 1', x: xFooter, y: 726, size: 8, page: 0 },
+          { text: 'Page 1 archive marker 2', x: xFooter, y: 744, size: 8, page: 0 },
+          { text: 'Page 1 archive marker 3', x: xFooter, y: 762, size: 8, page: 0 },
+          { text: 'Page 1 of 2', x: xFooter, y: 780, size: 8, page: 0 },
+          ...(revised
+            ? [
+                { text: bodyA, x: 108, y: 62, size: 11, page: 1 },
+                { text: bodyB, x: 108, y: 77, size: 11, page: 1 },
+                { text: bodyC, x: 108, y: 92, size: 11, page: 1 },
+              ]
+            : [
+                { text: bodyB, x: 108, y: 62, size: 11, page: 1 },
+                { text: bodyC, x: 108, y: 77, size: 11, page: 1 },
+              ]),
+          { text: 'Record retention.', x: 108, y: 252, size: 11, page: 1 },
+          { text: 'Page 2 archive marker 1', x: xFooter, y: 726, size: 8, page: 1 },
+          { text: 'Page 2 archive marker 2', x: xFooter, y: 744, size: 8, page: 1 },
+          { text: 'Page 2 archive marker 3', x: xFooter, y: 762, size: 8, page: 1 },
+          { text: 'Page 2 of 2', x: xFooter, y: 780, size: 8, page: 1 },
+        ],
+        612,
+        792,
+      );
+    for (const [left, right] of [
+      [makeFolioFooterDoc(false), makeFolioFooterDoc(true)],
+      [makeFolioFooterDoc(true), makeFolioFooterDoc(false)],
+    ] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.differences.filter(d => d.kind === 'Moved')).toEqual([]);
+      expect(res.alignment.filter(a => a.passage)).toHaveLength(1);
+    }
   }
 });
 

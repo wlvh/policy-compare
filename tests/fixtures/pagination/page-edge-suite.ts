@@ -79,20 +79,31 @@ try {
   const formalSummary = JSON.parse(readFileSync(join(formalDir, 'summary.json'), 'utf8'));
   const stampSummary = JSON.parse(readFileSync(join(stampDir, 'summary.json'), 'utf8'));
   assert.equal(formalSummary.length, 17, 'Expected 17 formal page-edge browser runs');
-  assert.equal(stampSummary.length, 4, 'Expected 4 stamp-x90 browser runs');
-  for (const entry of [...formalSummary, ...stampSummary]) {
+  assert.equal(stampSummary.length, 22, 'Expected 22 supplemental page-edge & stamp-x90 browser runs');
+  const combined = [...formalSummary, ...stampSummary];
+  for (const entry of combined) {
     assert.equal(entry.pass, true, `Expected strict PASS for ${entry.key}`);
     assert.equal(entry.knownGap, false, `Known-gap waiver must not be used for ${entry.key}`);
   }
-  for (const key of ['offices-edit-centered', 'offices-edit-centered-reverse']) {
-    const item = formalSummary.find((entry: { key: string }) => entry.key === key);
-    assert.ok(item, `Missing ${key} in formal summary`);
-    assert.deepEqual(item.amounts, { expected: 2, actual: 2, status: 'PASS' });
+  for (const base of [
+    'offices-edit-centered',
+    'office-edit-eight-nine',
+    'office-edit-nine-ten',
+    'office-edit-nine-ten-left',
+    'office-edit-full-nine-ten',
+  ]) {
+    for (const key of [base, `${base}-reverse`]) {
+      const item = combined.find((entry: { key: string }) => entry.key === key);
+      assert.ok(item, `Missing ${key} in page-edge summary`);
+      assert.deepEqual(item.amounts, { expected: 2, actual: 2, status: 'PASS' });
+    }
   }
-  for (const key of ['offices-move-centered', 'offices-move-centered-reverse']) {
-    const item = formalSummary.find((entry: { key: string }) => entry.key === key);
-    assert.ok(item, `Missing ${key} in formal summary`);
-    assert.deepEqual(item.amounts, { expected: 0, actual: 0, status: 'PASS' });
+  for (const base of ['offices-move-centered', 'office-move-full-nine-ten']) {
+    for (const key of [base, `${base}-reverse`]) {
+      const item = combined.find((entry: { key: string }) => entry.key === key);
+      assert.ok(item, `Missing ${key} in page-edge summary`);
+      assert.deepEqual(item.amounts, { expected: 0, actual: 0, status: 'PASS' });
+    }
   }
 
   writeFileSync(
