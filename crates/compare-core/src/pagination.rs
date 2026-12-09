@@ -1090,6 +1090,19 @@ impl SourceOrder {
             let doc = docs[s];
             let bnd = boundaries[s];
             let mut out = Set::new();
+            let compact_footer_step = |m: usize| -> bool {
+                if m >= bnd.len()
+                    || !bnd[m]
+                    || !same_column(&units[m], &units[m + 1], doc)
+                    || (size(&units[m], doc) - size(&units[m + 1], doc)).abs() >= 0.5
+                {
+                    return false;
+                }
+                let end_ch = units[m].m.refs.iter().flatten().last().unwrap().ch(doc);
+                let next_ch = units[m + 1].m.refs.iter().flatten().next().unwrap().ch(doc);
+                let dy = next_ch.origin[1] - end_ch.origin[1];
+                dy > 2. && dy <= 2.5 * end_ch.size.max(next_ch.size)
+            };
             for p in 0..doc.pages.len() {
                 crate::checkpoint();
                 let rows = page_range(units, p);
@@ -1102,7 +1115,10 @@ impl SourceOrder {
                     continue;
                 }
                 let mut start = rows.end - 1;
-                while start > rows.start && is_footer_member(start - 1) {
+                while start > rows.start
+                    && is_footer_member(start - 1)
+                    && compact_footer_step(start - 1)
+                {
                     start -= 1;
                 }
                 if start > rows.start && bnd[start - 1] {
@@ -1111,22 +1127,9 @@ impl SourceOrder {
                 if !(start..rows.end).any(|k| running[s].units.contains(&k)) {
                     continue;
                 }
-                let non_sentence_stamps = (start..rows.end).all(|k| {
-                    running[s].units.contains(&k)
-                        || !trim(&units[k].m.raw).ends_with(['.', '!', '?', ';', ':'])
-                });
-                let contiguous = non_sentence_stamps
-                    && (start..rows.end - 1).all(|m| {
-                        m < bnd.len()
-                            && bnd[m]
-                            && same_column(&units[m], &units[m + 1], doc)
-                            && (size(&units[m], doc) - size(&units[m + 1], doc)).abs() < 0.5
-                    });
-                if contiguous {
-                    for k in start..rows.end {
-                        if bottom_stamp_units[s].contains(&k) {
-                            out.insert(k);
-                        }
+                for k in start..rows.end {
+                    if bottom_stamp_units[s].contains(&k) {
+                        out.insert(k);
                     }
                 }
             }
@@ -1181,12 +1184,12 @@ impl SourceOrder {
 
     // For an interior cross-page seam, smaller-type stamps are established page
     // furniture when they sit in the top header band before the page's body
-    // prose, belong to an outdented detached bottom stack of unpunctuated
-    // running labels terminating on a confirmed direct running slot (such as
-    // `Page N of M`), or start in the outer left paper-edge margin band far
-    // outside the body column. Body-column or sentence-punctuated smaller-type
-    // bottom lines remain ambiguous between a clause/note and a footer, so
-    // their relative order is retained for review.
+    // prose, belong to an outdented detached compact bottom footer stack
+    // (`dy <= 2.5 * size`) terminating on a confirmed direct running slot (such
+    // as `Page N of M`, regardless of trailing punctuation), or start in the
+    // outer left paper-edge margin band far outside the body column. Body-column
+    // or paragraph-spaced smaller-type bottom lines remain ambiguous between a
+    // clause/note and a footer, so their relative order is retained for review.
     fn stamp_is_top_or_outdented(
         &self,
         mut range: Range<usize>,

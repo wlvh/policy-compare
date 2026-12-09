@@ -79,7 +79,7 @@ try {
   const formalSummary = JSON.parse(readFileSync(join(formalDir, 'summary.json'), 'utf8'));
   const stampSummary = JSON.parse(readFileSync(join(stampDir, 'summary.json'), 'utf8'));
   assert.equal(formalSummary.length, 17, 'Expected 17 formal page-edge browser runs');
-  assert.equal(stampSummary.length, 22, 'Expected 22 supplemental page-edge & stamp-x90 browser runs');
+  assert.equal(stampSummary.length, 34, 'Expected 34 supplemental page-edge & stamp-x90 browser runs');
   const combined = [...formalSummary, ...stampSummary];
   for (const entry of combined) {
     assert.equal(entry.pass, true, `Expected strict PASS for ${entry.key}`);
@@ -91,6 +91,7 @@ try {
     'office-edit-nine-ten',
     'office-edit-nine-ten-left',
     'office-edit-full-nine-ten',
+    'office-99-100',
   ]) {
     for (const key of [base, `${base}-reverse`]) {
       const item = combined.find((entry: { key: string }) => entry.key === key);

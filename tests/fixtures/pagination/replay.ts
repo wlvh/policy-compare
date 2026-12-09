@@ -603,6 +603,38 @@ const stampX90Controls: TestCase[] = [
     footerX: 75,
     footerHasFolio: true,
   },
+  {
+    id: 'footer-plain',
+    oldBody: body('old', 120),
+    newBody: body('new', 120),
+    footers: 3,
+    footerX: 75,
+    footerHasFolio: true,
+    requirePassageEvidence: true,
+  },
+  {
+    id: 'footer-both',
+    oldBody: body('old', 120),
+    newBody: body('new', 120),
+    footers: 3,
+    footerX: 75,
+    footerHasFolio: true,
+    dottedFooterRows: [1],
+    requirePassageEvidence: true,
+  },
+  pageScheduleControlCase('clause-plain-no-folio', 'North inspection.', ['Page 1 covers Schedule 1', 'Page 1 covers Schedule 2']),
+  {
+    ...pageScheduleControlCase('clause-dot-folio', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.']),
+    folioCheck: { x: 75, y: 820 },
+  },
+  {
+    ...pageScheduleControlCase('clause-plain-folio', 'North inspection.', ['Page 1 covers Schedule 1', 'Page 1 covers Schedule 2']),
+    folioCheck: { x: 75, y: 820 },
+  },
+  {
+    ...officeCase('office-99-100', true, amountsWithoutColon, { signed: true }),
+    pageNumbers: { centerX: 306, y: 754, sequence: [99, 100] },
+  },
 ];
 export const cases: TestCase[] = [
   near, footer, reversed(footer),

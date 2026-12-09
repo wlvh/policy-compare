@@ -464,9 +464,12 @@ it('preserves opposite page-edge controls: fixed header/footer, P1-only QA-730->
     ['insert', '4'],
   ]);
 
-  // Body-column or sentence-punctuated 8pt clauses stacked directly above an equally sized
-  // running folio (`Page N of 2`) still retain their relative-order review notice.
-  for (const [clauseX, dot] of [[108, '.'], [108, ''], [75, '.']] as const) {
+  // Body-column or paragraph-spaced 8pt clauses stacked above an equally sized
+  // running folio (`Page N of 2`) retain their relative-order review notice
+  // whether or not the clauses end with a period, while compact outdented
+  // folio-anchored footers (`dy = 18`) remain pure page breaks even when a
+  // footer row ends with an unchanged period on both sides.
+  for (const [clauseX, dot] of [[108, '.'], [108, ''], [75, '.'], [75, '']] as const) {
     const head = 'Workers must report observed faults';
     const tail = 'to their supervisor.';
     const makeFolioClauseDoc = (revised: boolean) =>
@@ -495,6 +498,46 @@ it('preserves opposite page-edge controls: fixed header/footer, P1-only QA-730->
       expect(res.unresolved).toHaveLength(1);
       expect(res.unresolved[0]?.message).toContain(`“Page 1 covers Schedule 1${dot}”`);
       expect(res.unresolved[0]?.message).toContain(`“Page 1 covers Schedule 2${dot}”`);
+    }
+  }
+
+  for (const firstRowDot of ['', '.'] as const) {
+    const makeDottedFolioFooter = (revised: boolean) =>
+      proportionalDoc(
+        [
+          { text: 'Inspection procedure.', x: 108, y: 182, size: 11, page: 0 },
+          ...(revised ? [] : [{ text: bodyA, x: 108, y: 672, size: 11, page: 0 }]),
+          { text: `Page 1 archive marker 1${firstRowDot}`, x: 75, y: 726, size: 8, page: 0 },
+          { text: 'Page 1 archive marker 2', x: 75, y: 744, size: 8, page: 0 },
+          { text: 'Page 1 archive marker 3', x: 75, y: 762, size: 8, page: 0 },
+          { text: 'Page 1 of 2', x: 75, y: 780, size: 8, page: 0 },
+          ...(revised
+            ? [
+                { text: bodyA, x: 108, y: 62, size: 11, page: 1 },
+                { text: bodyB, x: 108, y: 77, size: 11, page: 1 },
+                { text: bodyC, x: 108, y: 92, size: 11, page: 1 },
+              ]
+            : [
+                { text: bodyB, x: 108, y: 62, size: 11, page: 1 },
+                { text: bodyC, x: 108, y: 77, size: 11, page: 1 },
+              ]),
+          { text: 'Record retention.', x: 108, y: 252, size: 11, page: 1 },
+          { text: `Page 2 archive marker 1${firstRowDot}`, x: 75, y: 726, size: 8, page: 1 },
+          { text: 'Page 2 archive marker 2', x: 75, y: 744, size: 8, page: 1 },
+          { text: 'Page 2 archive marker 3', x: 75, y: 762, size: 8, page: 1 },
+          { text: 'Page 2 of 2', x: 75, y: 780, size: 8, page: 1 },
+        ],
+        612,
+        792,
+      );
+    const oldFooter = makeDottedFolioFooter(false);
+    const newFooter = makeDottedFolioFooter(true);
+    for (const [left, right] of [[oldFooter, newFooter], [newFooter, oldFooter]] as const) {
+      const res = compare(left, right);
+      expect(res.status).toBe('complete_for_scope');
+      expect(res.unresolved).toEqual([]);
+      expect(res.differences.filter(d => d.hasTextChange)).toEqual([]);
+      expect(res.alignment.some(a => a.passage)).toBe(true);
     }
   }
 });
