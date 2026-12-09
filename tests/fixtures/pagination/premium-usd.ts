@@ -15,10 +15,22 @@ export const premiumUsdAddedLayouts = [
   'field-premium-middle-near-label-added',
 ];
 
+export const premiumUsdFollowupLayouts = [
+  'field-premium-archive-distinct',
+  'field-premium-archive-repeat-label',
+  'field-premium-archive-repeat-value',
+  'field-usd-compact-unchanged',
+  'field-usd-gutter-unchanged',
+  'field-usd-gutter-amount',
+  'field-usd-gutter-currency',
+];
+
 export const premiumUsdLayouts = [
   ...premiumUsdHistoricalLayouts.slice(0, 7),
   ...premiumUsdAddedLayouts,
+  ...premiumUsdFollowupLayouts.slice(0, 3),
   ...premiumUsdHistoricalLayouts.slice(7),
+  ...premiumUsdFollowupLayouts.slice(3),
 ];
 
 export type PrintedFields = {
@@ -31,6 +43,35 @@ export type PrintedFields = {
 export function premiumUsdTruth(
   id: string, revised: boolean, at: (page: number, x: number, y: number, phrase?: string) => Source,
 ): FieldTruth {
+  if (id.startsWith('field-premium-archive-')) {
+    const page = revised ? 2 : 1;
+    const nextY = revised ? 444 : 384;
+    const label = at(page, 65, 400, 'PREMIUM:');
+    const value = at(page, 245, 400, 'As filed in the register.');
+    const nextLabel = at(2, 65, nextY, 'NEXT REVIEW:');
+    const year = at(2, 245, nextY, '2023');
+    const archiveLabel = at(3, 65, 300, id.endsWith('-repeat-label') ? 'PREMIUM:' : 'ARCHIVE FEE:');
+    const archiveValue = at(
+      3,
+      245,
+      300,
+      id.endsWith('-repeat-value') ? 'As filed in the register.' : 'Annual charge for the sealed shed.',
+    );
+    const archiveCodeLabel = at(3, 65, 328, 'ARCHIVE CODE:');
+    const archiveCodeValue = at(3, 245, 328, 'Closed lot seven.');
+    const records: PrintedFields['records'] = {
+      'premium label': [label],
+      'premium value': [value],
+      'next label': [nextLabel],
+      'review year': [year],
+      'archive row': [archiveLabel, archiveValue],
+      'archive code': [archiveCodeLabel, archiveCodeValue],
+    };
+    return {
+      printed: {token: label, records},
+      query: [label, value, nextLabel, year, archiveLabel, archiveValue, archiveCodeLabel, archiveCodeValue],
+    };
+  }
   if (id.startsWith('field-premium-')) {
     const page = revised ? 2 : 1;
     const middle = id.includes('-middle-');
@@ -51,6 +92,42 @@ export function premiumUsdTruth(
     return {printed: {token: label, records}, query: [...(label ? [label] : []), value, nextLabel, year],
       oneSidedRow, edit: oneSidedRow ? {source: oneSidedRow, changed: oneSidedRow.chars}
         : changesYear ? {source: year, changed: year.chars.slice(3)} : undefined};
+  }
+  if (id === 'field-usd-compact-unchanged') {
+    const upper = at(1, 108, 210);
+    const lower = at(1, 138, 222, (revised ? 'USD ' : '') + '50,000,000 for any one shipment.');
+    const other = at(1, 108, 280);
+    const token = revised ? at(1, 138, 222, 'USD') : at(1, 108, 210, 'USD');
+    return {
+      printed: {token, records: {'clause (a)': [upper, lower], 'clause (e)': [other]}},
+      query: [
+        at(1, 108, 210, '(a)'),
+        at(1, 108, 210, 'The limit for the first batch is' + (revised ? '' : ' USD')),
+        lower,
+        at(1, 108, 280, '(e)'),
+        at(1, 108, 280, 'The limit for spares is USD 50,000,000 for any one shipment.'),
+      ],
+    };
+  }
+  if (id.startsWith('field-usd-gutter-')) {
+    const currencyEdit = id.endsWith('-currency');
+    const amountEdit = id.endsWith('-amount');
+    const currency = revised && currencyEdit ? 'EUR' : 'USD';
+    const amount = revised && amountEdit ? '55,000,000' : '50,000,000';
+    const markerA = at(1, 108, 210, '(a)');
+    const upperBody = at(1, 138, 210, 'The limit for the first batch is' + (revised ? '' : ' USD'));
+    const lower = at(1, 138, 222, (revised ? currency + ' ' : '') + amount + ' for any one shipment.');
+    const markerE = at(1, 108, 280, '(e)');
+    const otherBody = at(1, 138, 280, 'The limit for spares is USD 50,000,000 for any one shipment.');
+    const token = revised ? at(1, 138, 222, currency) : at(1, 138, 210, currency);
+    const number = at(1, 138, 222, amount);
+    const edit = currencyEdit ? {source: token, changed: token.chars.filter(c => c.text !== 'U')}
+      : amountEdit ? {source: number, changed: number.chars.slice(1, 2)} : undefined;
+    return {
+      printed: {token, records: {'clause (a)': [markerA, upperBody, lower], 'clause (e)': [markerE, otherBody]}},
+      query: [markerA, upperBody, lower, markerE, otherBody],
+      edit,
+    };
   }
   const x = id.includes('-hanging-') ? 138 : 108;
   const currencyEdit = id.endsWith('-currency');

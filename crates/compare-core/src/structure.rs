@@ -132,6 +132,49 @@ pub fn structure(d: &Doc) -> Vec<Unit> {
             let i = units.len() + page_units.len();
             page_units.push(Unit{m:normalize(&raw,refs),id:format!("u{i}"),order:i,path:json!({"section":"document","entity":null,"field":null,"table":null,"rowKey":null,"confidence":"candidate"}),cells,spans,split_row_text:None,separated_columns:false});
         }
+        let two_col_same_grid = |a: &Unit, b: &Unit| {
+            if a.cells.len() != 2 || b.cells.len() != 2 {
+                return false;
+            }
+            let fa = a.m.refs.iter().flatten().next().unwrap().ch(d);
+            let fb = b.m.refs.iter().flatten().next().unwrap().ch(d);
+            let tol = fa.size.max(fb.size);
+            (fb.origin[1] - fa.origin[1]).abs() <= 6. * tol
+                && (a.spans[0][0] - b.spans[0][0]).abs() <= tol
+                && (a.spans[1][0] - b.spans[1][0]).abs() <= tol
+        };
+        let mut collapse_gutter_markers = vec![false; page_units.len()];
+        let mut run_start = 0;
+        while run_start < page_units.len() {
+            if page_units[run_start].cells.len() != 2 {
+                run_start += 1;
+                continue;
+            }
+            let mut run_end = run_start + 1;
+            while run_end < page_units.len()
+                && two_col_same_grid(&page_units[run_end - 1], &page_units[run_end])
+            {
+                run_end += 1;
+            }
+            let run_all_markers = page_units[run_start..run_end].iter().all(|u| {
+                let size = u.m.refs.iter().flatten().next().unwrap().ch(d).size;
+                is_standalone_clause_marker(&u.cells[0])
+                    && !u.cells[1].is_empty()
+                    && u.spans[1][0] - u.spans[0][0] <= 6. * size
+            });
+            if run_all_markers {
+                for flag in &mut collapse_gutter_markers[run_start..run_end] {
+                    *flag = true;
+                }
+            }
+            run_start = run_end;
+        }
+        for (unit, collapse) in page_units.iter_mut().zip(collapse_gutter_markers) {
+            if collapse {
+                unit.cells = vec![words(&unit.m.raw)];
+                unit.spans = vec![[unit.spans[0][0], unit.spans[1][1]]];
+            }
+        }
         let mut split = vec![];
         let mut separated_flags = vec![];
         for (i, unit) in page_units.iter().enumerate() {
@@ -256,6 +299,10 @@ pub fn starts_clause_marker(raw: &str) -> bool {
         })
     };
     after_marker.is_some_and(|rest| rest.starts_with(ws) && !rest.trim_start_matches(ws).is_empty())
+}
+
+fn is_standalone_clause_marker(cell: &str) -> bool {
+    !cell.is_empty() && !cell.contains(ws) && starts_clause_marker(&format!("{cell} x"))
 }
 
 pub fn cell_unit(u: &Unit, k: usize, d: &Doc) -> Unit {

@@ -385,6 +385,43 @@ def repeated_limit(pdf, revised, indent, edit):
     write(pdf, 108, 280, "(e) The limit for spares is USD 50,000,000 for any one shipment.")
 
 
+def premium_archive(pdf, revised, archive_label, archive_text):
+    write(pdf, 245, 60, "The register is available for inspection.")
+    if not revised:
+        write(pdf, 65, 400, "PREMIUM:", "Helvetica-Bold")
+        write(pdf, 245, 400, "As filed in the register.")
+    pdf.showPage()
+    if revised:
+        write(pdf, 65, 400, "PREMIUM:", "Helvetica-Bold")
+        write(pdf, 245, 400, "As filed in the register.")
+    y = 444 if revised else 384
+    write(pdf, 65, y, "NEXT REVIEW:", "Helvetica-Bold")
+    write(pdf, 245, y, "Review year 2023")
+    write(pdf, 245, 620, "The clerk retains the register.")
+    pdf.showPage()
+    write(pdf, 245, 65, "Historical figures for the closed warehouse.")
+    write(pdf, 65, 300, archive_label, "Helvetica-Bold")
+    write(pdf, 245, 300, archive_text)
+    write(pdf, 65, 328, "ARCHIVE CODE:", "Helvetica-Bold")
+    write(pdf, 245, 328, "Closed lot seven.")
+    pdf.showPage()
+
+
+def gutter_limit(pdf, revised, gutter, edit):
+    write(pdf, 108, 160, "Equipment limits.")
+
+    def marked(y, tag, content):
+        write(pdf, 108, y, tag)
+        write(pdf, gutter, y, content)
+
+    marked(210, "(a)", "The limit for the first batch is" + ("" if revised else " USD"))
+    currency = "EUR" if revised and edit == "currency" else "USD"
+    amount = "55,000,000" if revised and edit == "amount" else "50,000,000"
+    write(pdf, 138, 222, (currency + " " if revised else "") + amount + " for any one shipment.")
+    marked(280, "(e)", "The limit for spares is USD 50,000,000 for any one shipment.")
+    pdf.showPage()
+
+
 def premium_usd_pairs(root):
     for position in ("edge", "middle"):
         for spacing, gap in (("near", 44), ("far", 106)):
@@ -394,10 +431,20 @@ def premium_usd_pairs(root):
     for spacing, gap in (("near", 44), ("far", 106)):
         pair(root, f"field-premium-middle-{spacing}-label-added",
              partial(rate, gap=gap, change=False, label="PREMIUM:", middle=True, omit_old_label=True))
+    for suffix, archive_label, archive_text in (
+        ("distinct", "ARCHIVE FEE:", "Annual charge for the sealed shed."),
+        ("repeat-label", "PREMIUM:", "Annual charge for the sealed shed."),
+        ("repeat-value", "ARCHIVE FEE:", "As filed in the register."),
+    ):
+        pair(root, f"field-premium-archive-{suffix}",
+             partial(premium_archive, archive_label=archive_label, archive_text=archive_text))
     for layout, indent in (("aligned", 108), ("hanging", 138)):
         for edit in ("unchanged", "amount", "currency"):
             name = f"field-usd-repeated-{layout}-{edit}"
             pair(root, name, partial(repeated_limit, indent=indent, edit=edit))
+    pair(root, "field-usd-compact-unchanged", partial(gutter_limit, gutter=124, edit="unchanged"))
+    for edit in ("unchanged", "amount", "currency"):
+        pair(root, f"field-usd-gutter-{edit}", partial(gutter_limit, gutter=138, edit=edit))
 
 
 def marker_pairs(root):

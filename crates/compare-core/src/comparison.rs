@@ -722,19 +722,228 @@ fn ambiguous_groups(
 // multi-cell counterpart for the row, keep the representation symmetric by
 // splitting the row into its constituent column spans before indexing.
 fn reconcile_separated_columns(a: &mut Vec<Unit>, l: &Doc, b: &mut Vec<Unit>, r: &Doc) {
-    fn split_against_peer(units: &[Unit], doc: &Doc, peer: &[Unit]) -> Option<Vec<Unit>> {
+    #[derive(Clone, Copy, PartialEq)]
+    struct OrdF64(f64);
+    impl Eq for OrdF64 {}
+    impl PartialOrd for OrdF64 {
+        fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+            Some(self.cmp(other))
+        }
+    }
+    impl Ord for OrdF64 {
+        fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+            self.0.total_cmp(&other.0)
+        }
+    }
+
+    fn neighbor_text(units: &[Unit], idx: usize, delta: isize) -> Option<&str> {
+        idx.checked_add_signed(delta)
+            .and_then(|k| units.get(k))
+            .map(|u| trim(&u.m.text))
+    }
+
+    fn pop_peer_with_min_score(
+        queue: &mut std::collections::VecDeque<usize>,
+        a: &[Unit],
+        i: usize,
+        b: &[Unit],
+        min_score: u8,
+    ) -> Option<usize> {
+        if min_score == 0 {
+            return queue.pop_front();
+        }
+        let prev_a = neighbor_text(a, i, -1);
+        let next_a = neighbor_text(a, i, 1);
+        let mut best_pos: Option<usize> = None;
+        let mut best_score = min_score - 1;
+        for (pos, &cand_j) in queue.iter().take(8).enumerate() {
+            let score = u8::from(prev_a.is_some() && prev_a == neighbor_text(b, cand_j, -1))
+                + u8::from(next_a.is_some() && next_a == neighbor_text(b, cand_j, 1));
+            if score > best_score {
+                best_score = score;
+                best_pos = Some(pos);
+                if score == 2 {
+                    break;
+                }
+            }
+        }
+        best_pos.and_then(|pos| queue.remove(pos))
+    }
+
+    fn match_aligned_identical_multi(
+        a: &[Unit],
+        l: &Doc,
+        b: &[Unit],
+        r: &Doc,
+    ) -> (Vec<bool>, Vec<bool>) {
+        use std::collections::{BTreeMap, VecDeque};
+        type MultiGroup = (Vec<f64>, f64, VecDeque<usize>);
+        let mut matched_a = vec![false; a.len()];
+        let mut matched_b = vec![false; b.len()];
+        let mut by_cells: Map<Vec<&str>, (f64, BTreeMap<OrdF64, Vec<MultiGroup>>)> = Map::new();
+        for (j, v) in b.iter().enumerate() {
+            crate::checkpoint();
+            if v.cells.len() < 2 {
+                continue;
+            }
+            let size_b = v.m.refs.iter().flatten().next().unwrap().ch(r).size;
+            let origins: Vec<f64> = v.spans.iter().map(|s| s[0]).collect();
+            let key: Vec<&str> = v.cells.iter().map(String::as_str).collect();
+            let (max_size, tree) = by_cells.entry(key).or_insert_with(|| (0.0, BTreeMap::new()));
+            *max_size = max_size.max(size_b);
+            let groups = tree.entry(OrdF64(origins[0])).or_default();
+            if let Some((_, g_size, queue)) = groups.iter_mut().find(|(orig, _, _)| {
+                orig.iter()
+                    .zip(&origins)
+                    .all(|(x, y)| x.to_bits() == y.to_bits())
+            }) {
+                *g_size = g_size.max(size_b);
+                queue.push_back(j);
+            } else {
+                groups.push((origins, size_b, VecDeque::from([j])));
+            }
+        }
+        for min_score in [2u8, 1, 0] {
+            for (i, u) in a.iter().enumerate() {
+                crate::checkpoint();
+                if matched_a[i] || u.cells.len() < 2 {
+                    continue;
+                }
+                let key: Vec<&str> = u.cells.iter().map(String::as_str).collect();
+                let Some((max_b_size, tree)) = by_cells.get_mut(&key) else {
+                    continue;
+                };
+                let size_a = u.m.refs.iter().flatten().next().unwrap().ch(l).size;
+                let bound = size_a.max(*max_b_size);
+                let x0 = u.spans[0][0];
+                let mut chosen: Option<(OrdF64, usize)> = None;
+                for (&k_x0, groups) in tree.range_mut(OrdF64(x0 - bound)..=OrdF64(x0 + bound)) {
+                    crate::checkpoint();
+                    let mut matched_in_group: Option<(usize, usize)> = None;
+                    for (g_idx, (orig, g_size, queue)) in groups.iter_mut().enumerate() {
+                        let tol = size_a.max(*g_size);
+                        if !queue.is_empty()
+                            && u.spans
+                                .iter()
+                                .zip(orig.iter())
+                                .all(|(sa, &xb)| (sa[0] - xb).abs() <= tol)
+                        {
+                            if let Some(j) = pop_peer_with_min_score(queue, a, i, b, min_score) {
+                                matched_in_group = Some((g_idx, j));
+                                break;
+                            }
+                        }
+                    }
+                    if let Some((g_idx, j)) = matched_in_group {
+                        if groups[g_idx].2.is_empty() {
+                            groups.swap_remove(g_idx);
+                        }
+                        chosen = Some((k_x0, j));
+                        break;
+                    }
+                }
+                if let Some((k_x0, j)) = chosen {
+                    if tree.get(&k_x0).is_some_and(Vec::is_empty) {
+                        tree.remove(&k_x0);
+                    }
+                    matched_a[i] = true;
+                    matched_b[j] = true;
+                }
+            }
+        }
+        (matched_a, matched_b)
+    }
+
+    fn match_aligned_identical_single(
+        a: &[Unit],
+        l: &Doc,
+        b: &[Unit],
+        r: &Doc,
+    ) -> (Vec<bool>, Vec<bool>) {
+        use std::collections::{BTreeMap, VecDeque};
+        let mut matched_a = vec![false; a.len()];
+        let mut matched_b = vec![false; b.len()];
+        let mut by_words: Map<String, (f64, BTreeMap<OrdF64, (f64, VecDeque<usize>)>)> = Map::new();
+        for (j, v) in b.iter().enumerate() {
+            crate::checkpoint();
+            if v.cells.len() != 1 {
+                continue;
+            }
+            let text = words(&v.m.raw);
+            if text.is_empty() {
+                continue;
+            }
+            let size_b = v.m.refs.iter().flatten().next().unwrap().ch(r).size;
+            let x0 = v.spans[0][0];
+            let (max_size, tree) = by_words.entry(text).or_insert_with(|| (0.0, BTreeMap::new()));
+            *max_size = max_size.max(size_b);
+            let (g_size, queue) = tree
+                .entry(OrdF64(x0))
+                .or_insert_with(|| (size_b, VecDeque::new()));
+            *g_size = g_size.max(size_b);
+            queue.push_back(j);
+        }
+        for min_score in [2u8, 1, 0] {
+            for (i, u) in a.iter().enumerate() {
+                crate::checkpoint();
+                if matched_a[i] || u.cells.len() != 1 {
+                    continue;
+                }
+                let text = words(&u.m.raw);
+                if text.is_empty() {
+                    continue;
+                }
+                let Some((max_b_size, tree)) = by_words.get_mut(&text) else {
+                    continue;
+                };
+                let size_a = u.m.refs.iter().flatten().next().unwrap().ch(l).size;
+                let bound = size_a.max(*max_b_size);
+                let x0 = u.spans[0][0];
+                let mut chosen: Option<(OrdF64, usize)> = None;
+                for (&k_x0, (g_size, queue)) in
+                    tree.range_mut(OrdF64(x0 - bound)..=OrdF64(x0 + bound))
+                {
+                    crate::checkpoint();
+                    if !queue.is_empty() && (x0 - k_x0.0).abs() <= size_a.max(*g_size) {
+                        if let Some(j) = pop_peer_with_min_score(queue, a, i, b, min_score) {
+                            chosen = Some((k_x0, j));
+                            break;
+                        }
+                    }
+                }
+                if let Some((k_x0, j)) = chosen {
+                    if tree.get(&k_x0).is_some_and(|(_, q)| q.is_empty()) {
+                        tree.remove(&k_x0);
+                    }
+                    matched_a[i] = true;
+                    matched_b[j] = true;
+                }
+            }
+        }
+        (matched_a, matched_b)
+    }
+
+    fn split_against_peer(
+        units: &[Unit],
+        matched_multi_self: &[bool],
+        doc: &Doc,
+        peer: &[Unit],
+        matched_multi_peer: &[bool],
+        matched_single_peer: &[bool],
+    ) -> Option<Vec<Unit>> {
         if !units
             .iter()
-            .any(|u| u.separated_columns && u.cells.len() >= 2)
+            .enumerate()
+            .any(|(i, u)| !matched_multi_self[i] && u.separated_columns && u.cells.len() >= 2)
         {
             return None;
         }
         let mut seen_multi: Set<(usize, usize, &str, Vec<u64>)> = Set::new();
         let mut multi_by_cell: Map<(usize, usize, &str), Vec<Vec<f64>>> = Map::new();
         let mut single_by_words: Map<String, Vec<f64>> = Map::new();
-        for v in peer {
+        for (j, v) in peer.iter().enumerate() {
             crate::checkpoint();
-            if v.cells.len() >= 2 {
+            if v.cells.len() >= 2 && !matched_multi_peer[j] {
                 let origins: Vec<f64> = v.spans.iter().map(|s| s[0]).collect();
                 let bits: Vec<u64> = origins.iter().map(|x| x.to_bits()).collect();
                 for (k, cell) in v.cells.iter().enumerate() {
@@ -745,7 +954,7 @@ fn reconcile_separated_columns(a: &mut Vec<Unit>, l: &Doc, b: &mut Vec<Unit>, r:
                             .push(origins.clone());
                     }
                 }
-            } else if v.cells.len() == 1 {
+            } else if v.cells.len() == 1 && !matched_single_peer[j] {
                 let text = words(&v.m.raw);
                 if !text.is_empty() {
                     single_by_words
@@ -765,37 +974,51 @@ fn reconcile_separated_columns(a: &mut Vec<Unit>, l: &Doc, b: &mut Vec<Unit>, r:
 
         let mut changed = false;
         let mut out = Vec::with_capacity(units.len());
-        for u in units {
+        for (idx, u) in units.iter().enumerate() {
             crate::checkpoint();
-            if u.separated_columns && u.cells.len() >= 2 {
+            if !matched_multi_self[idx] && u.separated_columns && u.cells.len() >= 2 {
                 let size = u.m.refs.iter().flatten().next().unwrap().ch(doc).size;
                 let min_x0 = u.spans[0][0] - size;
                 let max_x0 = u.spans[0][0] + size;
-                let has_multi_peer = u.cells.iter().enumerate().any(|(k, cell)| {
-                    let Some(list) = multi_by_cell.get(&(u.cells.len(), k, cell.as_str())) else {
-                        return false;
-                    };
-                    let start = list.partition_point(|orig| orig[0] < min_x0);
-                    list[start..]
-                        .iter()
-                        .take_while(|orig| orig[0] <= max_x0)
-                        .any(|orig| {
-                            crate::checkpoint();
-                            u.spans
-                                .iter()
-                                .zip(orig)
-                                .all(|(sa, &xb)| (sa[0] - xb).abs() <= size)
-                        })
-                });
-                let has_aligned_single_peer = !has_multi_peer
-                    && (0..u.cells.len()).any(|k| {
-                        !u.cells[k].is_empty()
-                            && single_by_words.get(&u.cells[k]).is_some_and(|xs| {
-                                let start = xs.partition_point(|&x| x < u.spans[k][0] - size);
-                                xs.get(start).is_some_and(|&x| x <= u.spans[k][0] + size)
+                let has_unmatched_multi_peer =
+                    u.cells.iter().enumerate().any(|(k, cell)| {
+                        let Some(list) = multi_by_cell.get(&(u.cells.len(), k, cell.as_str()))
+                        else {
+                            return false;
+                        };
+                        let start = list.partition_point(|orig| orig[0] < min_x0);
+                        list[start..]
+                            .iter()
+                            .take_while(|orig| orig[0] <= max_x0)
+                            .any(|orig| {
+                                crate::checkpoint();
+                                u.spans
+                                    .iter()
+                                    .zip(orig)
+                                    .all(|(sa, &xb)| (sa[0] - xb).abs() <= size)
                             })
                     });
-                if has_aligned_single_peer {
+                let mut non_empty_cells = 0usize;
+                let mut single_matched_cells = 0usize;
+                for k in 0..u.cells.len() {
+                    if u.cells[k].is_empty() {
+                        continue;
+                    }
+                    non_empty_cells += 1;
+                    let has_single = single_by_words.get(&u.cells[k]).is_some_and(|xs| {
+                        let start = xs.partition_point(|&x| x < u.spans[k][0] - size);
+                        xs.get(start).is_some_and(|&x| x <= u.spans[k][0] + size)
+                    });
+                    if has_single {
+                        single_matched_cells += 1;
+                    }
+                }
+                let any_cell_has_single_peer = single_matched_cells > 0;
+                let all_cells_have_single_peer =
+                    non_empty_cells > 0 && single_matched_cells == non_empty_cells;
+                if all_cells_have_single_peer
+                    || (!has_unmatched_multi_peer && any_cell_has_single_peer)
+                {
                     changed = true;
                     let row_words = words(&u.m.raw);
                     out.extend(
@@ -822,8 +1045,30 @@ fn reconcile_separated_columns(a: &mut Vec<Unit>, l: &Doc, b: &mut Vec<Unit>, r:
         }
         Some(out)
     }
-    let next_a = split_against_peer(a, l, b);
-    let next_b = split_against_peer(b, r, a);
+
+    if !a.iter().any(|u| u.separated_columns && u.cells.len() >= 2)
+        && !b.iter().any(|u| u.separated_columns && u.cells.len() >= 2)
+    {
+        return;
+    }
+    let (matched_multi_a, matched_multi_b) = match_aligned_identical_multi(a, l, b, r);
+    let (matched_single_a, matched_single_b) = match_aligned_identical_single(a, l, b, r);
+    let next_a = split_against_peer(
+        a,
+        &matched_multi_a,
+        l,
+        b,
+        &matched_multi_b,
+        &matched_single_b,
+    );
+    let next_b = split_against_peer(
+        b,
+        &matched_multi_b,
+        r,
+        a,
+        &matched_multi_a,
+        &matched_single_a,
+    );
     if let Some(updated) = next_a {
         *a = updated;
     }

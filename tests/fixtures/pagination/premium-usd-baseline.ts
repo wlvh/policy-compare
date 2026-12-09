@@ -3,7 +3,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CompareResultV2, DifferenceV2 } from '../../../packages/contracts/index';
 import type { Checks } from './field-layout';
-import { observedTokenEdits, premiumUsdAddedLayouts, premiumUsdHistoricalLayouts, premiumUsdLayouts } from './premium-usd';
+import {
+  observedTokenEdits,
+  premiumUsdAddedLayouts,
+  premiumUsdFollowupLayouts,
+  premiumUsdHistoricalLayouts,
+  premiumUsdLayouts,
+} from './premium-usd';
 
 // 8bcb53b is the repository snapshot. Its shipped manifest names the merge
 // commit that actually built the product. Never apply these outcomes to a new core.
@@ -40,7 +46,7 @@ function confirmSignature(key: string, report: Report, result: CompareResultV2) 
   });
   const textOn = (d: DifferenceV2, side: 'left'|'right') => (side === 'left' ? d.oldText : d.newText).trim();
   if (premium) {
-    const middle = report.id.includes('-middle-');
+    const middle = report.id.includes('-middle-') || report.id.includes('-archive-');
     assert.deepEqual(marks.map(m => [m.token, m.page, m.x, m.y]),
       [['PREMIUM:', 1, 65, middle ? 400 : 640], ['PREMIUM:', 2, 65, middle ? 400 : 90]]);
     assert.equal(upper[sides[1]].length, 0, key + ': original label must be orphaned');
@@ -95,6 +101,7 @@ export function verifyPremiumUsdBaseline(output: string) {
   const keys = premiumUsdLayouts.flatMap(id => [id, id + '-reverse']);
   assert.deepEqual(runs.map(r => r.key).sort(), keys.sort(), 'Incomplete or duplicated baseline replay');
   const addedKeys = new Set(premiumUsdAddedLayouts.flatMap(id => [id, id + '-reverse']));
+  const followupKeys = new Set(premiumUsdFollowupLayouts.flatMap(id => [id, id + '-reverse']));
   const historicalKeys = new Set(premiumUsdHistoricalLayouts.flatMap(id => [id, id + '-reverse']));
   const observations = [];
   const supplementalObservations = [];
@@ -118,6 +125,16 @@ export function verifyPremiumUsdBaseline(output: string) {
       });
       continue;
     }
+    if (followupKeys.has(key)) {
+      assert.equal(run.fieldStatus, 'FAIL', key);
+      assert.equal(run.pass, false, key);
+      supplementalObservations.push({
+        key,
+        productStatus: run.fieldStatus,
+        observed: confirmSignature(key, report, read(key + '.json')),
+      });
+      continue;
+    }
     assert.ok(historicalKeys.has(key), 'Unexpected key: ' + key);
     const expectedFailure = report.id.includes('-near') || report.id.includes('-hanging-');
     assert.equal(run.fieldStatus, expectedFailure ? 'FAIL' : 'PASS', key);
@@ -129,7 +146,7 @@ export function verifyPremiumUsdBaseline(output: string) {
   const historicalFailed = observations.filter(r => r.productStatus === 'FAIL').length;
   assert.equal(historicalPassed, 14);
   assert.equal(historicalFailed, 12);
-  assert.equal(supplementalObservations.length, 2);
+  assert.equal(supplementalObservations.length, 16);
   writeFileSync(join(output, 'baseline.json'), JSON.stringify({
     baseline: premiumUsdBaseline,
     historicalSummary: {passed: historicalPassed, failed: historicalFailed, total: observations.length},
@@ -140,6 +157,6 @@ export function verifyPremiumUsdBaseline(output: string) {
   console.log(
     'Pinned baseline reproduced:',
     `${historicalPassed}/${observations.length} historical passing controls (${historicalFailed} verified product failures);`,
-    `supplemental near-label-added: 0/${supplementalObservations.length} passing (${supplementalObservations.length} verified product failures).`,
+    `supplemental controls: 0/${supplementalObservations.length} passing (${supplementalObservations.length} verified product failures).`,
   );
 }

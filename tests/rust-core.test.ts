@@ -1836,4 +1836,84 @@ it('pairs wide-gap PREMIUM schedule rows across page breaks at 44 pt and 20 pt g
   const c100 = measureReconcileCheckpoints(100);
   const c300 = measureReconcileCheckpoints(300);
   expect(c300).toBeLessThan(c100 * 4.5);
+
+  // Distant archive pages sharing a field label, value, or both (including when the archive
+  // row itself edits its value) do not veto cross-page column reconciliation on earlier pages.
+  for (const [archiveLabel, oldArchiveVal, newArchiveVal] of [
+    ['ARCHIVE FEE:', 'Annual charge for the sealed shed.', 'Annual charge for the sealed shed.'],
+    ['PREMIUM:', 'Annual charge for the sealed shed.', 'Annual charge for the sealed shed.'],
+    ['ARCHIVE FEE:', 'As filed in the register.', 'As filed in the register.'],
+    ['PREMIUM:', 'As filed in the register.', 'As filed in the register.'],
+    ['PREMIUM:', 'Annual charge for 2022.', 'Annual charge for 2023.'],
+  ] as const) {
+    const makeArchiveDoc = (revised: boolean) => textDoc([
+      {page: 0, x: 245, y: 60, size: 9, text: 'The register is available for inspection.'},
+      {page: revised ? 1 : 0, x: 65, y: 400, size: 9, text: 'PREMIUM:'},
+      {page: revised ? 1 : 0, x: 245, y: 400, size: 9, text: 'As filed in the register.'},
+      {page: 1, x: 65, y: revised ? 444 : 384, size: 9, text: 'NEXT REVIEW:'},
+      {page: 1, x: 245, y: revised ? 444 : 384, size: 9, text: 'Review year 2023'},
+      {page: 1, x: 245, y: 620, size: 9, text: 'The clerk retains the register.'},
+      {page: 2, x: 245, y: 65, size: 9, text: 'Historical figures for the closed warehouse.'},
+      {page: 2, x: 65, y: 300, size: 9, text: archiveLabel},
+      {page: 2, x: 245, y: 300, size: 9, text: revised ? newArchiveVal : oldArchiveVal},
+      {page: 2, x: 65, y: 328, size: 9, text: 'ARCHIVE CODE:'},
+      {page: 2, x: 245, y: 328, size: 9, text: 'Closed lot seven.'},
+    ]);
+    for (const [rev, [l, r]] of [[false, [makeArchiveDoc(false), makeArchiveDoc(true)]], [true, [makeArchiveDoc(true), makeArchiveDoc(false)]]] as const) {
+      const res = compare(l, r);
+      expect(res.unresolved).toEqual([]);
+      if (oldArchiveVal === newArchiveVal) {
+        expect(res.differences).toEqual([]);
+      } else {
+        expect(res.differences).toHaveLength(1);
+        expect(res.differences[0].kind).toBe('Replaced');
+        expect(res.differences[0].left.every(loc => loc.pageIndex === 2)).toBe(true);
+        expect(res.differences[0].right.every(loc => loc.pageIndex === 2)).toBe(true);
+        expect(res.differences[0].oldText).toContain(rev ? '2023' : '2022');
+        expect(res.differences[0].newText).toContain(rev ? '2022' : '2023');
+      }
+    }
+  }
+
+  // Gutter-typeset standalone clause markers ((a), 1., •) collapse into their clause line
+  // and join hanging continuation lines, while aligned 2-column tables headed by non-marker
+  // column titles stay intact as table rows.
+  for (const edit of ['unchanged', 'amount', 'currency'] as const) {
+    const makeGutterUsd = (revised: boolean) => textDoc([
+      {x: 108, y: 160, size: 9, text: 'Equipment limits.'},
+      {x: 108, y: 210, size: 9, text: '(a)'},
+      {x: 138, y: 210, size: 9, text: 'The limit for the first batch is' + (revised ? '' : ' USD')},
+      {x: 138, y: 222, size: 9, text: (revised ? (edit === 'currency' ? 'EUR ' : 'USD ') : '')
+        + (revised && edit === 'amount' ? '55,000,000' : '50,000,000') + ' for any one shipment.'},
+      {x: 108, y: 280, size: 9, text: '(e)'},
+      {x: 138, y: 280, size: 9, text: 'The limit for spares is USD 50,000,000 for any one shipment.'},
+    ]);
+    for (const [, [l, r]] of [[false, [makeGutterUsd(false), makeGutterUsd(true)]], [true, [makeGutterUsd(true), makeGutterUsd(false)]]] as const) {
+      const res = compare(l, r);
+      expect(res.unresolved).toEqual([]);
+      if (edit === 'unchanged') {
+        expect(res.differences).toEqual([]);
+      } else {
+        expect(res.differences).toHaveLength(1);
+        expect(res.differences[0].kind).toBe('Replaced');
+        if (edit === 'amount') {
+          expect(res.differences[0].textOps.filter(o => o.kind !== 'equal').some(o => o.text.includes('USD'))).toBe(false);
+        }
+      }
+    }
+  }
+
+  const makeNumberedTwoColTable = (revised: boolean) => textDoc([
+    {x: 108, y: 200, size: 9, text: 'No.'},
+    {x: 145, y: 200, size: 9, text: 'Description'},
+    {x: 108, y: 214, size: 9, text: '1.'},
+    {x: 145, y: 214, size: 9, text: 'First sealed crate'},
+    {x: 108, y: 228, size: 9, text: '2.'},
+    {x: 145, y: 228, size: 9, text: revised ? 'Second updated crate' : 'Second sealed crate'},
+  ]);
+  const tableRes = compare(makeNumberedTwoColTable(false), makeNumberedTwoColTable(true));
+  expect(tableRes.unresolved).toEqual([]);
+  expect(tableRes.differences).toHaveLength(1);
+  expect(tableRes.differences[0].oldText).toBe('Second sealed crate');
+  expect(tableRes.differences[0].newText).toBe('Second updated crate');
 });
