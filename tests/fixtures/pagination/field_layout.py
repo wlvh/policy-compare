@@ -407,6 +407,30 @@ def premium_archive(pdf, revised, archive_label, archive_text):
     pdf.showPage()
 
 
+def premium_archive_edits(pdf, revised, fee_change, archive_change, archive_label="PREMIUM:"):
+    def active():
+        write(pdf, 65, 400, "PREMIUM:", "Helvetica-Bold")
+        write(pdf, 245, 400, "Annual fee USD " + ("45,000." if revised and fee_change else "40,000."))
+
+    write(pdf, 245, 60, "The register is available for inspection.")
+    if not revised:
+        active()
+    pdf.showPage()
+    if revised:
+        active()
+    y = 444 if revised else 384
+    write(pdf, 65, y, "NEXT REVIEW:", "Helvetica-Bold")
+    write(pdf, 245, y, "Review year 2023")
+    write(pdf, 245, 620, "The clerk retains the register.")
+    pdf.showPage()
+    write(pdf, 245, 65, "Historical figures for the closed warehouse.")
+    write(pdf, 65, 300, archive_label, "Helvetica-Bold")
+    write(pdf, 245, 300, "Archived charge for " + ("2023." if revised and archive_change else "2022."))
+    write(pdf, 65, 328, "ARCHIVE CODE:", "Helvetica-Bold")
+    write(pdf, 245, 328, "Closed lot seven.")
+    pdf.showPage()
+
+
 def gutter_limit(pdf, revised, gutter, edit):
     write(pdf, 108, 160, "Equipment limits.")
 
@@ -438,6 +462,12 @@ def premium_usd_pairs(root):
     ):
         pair(root, f"field-premium-archive-{suffix}",
              partial(premium_archive, archive_label=archive_label, archive_text=archive_text))
+    for ac in (False, True):
+        for ar in (False, True):
+            pair(root, f"field-premium-current-{int(ac)}-archive-{int(ar)}",
+                 partial(premium_archive_edits, fee_change=ac, archive_change=ar))
+    pair(root, "field-premium-distinct-both-edits",
+         partial(premium_archive_edits, fee_change=True, archive_change=True, archive_label="ARCHIVE FEE:"))
     for layout, indent in (("aligned", 108), ("hanging", 138)):
         for edit in ("unchanged", "amount", "currency"):
             name = f"field-usd-repeated-{layout}-{edit}"

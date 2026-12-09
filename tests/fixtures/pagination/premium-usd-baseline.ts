@@ -46,13 +46,18 @@ function confirmSignature(key: string, report: Report, result: CompareResultV2) 
   });
   const textOn = (d: DifferenceV2, side: 'left'|'right') => (side === 'left' ? d.oldText : d.newText).trim();
   if (premium) {
-    const middle = report.id.includes('-middle-') || report.id.includes('-archive-');
+    const isFeeVariant = report.id.includes('-current-') || report.id.includes('-distinct-both-edits');
+    const middle = report.id.includes('-middle-') || report.id.includes('-archive-') || isFeeVariant;
     assert.deepEqual(marks.map(m => [m.token, m.page, m.x, m.y]),
       [['PREMIUM:', 1, 65, middle ? 400 : 640], ['PREMIUM:', 2, 65, middle ? 400 : 90]]);
     assert.equal(upper[sides[1]].length, 0, key + ': original label must be orphaned');
     assert.equal(textOn(upper, oldSide), 'PREMIUM:');
-    assert.equal(textOn(lower, oldSide), 'As filed in the register.');
-    assert.equal(textOn(lower, sides[1]), 'PREMIUM: As filed in the register.');
+    const oldVal = isFeeVariant ? 'Annual fee USD 40,000.' : 'As filed in the register.';
+    const newVal = isFeeVariant && (report.id.includes('current-1') || report.id.includes('-distinct-both-edits'))
+      ? 'Annual fee USD 45,000.'
+      : oldVal;
+    assert.equal(textOn(lower, oldSide), oldVal);
+    assert.equal(textOn(lower, sides[1]), 'PREMIUM: ' + newVal);
     return 'original label unmatched and revised label inserted into the value';
   }
   const newCurrency = report.id.endsWith('-currency') ? 'EUR' : 'USD';
@@ -146,7 +151,7 @@ export function verifyPremiumUsdBaseline(output: string) {
   const historicalFailed = observations.filter(r => r.productStatus === 'FAIL').length;
   assert.equal(historicalPassed, 14);
   assert.equal(historicalFailed, 12);
-  assert.equal(supplementalObservations.length, 16);
+  assert.equal(supplementalObservations.length, 26);
   writeFileSync(join(output, 'baseline.json'), JSON.stringify({
     baseline: premiumUsdBaseline,
     historicalSummary: {passed: historicalPassed, failed: historicalFailed, total: observations.length},

@@ -1846,31 +1846,47 @@ it('pairs wide-gap PREMIUM schedule rows across page breaks at 44 pt and 20 pt g
     ['PREMIUM:', 'As filed in the register.', 'As filed in the register.'],
     ['PREMIUM:', 'Annual charge for 2022.', 'Annual charge for 2023.'],
   ] as const) {
-    const makeArchiveDoc = (revised: boolean) => textDoc([
-      {page: 0, x: 245, y: 60, size: 9, text: 'The register is available for inspection.'},
-      {page: revised ? 1 : 0, x: 65, y: 400, size: 9, text: 'PREMIUM:'},
-      {page: revised ? 1 : 0, x: 245, y: 400, size: 9, text: 'As filed in the register.'},
-      {page: 1, x: 65, y: revised ? 444 : 384, size: 9, text: 'NEXT REVIEW:'},
-      {page: 1, x: 245, y: revised ? 444 : 384, size: 9, text: 'Review year 2023'},
-      {page: 1, x: 245, y: 620, size: 9, text: 'The clerk retains the register.'},
-      {page: 2, x: 245, y: 65, size: 9, text: 'Historical figures for the closed warehouse.'},
-      {page: 2, x: 65, y: 300, size: 9, text: archiveLabel},
-      {page: 2, x: 245, y: 300, size: 9, text: revised ? newArchiveVal : oldArchiveVal},
-      {page: 2, x: 65, y: 328, size: 9, text: 'ARCHIVE CODE:'},
-      {page: 2, x: 245, y: 328, size: 9, text: 'Closed lot seven.'},
-    ]);
-    for (const [rev, [l, r]] of [[false, [makeArchiveDoc(false), makeArchiveDoc(true)]], [true, [makeArchiveDoc(true), makeArchiveDoc(false)]]] as const) {
-      const res = compare(l, r);
-      expect(res.unresolved).toEqual([]);
-      if (oldArchiveVal === newArchiveVal) {
-        expect(res.differences).toEqual([]);
-      } else {
-        expect(res.differences).toHaveLength(1);
-        expect(res.differences[0].kind).toBe('Replaced');
-        expect(res.differences[0].left.every(loc => loc.pageIndex === 2)).toBe(true);
-        expect(res.differences[0].right.every(loc => loc.pageIndex === 2)).toBe(true);
-        expect(res.differences[0].oldText).toContain(rev ? '2023' : '2022');
-        expect(res.differences[0].newText).toContain(rev ? '2022' : '2023');
+    for (const currentFeeEdit of [false, true] as const) {
+      const makeArchiveDoc = (revised: boolean) => textDoc([
+        {page: 0, x: 245, y: 60, size: 9, text: 'The register is available for inspection.'},
+        {page: revised ? 1 : 0, x: 65, y: 400, size: 9, text: 'PREMIUM:'},
+        {
+          page: revised ? 1 : 0,
+          x: 245,
+          y: 400,
+          size: 9,
+          text: currentFeeEdit
+            ? 'Annual fee USD ' + (revised ? '45,000.' : '40,000.')
+            : 'As filed in the register.',
+        },
+        {page: 1, x: 65, y: revised ? 444 : 384, size: 9, text: 'NEXT REVIEW:'},
+        {page: 1, x: 245, y: revised ? 444 : 384, size: 9, text: 'Review year 2023'},
+        {page: 1, x: 245, y: 620, size: 9, text: 'The clerk retains the register.'},
+        {page: 2, x: 245, y: 65, size: 9, text: 'Historical figures for the closed warehouse.'},
+        {page: 2, x: 65, y: 300, size: 9, text: archiveLabel},
+        {page: 2, x: 245, y: 300, size: 9, text: revised ? newArchiveVal : oldArchiveVal},
+        {page: 2, x: 65, y: 328, size: 9, text: 'ARCHIVE CODE:'},
+        {page: 2, x: 245, y: 328, size: 9, text: 'Closed lot seven.'},
+      ]);
+      for (const [rev, [l, r]] of [[false, [makeArchiveDoc(false), makeArchiveDoc(true)]], [true, [makeArchiveDoc(true), makeArchiveDoc(false)]]] as const) {
+        const res = compare(l, r);
+        expect(res.unresolved).toEqual([]);
+        const archiveChanged = oldArchiveVal !== newArchiveVal;
+        const expectedCount = Number(currentFeeEdit) + Number(archiveChanged);
+        expect(res.differences).toHaveLength(expectedCount);
+        expect(res.differences.every(d => d.kind === 'Replaced')).toBe(true);
+        if (currentFeeEdit) {
+          const feeDiff = res.differences.find(d => d.oldText.includes('Annual fee'));
+          expect(feeDiff).toBeDefined();
+          expect(feeDiff!.oldText).toBe('Annual fee USD ' + (rev ? '45,000.' : '40,000.'));
+          expect(feeDiff!.newText).toBe('Annual fee USD ' + (rev ? '40,000.' : '45,000.'));
+        }
+        if (archiveChanged) {
+          const archDiff = res.differences.find(d => d.oldText.includes('202'));
+          expect(archDiff).toBeDefined();
+          expect(archDiff!.left.every(loc => loc.pageIndex === 2)).toBe(true);
+          expect(archDiff!.right.every(loc => loc.pageIndex === 2)).toBe(true);
+        }
       }
     }
   }

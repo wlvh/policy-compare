@@ -923,6 +923,271 @@ fn reconcile_separated_columns(a: &mut Vec<Unit>, l: &Doc, b: &mut Vec<Unit>, r:
         (matched_a, matched_b)
     }
 
+    fn cell_word_overlap(c1: &str, c2: &str) -> usize {
+        let norm_tokens = |s: &str| -> Set<String> {
+            s.split(ws)
+                .map(|t| {
+                    t.trim_matches(['.', ',', ';', ':', '(', ')', '[', ']', '"', '“', '”'])
+                        .to_ascii_lowercase()
+                })
+                .filter(|t| !t.is_empty())
+                .collect()
+        };
+        let w1 = norm_tokens(c1);
+        if w1.is_empty() {
+            return 0;
+        }
+        let w2 = norm_tokens(c2);
+        w1.intersection(&w2).count()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn match_aligned_edited_multi(
+        a: &[Unit],
+        l: &Doc,
+        b: &[Unit],
+        r: &Doc,
+        matched_multi_a: &mut [bool],
+        matched_multi_b: &mut [bool],
+        matched_single_a: &[bool],
+        matched_single_b: &[bool],
+    ) {
+        let build_unmatched_single =
+            |units: &[Unit], matched_single: &[bool]| -> Map<String, Vec<f64>> {
+                let mut map: Map<String, Vec<f64>> = Map::new();
+                for (idx, u) in units.iter().enumerate() {
+                    crate::checkpoint();
+                    if u.cells.len() == 1 && !matched_single[idx] {
+                        let text = words(&u.m.raw);
+                        if !text.is_empty() {
+                            map.entry(text).or_default().push(u.spans[0][0]);
+                        }
+                    }
+                }
+                for xs in map.values_mut() {
+                    xs.sort_unstable_by(f64::total_cmp);
+                    xs.dedup();
+                }
+                map
+            };
+        let has_single_at = |map: &Map<String, Vec<f64>>, cell: &str, x: f64, tol: f64| -> bool {
+            map.get(cell).is_some_and(|xs| {
+                let start = xs.partition_point(|&sx| sx < x - tol);
+                xs.get(start).is_some_and(|&sx| sx <= x + tol)
+            })
+        };
+
+        type CellIdx<'a> = Map<(usize, usize, &'a str), (f64, Vec<(f64, f64, usize)>)>;
+        type NeighborCellIdx<'a> =
+            Map<(usize, usize, &'a str, isize, &'a str), (f64, Vec<(f64, f64, usize)>)>;
+
+        fn build_multi_indices<'a>(
+            units: &'a [Unit],
+            doc: &Doc,
+            matched_multi: &[bool],
+        ) -> (CellIdx<'a>, NeighborCellIdx<'a>) {
+            let mut by_cell: CellIdx<'a> = Map::new();
+            let mut by_neighbor: NeighborCellIdx<'a> = Map::new();
+            for (idx, u) in units.iter().enumerate() {
+                crate::checkpoint();
+                if matched_multi[idx] || u.cells.len() < 2 {
+                    continue;
+                }
+                let sz = u.m.refs.iter().flatten().next().unwrap().ch(doc).size;
+                let x0 = u.spans[0][0];
+                for (k, cell) in u.cells.iter().enumerate() {
+                    if cell.is_empty() {
+                        continue;
+                    }
+                    let entry = by_cell
+                        .entry((u.cells.len(), k, cell.as_str()))
+                        .or_insert_with(|| (0.0, Vec::new()));
+                    entry.0 = entry.0.max(sz);
+                    entry.1.push((x0, sz, idx));
+                    for delta in [-1isize, 1] {
+                        if let Some(nb) = neighbor_text(units, idx, delta).filter(|s| !s.is_empty())
+                        {
+                            let nb_entry = by_neighbor
+                                .entry((u.cells.len(), k, cell.as_str(), delta, nb))
+                                .or_insert_with(|| (0.0, Vec::new()));
+                            nb_entry.0 = nb_entry.0.max(sz);
+                            nb_entry.1.push((x0, sz, idx));
+                        }
+                    }
+                }
+            }
+            for (_, list) in by_cell.values_mut() {
+                list.sort_unstable_by(|x, y| x.0.total_cmp(&y.0).then_with(|| x.2.cmp(&y.2)));
+            }
+            for (_, list) in by_neighbor.values_mut() {
+                list.sort_unstable_by(|x, y| x.0.total_cmp(&y.0).then_with(|| x.2.cmp(&y.2)));
+            }
+            (by_cell, by_neighbor)
+        }
+
+        fn collect_probes<'a>(
+            src: &'a [Unit],
+            src_doc: &Doc,
+            matched_src: &[bool],
+            dst_len: usize,
+            dst_by_cell: &CellIdx<'a>,
+            dst_by_neighbor: &NeighborCellIdx<'a>,
+            flip: bool,
+            seen_pairs: &mut Set<(usize, usize)>,
+        ) {
+            let src_len = src.len().max(1);
+            for (i, u) in src.iter().enumerate() {
+                crate::checkpoint();
+                if matched_src[i] || u.cells.len() < 2 {
+                    continue;
+                }
+                let size_u = u.m.refs.iter().flatten().next().unwrap().ch(src_doc).size;
+                let x0 = u.spans[0][0];
+                let target_pos = i.saturating_mul(dst_len) / src_len;
+                for (k, cell) in u.cells.iter().enumerate() {
+                    if cell.is_empty() {
+                        continue;
+                    }
+                    if let Some((max_sz, list)) =
+                        dst_by_cell.get(&(u.cells.len(), k, cell.as_str()))
+                    {
+                        let bound = size_u.max(*max_sz);
+                        let lo = list.partition_point(|&(bx, _, _)| bx < x0 - bound);
+                        let hi = list.partition_point(|&(bx, _, _)| bx <= x0 + bound);
+                        let slice = &list[lo..hi];
+                        if slice.len() <= 16 {
+                            for &(_, _, j) in slice {
+                                seen_pairs.insert(if flip { (j, i) } else { (i, j) });
+                            }
+                        } else {
+                            let center = slice.partition_point(|&(_, _, j)| j < target_pos);
+                            let win_start = center.saturating_sub(8);
+                            let win_end = (win_start + 16).min(slice.len());
+                            let win_start = win_end.saturating_sub(16);
+                            for &(_, _, j) in &slice[win_start..win_end] {
+                                seen_pairs.insert(if flip { (j, i) } else { (i, j) });
+                            }
+                        }
+                    }
+                    for delta in [-1isize, 1] {
+                        if let Some(nb) = neighbor_text(src, i, delta).filter(|s| !s.is_empty())
+                            && let Some((max_sz, list)) = dst_by_neighbor.get(&(
+                                u.cells.len(),
+                                k,
+                                cell.as_str(),
+                                delta,
+                                nb,
+                            ))
+                        {
+                            let bound = size_u.max(*max_sz);
+                            let lo = list.partition_point(|&(bx, _, _)| bx < x0 - bound);
+                            let hi = list.partition_point(|&(bx, _, _)| bx <= x0 + bound);
+                            for &(_, _, j) in list[lo..hi].iter().take(8) {
+                                seen_pairs.insert(if flip { (j, i) } else { (i, j) });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let (a_by_cell, a_by_nb) = build_multi_indices(a, l, matched_multi_a);
+        let (b_by_cell, b_by_nb) = build_multi_indices(b, r, matched_multi_b);
+        if a_by_cell.is_empty() || b_by_cell.is_empty() {
+            return;
+        }
+        let unmatched_single_a = build_unmatched_single(a, matched_single_a);
+        let unmatched_single_b = build_unmatched_single(b, matched_single_b);
+
+        let mut seen_pairs: Set<(usize, usize)> = Set::new();
+        collect_probes(
+            a,
+            l,
+            matched_multi_a,
+            b.len(),
+            &b_by_cell,
+            &b_by_nb,
+            false,
+            &mut seen_pairs,
+        );
+        collect_probes(
+            b,
+            r,
+            matched_multi_b,
+            a.len(),
+            &a_by_cell,
+            &a_by_nb,
+            true,
+            &mut seen_pairs,
+        );
+
+        let mut candidates: Vec<((u8, usize, usize), usize, usize, usize, usize)> = Vec::new();
+        for (i, j) in seen_pairs {
+            crate::checkpoint();
+            let (u, v) = (&a[i], &b[j]);
+            if u.cells.len() != v.cells.len() || u.cells.len() < 2 {
+                continue;
+            }
+            let size_a = u.m.refs.iter().flatten().next().unwrap().ch(l).size;
+            let size_b = v.m.refs.iter().flatten().next().unwrap().ch(r).size;
+            let tol = size_a.max(size_b);
+            if !u
+                .spans
+                .iter()
+                .zip(&v.spans)
+                .all(|(sa, sb)| (sa[0] - sb[0]).abs() <= tol)
+            {
+                continue;
+            }
+            let mut exact_shared_cells = 0usize;
+            let mut other_word_overlap = 0usize;
+            let mut competes_with_single = false;
+            for c in 0..u.cells.len() {
+                if !u.cells[c].is_empty() && u.cells[c] == v.cells[c] {
+                    exact_shared_cells += 1;
+                    if !competes_with_single
+                        && (has_single_at(&unmatched_single_a, &u.cells[c], v.spans[c][0], tol)
+                            || has_single_at(&unmatched_single_b, &v.cells[c], u.spans[c][0], tol))
+                    {
+                        competes_with_single = true;
+                    }
+                } else {
+                    other_word_overlap += cell_word_overlap(&u.cells[c], &v.cells[c]);
+                }
+            }
+            if exact_shared_cells == 0 {
+                continue;
+            }
+            let prev_a = neighbor_text(a, i, -1);
+            let next_a = neighbor_text(a, i, 1);
+            let neighbor_hits = u8::from(prev_a.is_some() && prev_a == neighbor_text(b, j, -1))
+                + u8::from(next_a.is_some() && next_a == neighbor_text(b, j, 1));
+            if competes_with_single && neighbor_hits == 0 && other_word_overlap == 0 {
+                continue;
+            }
+            let page_diff = u.page().abs_diff(v.page());
+            candidates.push((
+                (neighbor_hits, exact_shared_cells, other_word_overlap),
+                page_diff,
+                i + j,
+                i,
+                j,
+            ));
+        }
+        candidates.sort_unstable_by(|x, y| {
+            y.0.cmp(&x.0)
+                .then_with(|| x.1.cmp(&y.1))
+                .then_with(|| x.2.cmp(&y.2))
+                .then_with(|| x.3.min(x.4).cmp(&y.3.min(y.4)))
+        });
+        for (_, _, _, i, j) in candidates {
+            if !matched_multi_a[i] && !matched_multi_b[j] {
+                matched_multi_a[i] = true;
+                matched_multi_b[j] = true;
+            }
+        }
+    }
+
     fn split_against_peer(
         units: &[Unit],
         matched_multi_self: &[bool],
@@ -1051,8 +1316,18 @@ fn reconcile_separated_columns(a: &mut Vec<Unit>, l: &Doc, b: &mut Vec<Unit>, r:
     {
         return;
     }
-    let (matched_multi_a, matched_multi_b) = match_aligned_identical_multi(a, l, b, r);
+    let (mut matched_multi_a, mut matched_multi_b) = match_aligned_identical_multi(a, l, b, r);
     let (matched_single_a, matched_single_b) = match_aligned_identical_single(a, l, b, r);
+    match_aligned_edited_multi(
+        a,
+        l,
+        b,
+        r,
+        &mut matched_multi_a,
+        &mut matched_multi_b,
+        &matched_single_a,
+        &matched_single_b,
+    );
     let next_a = split_against_peer(
         a,
         &matched_multi_a,

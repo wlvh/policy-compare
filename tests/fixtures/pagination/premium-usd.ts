@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { CompareResultV2, SourceLocation } from '../../../packages/contracts/index';
-import type { FieldTruth, Source } from './field-layout';
+import { editsOf, type FieldTruth, type Source } from './field-layout';
 
 export const premiumUsdHistoricalLayouts = [
   ...['near', 'far'].flatMap(gap => [
@@ -19,6 +19,11 @@ export const premiumUsdFollowupLayouts = [
   'field-premium-archive-distinct',
   'field-premium-archive-repeat-label',
   'field-premium-archive-repeat-value',
+  'field-premium-current-0-archive-0',
+  'field-premium-current-1-archive-0',
+  'field-premium-current-0-archive-1',
+  'field-premium-current-1-archive-1',
+  'field-premium-distinct-both-edits',
   'field-usd-compact-unchanged',
   'field-usd-gutter-unchanged',
   'field-usd-gutter-amount',
@@ -28,9 +33,9 @@ export const premiumUsdFollowupLayouts = [
 export const premiumUsdLayouts = [
   ...premiumUsdHistoricalLayouts.slice(0, 7),
   ...premiumUsdAddedLayouts,
-  ...premiumUsdFollowupLayouts.slice(0, 3),
+  ...premiumUsdFollowupLayouts.slice(0, 8),
   ...premiumUsdHistoricalLayouts.slice(7),
-  ...premiumUsdFollowupLayouts.slice(3),
+  ...premiumUsdFollowupLayouts.slice(8),
 ];
 
 export type PrintedFields = {
@@ -43,6 +48,42 @@ export type PrintedFields = {
 export function premiumUsdTruth(
   id: string, revised: boolean, at: (page: number, x: number, y: number, phrase?: string) => Source,
 ): FieldTruth {
+  if (id.startsWith('field-premium-current-') || id === 'field-premium-distinct-both-edits') {
+    const page = revised ? 2 : 1;
+    const nextY = revised ? 444 : 384;
+    const changesCurrent = id.includes('current-1') || id === 'field-premium-distinct-both-edits';
+    const changesArchive = id.includes('archive-1') || id === 'field-premium-distinct-both-edits';
+    const currentNumberText = revised && changesCurrent ? '45,000' : '40,000';
+    const archiveYearText = revised && changesArchive ? '2023' : '2022';
+    const label = at(page, 65, 400, 'PREMIUM:');
+    const value = at(page, 245, 400, `Annual fee USD ${currentNumberText}.`);
+    const currentNumber = at(page, 245, 400, currentNumberText);
+    const nextLabel = at(2, 65, nextY, 'NEXT REVIEW:');
+    const year = at(2, 245, nextY, 'Review year 2023');
+    const archiveLabel = at(3, 65, 300, id === 'field-premium-distinct-both-edits' ? 'ARCHIVE FEE:' : 'PREMIUM:');
+    const archiveValue = at(3, 245, 300, `Archived charge for ${archiveYearText}.`);
+    const archiveYear = at(3, 245, 300, archiveYearText);
+    const archiveCodeLabel = at(3, 65, 328, 'ARCHIVE CODE:');
+    const archiveCodeValue = at(3, 245, 328, 'Closed lot seven.');
+    const records: PrintedFields['records'] = {
+      'premium label': [label],
+      'premium value': [value],
+      'next label': [nextLabel],
+      'review year': [year],
+      'archive label': [archiveLabel],
+      'archive value': [archiveValue],
+      'archive code': [archiveCodeLabel, archiveCodeValue],
+    };
+    const edits = [
+      ...(changesCurrent ? [{source: currentNumber, changed: currentNumber.chars.slice(1, 2)}] : []),
+      ...(changesArchive ? [{source: archiveYear, changed: archiveYear.chars.slice(3, 4)}] : []),
+    ];
+    return {
+      printed: {token: label, records},
+      query: [label, value, nextLabel, year, archiveLabel, archiveValue, archiveCodeLabel, archiveCodeValue],
+      edits: edits.length ? edits : undefined,
+    };
+  }
   if (id.startsWith('field-premium-archive-')) {
     const page = revised ? 2 : 1;
     const nextY = revised ? 444 : 384;
@@ -205,22 +246,28 @@ export function assertNoDuplicateEditedGlyphs(result: CompareResultV2) {
 
 export function assertPairedFieldEdit(result: CompareResultV2, truth: FieldTruth[]) {
   assertNoDuplicateEditedGlyphs(result);
-  const matching = result.differences.filter(d => d.defaultVisible && d.hasTextChange
-    && d.correspondence !== 'unmatched' && d.correspondence !== 'ambiguous'
-    && (['left', 'right'] as const).every((side, i) => {
-      const record = new Set(d[side].flatMap(l => l.charIds));
-      const edited = new Set(d.textOps.filter(o => o.kind === (i ? 'insert' : 'delete'))
-        .flatMap(o => o[side]).flatMap(l => l.charIds));
-      return truth[i].edit!.changed.every(c => record.has(c.id) && edited.has(c.id));
-    }));
-  assert.equal(matching.length, 1, 'The two sides of the real edit must be locatable together in a single field change');
-  const primary = matching[0];
-  for (const [i, side] of (['left', 'right'] as const).entries()) {
-    const tokenGlyphs = new Set(truth[i].edit!.source.chars.map(c => c.id));
-    const kind = i ? 'insert' : 'delete';
-    const extra = result.differences.find(d => d.id !== primary.id && d.textOps.some(o =>
-      o.kind === kind && o[side].some(l => l.charIds.some(id => tokenGlyphs.has(id)))));
-    assert.ok(!extra, `Authored field edit on ${side} reported again on record ${extra?.id}`);
+  const leftEdits = editsOf(truth[0]);
+  const rightEdits = editsOf(truth[1]);
+  assert.equal(leftEdits.length, rightEdits.length, 'Mismatched authored bilateral edit count');
+  const pairEdits = leftEdits.map((lEdit, k) => [lEdit, rightEdits[k]] as const);
+  for (const edits of pairEdits) {
+    const matching = result.differences.filter(d => d.defaultVisible && d.hasTextChange
+      && d.correspondence !== 'unmatched' && d.correspondence !== 'ambiguous'
+      && (['left', 'right'] as const).every((side, i) => {
+        const record = new Set(d[side].flatMap(l => l.charIds));
+        const edited = new Set(d.textOps.filter(o => o.kind === (i ? 'insert' : 'delete'))
+          .flatMap(o => o[side]).flatMap(l => l.charIds));
+        return edits[i].changed.every(c => record.has(c.id) && edited.has(c.id));
+      }));
+    assert.equal(matching.length, 1, 'The two sides of the real edit must be locatable together in a single field change');
+    const primary = matching[0];
+    for (const [i, side] of (['left', 'right'] as const).entries()) {
+      const tokenGlyphs = new Set(edits[i].source.chars.map(c => c.id));
+      const kind = i ? 'insert' : 'delete';
+      const extra = result.differences.find(d => d.id !== primary.id && d.textOps.some(o =>
+        o.kind === kind && o[side].some(l => l.charIds.some(id => tokenGlyphs.has(id)))));
+      assert.ok(!extra, `Authored field edit on ${side} reported again on record ${extra?.id}`);
+    }
   }
 }
 

@@ -666,7 +666,7 @@ export function gradeExport(result: CompareResultV2, docs: Docs, truth: FieldTru
   if (truth[0].printed && truth[1].printed) {
     const left = truth[0].printed, right = truth[1].printed;
     check(checks, 'correspondence of the printed field rows', () => assertPrintedFieldLinks(result, left, right));
-    if (truth[0].edit && truth[1].edit) {
+    if (editsOf(truth[0]).length && editsOf(truth[0]).length === editsOf(truth[1]).length) {
       check(checks, 'both sides of the real edit belong to the same field change', () => assertPairedFieldEdit(result, truth));
     }
   } else if (!truth[0].body && !truth[0].table && !truth[0].pairedRows && !expectsAmbiguous) {
