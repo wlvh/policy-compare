@@ -110,6 +110,17 @@ jobs:
             reports/browser-review-${{ matrix.engine }}.png
             reports/rotated-location-${{ matrix.engine }}.png
             test-results/${{ matrix.engine }}/
+      - name: Check page-edge amounts, 8pt order, and opposite controls (Issue 36)
+        if: ${{ !cancelled() && matrix.engine == 'mupdf' && steps.field-python.outcome == 'success' }}
+        env:
+          POLICY_PYTHON: python
+          POLICY_BROWSER_CHANNEL: bundled
+        run: pnpm exec tsx tests/fixtures/pagination/page-edge-suite.ts reports/page-edge-mupdf
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && matrix.engine == 'mupdf' }}
+        with:
+          name: reports-page-edge-mupdf
+          path: reports/page-edge-mupdf/
   linux-container:
     runs-on: ubuntu-latest
     strategy:

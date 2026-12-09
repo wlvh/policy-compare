@@ -985,7 +985,9 @@ repeat = "Original logs remain on site."
 for name, title, hx, hy, cx, size in (
         ("page-clauses", "North inspection.", 108, 180, 108, 10),
         ("page-bound", "Page 1 coverage conditions.", 98, 70, 60, 10),
-        ("see-page", "North inspection.", 108, 180, 108, 10)):
+        ("see-page", "North inspection.", 108, 180, 108, 10),
+        ("stamp-x90-8pt", "North inspection.", 108, 180, 90, 8),
+        ("stamp-x90-12pt", "North inspection.", 108, 180, 90, 12)):
     folder = out / name
     folder.mkdir()
     for new in (False, True):

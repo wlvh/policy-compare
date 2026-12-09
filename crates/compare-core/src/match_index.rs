@@ -26,7 +26,7 @@ pub struct SourceIndex<'a> {
 }
 
 impl<'a> SourceIndex<'a> {
-    pub fn new(units: &'a [Unit]) -> Self {
+    pub fn new(units: &'a [Unit], doc: &Doc, running_units: &Set<usize>) -> Self {
         let mut by_text: Map<&str, Vec<usize>> = Map::new();
         let mut by_label: Map<(&str, &str), Vec<usize>> = Map::new();
         let mut headers = Vec::with_capacity(units.len());
@@ -49,8 +49,31 @@ impl<'a> SourceIndex<'a> {
                 Some(key) if previous.is_some_and(|p| label(p) == Some(key)) => contexts[i - 1],
                 _ => {
                     let start = if table && key.is_none() { first } else { i };
-                    start.checked_sub(1)
-                        .map_or("", |k| trim(&units[k].m.text))
+                    let mut ctx_idx = start.checked_sub(1);
+                    if let Some(mut k) = ctx_idx
+                        && !table
+                        && !running_units.contains(&i)
+                    {
+                        while units[k].page() == unit.page()
+                            && running_units.contains(&k)
+                            && !crate::pagination::same_body_column(&units[k], unit, doc)
+                        {
+                            let Some(prev_k) = k.checked_sub(1) else {
+                                break;
+                            };
+                            if units[prev_k].page() != unit.page() {
+                                break;
+                            }
+                            if !running_units.contains(&prev_k) {
+                                if crate::pagination::same_body_column(&units[prev_k], unit, doc) {
+                                    ctx_idx = Some(prev_k);
+                                }
+                                break;
+                            }
+                            k = prev_k;
+                        }
+                    }
+                    ctx_idx.map_or("", |k| trim(&units[k].m.text))
                 }
             };
             contexts.push(context);

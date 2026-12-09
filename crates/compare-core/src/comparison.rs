@@ -777,10 +777,12 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     let mut candidates = 0u64;
     let mut products = 0u64;
     let mut exhausted = false;
-    let left = SourceIndex::new(&a);
-    let right = SourceIndex::new(&b);
     let left_boundaries = reflow_boundaries(&a, l);
     let right_boundaries = reflow_boundaries(&b, r);
+    let left_running = pagination::direct_running_units(&a, &left_boundaries, l);
+    let right_running = pagination::direct_running_units(&b, &right_boundaries, r);
+    let left = SourceIndex::new(&a, l, &left_running);
+    let right = SourceIndex::new(&b, r, &right_running);
     let mut paginated = [Set::new(), Set::new()];
     let mut crossings = Vec::new();
     if let Some(plan) = pagination::plan(

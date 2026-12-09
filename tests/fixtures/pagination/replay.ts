@@ -123,7 +123,7 @@ const centeredMove: TestCase = {
 };
 const centeredEdit: TestCase = {
   ...officeCase('offices-edit-centered', true, amountsWithoutColon, {signed: true}),
-  pageNumbers: centeredMove.pageNumbers, allowKnownAmountGap: true,
+  pageNumbers: centeredMove.pageNumbers,
 };
 const longSouth = 'South Regional Office for Aviation Operations, Maintenance Oversight and Commercial Insurance Administration';
 const longOfficeCases = [false, true].flatMap(edited => {
@@ -554,6 +554,10 @@ const edgeEvidenceDiagnostics: TestCase[] = [
   pageScheduleControlCase('see-page', 'North inspection.', ['See Page 1 for Schedule 1.', 'See Page 1 for Schedule 2.']),
   repeatAboveFolioCase('repeat-center', { y: 810 }),
   repeatAboveFolioCase('repeat-left', { x: 108, y: 810 }),
+];
+const stampX90Controls: TestCase[] = [
+  pageScheduleControlCase('stamp-x90-8pt', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.']),
+  pageScheduleControlCase('stamp-x90-12pt', 'North inspection.', ['Page 1 covers Schedule 1.', 'Page 1 covers Schedule 2.']),
 ];
 export const cases: TestCase[] = [
   near, footer, reversed(footer),
@@ -1536,7 +1540,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     : process.env.POLICY_REPLAY_SCHEDULE_DIAGNOSTIC === '1' ? [scheduleAHeadingDiagnostic, reversed(scheduleAHeadingDiagnostic)]
     : process.env.POLICY_REPLAY_ORDER_CONTROL_DIAGNOSTIC === '1' ? orderControlDiagnostics.flatMap(s => [s, reversed(s)])
     : process.env.POLICY_REPLAY_MARGIN_ROLE_DIAGNOSTIC === '1' ? marginRoleDiagnostics.flatMap(s => [s, reversed(s)])
-    : process.env.POLICY_REPLAY_EDGE_EVIDENCE_DIAGNOSTIC === '1' ? edgeEvidenceDiagnostics.flatMap(s => [s, reversed(s)]) : cases;
+    : process.env.POLICY_REPLAY_EDGE_EVIDENCE_DIAGNOSTIC === '1' ? edgeEvidenceDiagnostics.flatMap(s => [s, reversed(s)])
+    : process.env.POLICY_REPLAY_STAMP_X90_DIAGNOSTIC === '1' ? stampX90Controls.flatMap(s => [s, reversed(s)]) : cases;
   const fieldGroup = process.env.POLICY_REPLAY_FIELD;
   const fieldCases = fieldGroup ? fieldGroups.get(fieldGroup) : undefined;
   assert.ok(!fieldGroup || fieldCases, 'Unknown field test group: ' + fieldGroup);
