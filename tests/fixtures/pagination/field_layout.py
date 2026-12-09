@@ -391,8 +391,9 @@ def premium_usd_pairs(root):
             for change in ((False, True) if position == "middle" else (False,)):
                 name = f"field-premium-{position}-{spacing}" + ("-year" if change else "")
                 pair(root, name, partial(rate, gap=gap, change=change, label="PREMIUM:", middle=position == "middle"))
-    pair(root, "field-premium-middle-far-label-added",
-         partial(rate, gap=106, change=False, label="PREMIUM:", middle=True, omit_old_label=True))
+    for spacing, gap in (("near", 44), ("far", 106)):
+        pair(root, f"field-premium-middle-{spacing}-label-added",
+             partial(rate, gap=gap, change=False, label="PREMIUM:", middle=True, omit_old_label=True))
     for layout, indent in (("aligned", 108), ("hanging", 138)):
         for edit in ("unchanged", "amount", "currency"):
             name = f"field-usd-repeated-{layout}-{edit}"

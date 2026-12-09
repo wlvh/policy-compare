@@ -716,6 +716,72 @@ fn ambiguous_groups(
     }
     groups
 }
+// When a wide-gap multi-column row stayed together on one side only because an
+// adjacent aligned row landed on the same page, while the peer document split
+// that column layout into separate spans (e.g. across a page break) and has no
+// multi-cell counterpart for the row, keep the representation symmetric by
+// splitting the row into its constituent column spans before indexing.
+fn reconcile_separated_columns(a: &mut Vec<Unit>, l: &Doc, b: &mut Vec<Unit>, r: &Doc) {
+    fn split_against_peer(units: &[Unit], doc: &Doc, peer: &[Unit]) -> Option<Vec<Unit>> {
+        let mut changed = false;
+        let mut out = Vec::with_capacity(units.len());
+        for u in units {
+            if u.separated_columns && u.cells.len() >= 2 {
+                let size = u.m.refs.iter().flatten().next().unwrap().ch(doc).size;
+                let has_multi_peer = peer.iter().any(|v| {
+                    v.cells.len() == u.cells.len()
+                        && u.spans
+                            .iter()
+                            .zip(&v.spans)
+                            .all(|(sa, sb)| (sa[0] - sb[0]).abs() <= size)
+                        && u.cells.iter().zip(&v.cells).any(|(ca, cb)| ca == cb)
+                });
+                let has_aligned_single_peer = !has_multi_peer
+                    && (0..u.cells.len()).any(|k| {
+                        !u.cells[k].is_empty()
+                            && peer.iter().any(|v| {
+                                v.cells.len() == 1
+                                    && (v.spans[0][0] - u.spans[k][0]).abs() <= size
+                                    && words(&v.m.raw) == u.cells[k]
+                            })
+                    });
+                if has_aligned_single_peer {
+                    changed = true;
+                    let row_words = words(&u.m.raw);
+                    out.extend(
+                        (0..u.cells.len())
+                            .map(|k| {
+                                let mut cell = cell_unit(u, k, doc);
+                                cell.split_row_text = Some(row_words.clone());
+                                cell.separated_columns = false;
+                                cell
+                            })
+                            .filter(|cell| !trim(&cell.m.raw).is_empty()),
+                    );
+                    continue;
+                }
+            }
+            out.push(u.clone());
+        }
+        if !changed {
+            return None;
+        }
+        for (i, u) in out.iter_mut().enumerate() {
+            u.id = format!("u{i}");
+            u.order = i;
+        }
+        Some(out)
+    }
+    let next_a = split_against_peer(a, l, b);
+    let next_b = split_against_peer(b, r, a);
+    if let Some(updated) = next_a {
+        *a = updated;
+    }
+    if let Some(updated) = next_b {
+        *b = updated;
+    }
+}
+
 pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
     if l.meta["extractor"] != r.meta["extractor"] {
         return Err("Both documents must use the same engine, version and options".into());
@@ -734,8 +800,9 @@ pub fn compare(l: &Doc, r: &Doc, p: &V, budget: &V) -> Result<V, String> {
         coverage.extend(language_gaps(d, side));
     }
     crate::notify(1);
-    let a = structure(l);
-    let b = structure(r);
+    let mut a = structure(l);
+    let mut b = structure(r);
+    reconcile_separated_columns(&mut a, l, &mut b, r);
     coverage.extend(structure_gaps(&a, l, "left"));
     coverage.extend(structure_gaps(&b, r, "right"));
     let mut pairs = vec![];

@@ -1744,3 +1744,67 @@ it('scales linearly in core checkpoints, candidate pairs, and matching phase cos
   const report = assertPassageScaling(module, aviationProfile);
   expect(report.passes).toBe(true);
 });
+
+it('pairs wide-gap PREMIUM schedule rows across page breaks at 44 pt and 20 pt gaps and joins hanging-indent numbered clauses', () => {
+  for (const gap of [20, 44, 106] as const) {
+    for (const labelAdded of [false, true] as const) {
+      const makePremium = (revised: boolean) => textDoc([
+        {page: 0, x: 245, y: 60, size: 9, text: 'The register is available for inspection.'},
+        ...(!labelAdded || revised ? [{page: revised ? 1 : 0, x: 65, y: 400, size: 9, text: 'PREMIUM:'}] : []),
+        {page: revised ? 1 : 0, x: 245, y: 400, size: 9, text: 'As filed in the register.'},
+        {page: 1, x: 65, y: revised ? 400 + gap : 384, size: 9, text: 'NEXT REVIEW:'},
+        {page: 1, x: 245, y: revised ? 400 + gap : 384, size: 9, text: 'Review year 2023'},
+        {page: 1, x: 245, y: 620, size: 9, text: 'The clerk retains the register.'},
+      ]);
+      const forward = compare(makePremium(false), makePremium(true));
+      const reverse = compare(makePremium(true), makePremium(false));
+      expect(forward.unresolved).toEqual([]);
+      expect(reverse.unresolved).toEqual([]);
+      if (labelAdded) {
+        expect(forward.differences.map(d => [d.kind, d.oldText, d.newText])).toEqual([['Added', '', 'PREMIUM:']]);
+        expect(reverse.differences.map(d => [d.kind, d.oldText, d.newText])).toEqual([['Removed', 'PREMIUM:', '']]);
+      } else {
+        expect(forward.differences).toEqual([]);
+        expect(reverse.differences).toEqual([]);
+      }
+    }
+  }
+
+  // Hanging-indent numbered/lettered clauses (including 3-line continuations) join cleanly,
+  // while an unpunctuated heading followed by an indented value remains two distinct rows.
+  for (const edit of ['unchanged', 'amount', 'currency'] as const) {
+    const makeUsd = (revised: boolean) => textDoc([
+      {x: 108, y: 160, size: 9, text: 'Equipment limits.'},
+      {x: 108, y: 210, size: 9, text: '(a) The limit for the first batch is' + (revised ? '' : ' USD')},
+      {x: 138, y: 222, size: 9, text: (revised ? (edit === 'currency' ? 'EUR ' : 'USD ') : '')
+        + (revised && edit === 'amount' ? '55,000,000' : '50,000,000') + ' for any one'},
+      {x: 138, y: 234, size: 9, text: 'shipment during the policy term.'},
+      {x: 108, y: 280, size: 9, text: '(e) The limit for spares is USD 50,000,000 for any one shipment.'},
+    ]);
+    for (const [rev, [l, r]] of [[false, [makeUsd(false), makeUsd(true)]], [true, [makeUsd(true), makeUsd(false)]]] as const) {
+      const res = compare(l, r);
+      expect(res.unresolved).toEqual([]);
+      if (edit === 'unchanged') {
+        expect(res.differences).toEqual([]);
+      } else {
+        expect(res.differences).toHaveLength(1);
+        expect(res.differences[0].kind).toBe('Replaced');
+        const changedOps = res.differences[0].textOps.filter(o => o.kind !== 'equal');
+        if (edit === 'amount') {
+          expect(changedOps.some(o => o.text.includes('USD'))).toBe(false);
+        } else {
+          expect(changedOps.some(o => o.kind === (rev ? 'insert' : 'delete') && o.left.concat(o.right).some(loc => loc.pageIndex === 0))).toBe(true);
+        }
+      }
+    }
+  }
+
+  const headingAndIndentedValue = [false, true].map(revised => textDoc([
+    {x: 108, y: 200, size: 10, text: 'North office'},
+    {x: 132, y: 214, size: 10, text: revised ? 'USD 200' : 'USD 100'},
+  ]));
+  const headingRes = compare(headingAndIndentedValue[0], headingAndIndentedValue[1]);
+  expect(headingRes.differences).toHaveLength(1);
+  expect(headingRes.differences[0].oldText).toBe('USD 100');
+  expect(headingRes.differences[0].newText).toBe('USD 200');
+});

@@ -2,13 +2,23 @@ import assert from 'node:assert/strict';
 import type { CompareResultV2, SourceLocation } from '../../../packages/contracts/index';
 import type { FieldTruth, Source } from './field-layout';
 
-export const premiumUsdLayouts = [
+export const premiumUsdHistoricalLayouts = [
   ...['near', 'far'].flatMap(gap => [
     'field-premium-edge-' + gap, 'field-premium-middle-' + gap, 'field-premium-middle-' + gap + '-year',
   ]),
   'field-premium-middle-far-label-added',
   ...['aligned', 'hanging'].flatMap(layout =>
     ['unchanged', 'amount', 'currency'].map(edit => 'field-usd-repeated-' + layout + '-' + edit)),
+];
+
+export const premiumUsdAddedLayouts = [
+  'field-premium-middle-near-label-added',
+];
+
+export const premiumUsdLayouts = [
+  ...premiumUsdHistoricalLayouts.slice(0, 7),
+  ...premiumUsdAddedLayouts,
+  ...premiumUsdHistoricalLayouts.slice(7),
 ];
 
 export type PrintedFields = {
@@ -97,17 +107,44 @@ export function assertPrintedFieldLinks(result: CompareResultV2, left: PrintedFi
       && anchor.rightPage === b.page - 1 && anchor.rightY === b.chars[0].origin[1]),
     'Missing paired sources or corresponding printed row for ' + name);
   }
+  assertNoDuplicateEditedGlyphs(result);
+}
+
+export function assertNoDuplicateEditedGlyphs(result: CompareResultV2) {
+  for (const [side, kind] of [['left', 'delete'], ['right', 'insert']] as const) {
+    const seen = new Map<string, string>();
+    for (const d of result.differences) {
+      const editedInRecord = new Set(
+        d.textOps.filter(o => o.kind === kind).flatMap(o => o[side]).flatMap(l => l.charIds),
+      );
+      for (const id of editedInRecord) {
+        const prior = seen.get(id);
+        assert.ok(!prior, `Source glyph ${id} on ${side} reported as edited in multiple records (${prior}, ${d.id})`);
+        seen.set(id, d.id);
+      }
+    }
+  }
 }
 
 export function assertPairedFieldEdit(result: CompareResultV2, truth: FieldTruth[]) {
-  assert.ok(result.differences.some(d => d.defaultVisible && d.hasTextChange
+  assertNoDuplicateEditedGlyphs(result);
+  const matching = result.differences.filter(d => d.defaultVisible && d.hasTextChange
     && d.correspondence !== 'unmatched' && d.correspondence !== 'ambiguous'
     && (['left', 'right'] as const).every((side, i) => {
       const record = new Set(d[side].flatMap(l => l.charIds));
       const edited = new Set(d.textOps.filter(o => o.kind === (i ? 'insert' : 'delete'))
         .flatMap(o => o[side]).flatMap(l => l.charIds));
       return truth[i].edit!.changed.every(c => record.has(c.id) && edited.has(c.id));
-    })), 'The two sides of the real edit must be locatable together in their own field');
+    }));
+  assert.equal(matching.length, 1, 'The two sides of the real edit must be locatable together in a single field change');
+  const primary = matching[0];
+  for (const [i, side] of (['left', 'right'] as const).entries()) {
+    const tokenGlyphs = new Set(truth[i].edit!.source.chars.map(c => c.id));
+    const kind = i ? 'insert' : 'delete';
+    const extra = result.differences.find(d => d.id !== primary.id && d.textOps.some(o =>
+      o.kind === kind && o[side].some(l => l.charIds.some(id => tokenGlyphs.has(id)))));
+    assert.ok(!extra, `Authored field edit on ${side} reported again on record ${extra?.id}`);
+  }
 }
 
 // Record mutations of the token on the photographed row only. The identical

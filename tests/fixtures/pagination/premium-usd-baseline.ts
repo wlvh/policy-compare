@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CompareResultV2, DifferenceV2 } from '../../../packages/contracts/index';
 import type { Checks } from './field-layout';
-import { observedTokenEdits, premiumUsdLayouts } from './premium-usd';
+import { observedTokenEdits, premiumUsdAddedLayouts, premiumUsdHistoricalLayouts, premiumUsdLayouts } from './premium-usd';
 
 // 8bcb53b is the repository snapshot. Its shipped manifest names the merge
 // commit that actually built the product. Never apply these outcomes to a new core.
@@ -60,29 +60,86 @@ function confirmSignature(key: string, report: Report, result: CompareResultV2) 
     : 'real currency substitution split across two different line pairs of (a)';
 }
 
+function confirmAddedNearLabelSignature(key: string, report: Report, result: CompareResultV2) {
+  const oldSide = report.reverse ? 'right' : 'left';
+  const newSide = report.reverse ? 'left' : 'right';
+  const expectedOp = newSide === 'left' ? 'delete' : 'insert';
+  assert.equal(report.tokenEvidence.length, 1, key + ': baseline has no old PREMIUM label and one new PREMIUM token edit');
+  const mark = report.tokenEvidence[0];
+  assert.equal(mark.side, newSide, key + ': PREMIUM token edit must appear on the revised side');
+  assert.ok(mark.visible && mark.highlighted, key + ': PREMIUM token edit must open on the default card');
+  assert.equal(mark.operation, expectedOp);
+  assert.deepEqual([mark.token, mark.page, mark.x, mark.y], ['PREMIUM:', 2, 65, 400]);
+  const textOn = (d: DifferenceV2, side: 'left' | 'right') => (side === 'left' ? d.oldText : d.newText).trim();
+  const premiumRecord = result.differences.find(d => d.id === mark.id);
+  assert.ok(premiumRecord, key + ': missing PREMIUM record in the actual download');
+  assert.equal(textOn(premiumRecord, oldSide), 'As filed in the register.');
+  assert.equal(textOn(premiumRecord, newSide), 'PREMIUM: As filed in the register.');
+  const oneSidedOld = result.differences
+    .filter(d => d[newSide].length === 0 && d[oldSide].length > 0)
+    .map(d => textOn(d, oldSide))
+    .sort();
+  const oneSidedNew = result.differences
+    .filter(d => d[oldSide].length === 0 && d[newSide].length > 0)
+    .map(d => textOn(d, newSide))
+    .sort();
+  assert.deepEqual(oneSidedOld, ['NEXT REVIEW:', 'Review year 2023']);
+  assert.deepEqual(oneSidedNew, ['NEXT REVIEW: Review year 2023']);
+  return 'added PREMIUM label fused into value while unchanged NEXT REVIEW row split into false one-sided edits';
+}
+
 export function verifyPremiumUsdBaseline(output: string) {
   const browser = join(output, 'browser');
   const read = (file: string) => JSON.parse(readFileSync(join(browser, file), 'utf8'));
   const runs: Run[] = read('summary.json');
   const keys = premiumUsdLayouts.flatMap(id => [id, id + '-reverse']);
   assert.deepEqual(runs.map(r => r.key).sort(), keys.sort(), 'Incomplete or duplicated baseline replay');
-  const observations = runs.map(run => {
+  const addedKeys = new Set(premiumUsdAddedLayouts.flatMap(id => [id, id + '-reverse']));
+  const historicalKeys = new Set(premiumUsdHistoricalLayouts.flatMap(id => [id, id + '-reverse']));
+  const observations = [];
+  const supplementalObservations = [];
+  for (const run of runs) {
     const {key} = run;
     assert.equal(run.releaseId, premiumUsdBaseline.releaseId);
     assert.equal(run.revision, premiumUsdBaseline.revision);
     assert.equal(run.coreArtifact.sha256, premiumUsdBaseline.wasm);
     const report: Report = read(key + '-checks.json');
     assert.equal(key, report.id + (report.reverse ? '-reverse' : ''));
-    const expectedFailure = report.id.includes('-near') || report.id.includes('-hanging-');
-    assert.equal(run.fieldStatus, expectedFailure ? 'FAIL' : 'PASS', key);
-    assert.equal(run.pass, !expectedFailure, key);
     for (const name of ['sources resolve in their own PDF', 'authored source lookups on both sides and return to the selected item when present']) {
       assert.ok(report.checks.some(c => c.name === name && c.status === 'PASS'), key + ': ' + name);
     }
-    return {key, productStatus: run.fieldStatus, observed: expectedFailure
-      ? confirmSignature(key, report, read(key + '.json')) : 'correct control'};
-  });
-  writeFileSync(join(output, 'baseline.json'), JSON.stringify({baseline: premiumUsdBaseline, observations}, null, 2) + '\n');
-  console.log('Pinned baseline reproduced:', observations.filter(r => r.productStatus === 'FAIL').length,
-    'product failures with verified browser signatures,', observations.filter(r => r.productStatus === 'PASS').length, 'passing controls.');
+    if (addedKeys.has(key)) {
+      assert.equal(run.fieldStatus, 'FAIL', key);
+      assert.equal(run.pass, false, key);
+      supplementalObservations.push({
+        key,
+        productStatus: run.fieldStatus,
+        observed: confirmAddedNearLabelSignature(key, report, read(key + '.json')),
+      });
+      continue;
+    }
+    assert.ok(historicalKeys.has(key), 'Unexpected key: ' + key);
+    const expectedFailure = report.id.includes('-near') || report.id.includes('-hanging-');
+    assert.equal(run.fieldStatus, expectedFailure ? 'FAIL' : 'PASS', key);
+    assert.equal(run.pass, !expectedFailure, key);
+    observations.push({key, productStatus: run.fieldStatus, observed: expectedFailure
+      ? confirmSignature(key, report, read(key + '.json')) : 'correct control'});
+  }
+  const historicalPassed = observations.filter(r => r.productStatus === 'PASS').length;
+  const historicalFailed = observations.filter(r => r.productStatus === 'FAIL').length;
+  assert.equal(historicalPassed, 14);
+  assert.equal(historicalFailed, 12);
+  assert.equal(supplementalObservations.length, 2);
+  writeFileSync(join(output, 'baseline.json'), JSON.stringify({
+    baseline: premiumUsdBaseline,
+    historicalSummary: {passed: historicalPassed, failed: historicalFailed, total: observations.length},
+    observations,
+    supplementalSummary: {passed: 0, failed: supplementalObservations.length, total: supplementalObservations.length},
+    supplementalObservations,
+  }, null, 2) + '\n');
+  console.log(
+    'Pinned baseline reproduced:',
+    `${historicalPassed}/${observations.length} historical passing controls (${historicalFailed} verified product failures);`,
+    `supplemental near-label-added: 0/${supplementalObservations.length} passing (${supplementalObservations.length} verified product failures).`,
+  );
 }
